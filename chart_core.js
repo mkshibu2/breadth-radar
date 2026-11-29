@@ -762,6 +762,13 @@
       .mcs-btn:hover { background: #2d3343; }
       .mcs-btn-primary { background: #f8fafc; color: #0f172a; border-color: #f8fafc; }
       .mcs-btn-primary:hover { background: #e2e8f0; }
+      @media (max-width: 640px) {
+        #mradar-cs-modal { height: 86vh; }
+        .mcs-body { flex-direction: column; }
+        .mcs-nav { width: 100%; flex-direction: row; overflow-x: auto; border-right: none; border-bottom: 1px solid #2a2e39; padding: 6px; gap: 4px; scrollbar-width: none; }
+        .mcs-nav-btn { padding: 7px 11px; white-space: nowrap; border-radius: 6px; font-size: 12px; }
+        .mcs-content { padding: 14px; }
+      }
     `;
     document.head.appendChild(style);
   }

@@ -177,8 +177,11 @@
       .lp-links { display: none; }
     }
     @media (max-width: 560px) {
+      .lp-nav { height: auto; padding: 10px 14px; flex-wrap: wrap; gap: 8px; }
+      .lp-actions { width: 100%; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
+      .lp-actions .lp-btn { padding: 6px 10px; font-size: 11.5px; }
       .lp-suite-grid { grid-template-columns: 1fr; }
-      .lp-heat-grid { grid-template-columns: repeat(2, 1fr); }
+      .lp-heat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
   </style>
 </head>
@@ -186,14 +189,7 @@
 
   <nav class="lp-nav">
     <a href="index.html" class="lp-brand">
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
-        <rect width="24" height="24" rx="5" fill="#131c31"/>
-        <rect x="3" y="16" width="3" height="5" rx=".5" fill="#f87171"/>
-        <rect x="7" y="13" width="3" height="8" rx=".5" fill="#fb923c"/>
-        <rect x="11" y="10" width="3" height="11" rx=".5" fill="#fbbf24"/>
-        <rect x="15" y="7" width="3" height="14" rx=".5" fill="#34d399"/>
-        <rect x="19" y="4" width="3" height="17" rx=".5" fill="#2dd4bf"/>
-      </svg>
+      <img src="assets/m-radar-icon.png" alt="M.Radar" style="width:28px;height:28px;border-radius:7px;object-fit:cover;border:1px solid rgba(45,212,191,0.35);box-shadow:0 0 12px rgba(45,212,191,0.2);">
       M.<span>RADAR</span>
     </a>
 
@@ -216,20 +212,20 @@
   <section class="lp-hero">
     <div class="lp-hero-inner">
       <div>
-        <div class="lp-badge">🇮🇳 NSE MARKET INTELLIGENCE &amp; SYSTEMATIC TRADING</div>
-        <h1 class="lp-h1">Systematic Edge for <span class="accent">Smarter Swing</span> Decisions</h1>
+        <div class="lp-badge">MARKET INTELLIGENCE &amp; SYSTEMATIC TRADING</div>
+        <h1 class="lp-h1">Systematic Edge for <span class="accent">Smarter Trading</span> Decisions</h1>
         <p class="lp-sub">
-          Track Indian market breadth, spot Stage 2 &amp; VCP leaders early, analyze sector rotation, and chart with synced drawings &amp; MarketSmith ratings.
+          Track market breadth, spot Stage 2 &amp; VCP leaders early, analyze sector rotation, and chart with synced drawings &amp; institutional ratings.
         </p>
         <div class="lp-ctas">
           <a href="dashboard.html" class="lp-btn lp-btn-gold" style="padding:11px 22px;font-size:13.5px;">Get Started →</a>
           <a href="screener.html" class="lp-btn" style="padding:11px 20px;font-size:13.5px;">🎯 Open Screener</a>
-          <button class="lp-btn" onclick="openAuthModal('sync')" style="padding:11px 18px;font-size:13.5px;">☁ Cloud Sync</button>
+          <a href="sectors.html?tab=clusters" class="lp-btn lp-btn-teal" style="padding:11px 18px;font-size:13.5px;">⭐ <span style="font-size:10.5px;opacity:0.85;font-weight:500;">current</span> Themes</a>
         </div>
         <div class="lp-metrics">
-          <div><b id="lp-uni-count">3,000+</b>NSE Stocks &amp; IPOs</div>
+          <div><b id="lp-uni-count">1,000+</b>Nifty 500 + MicroCap &amp; IPOs</div>
           <div><b id="lp-breadth-score">—</b>Market Breadth Score</div>
-          <div><b id="lp-sync-badge">Local</b>Cloudflare D1 Sync</div>
+          <div><b id="lp-scan-date">—</b>Latest Market Scan</div>
         </div>
       </div>
       <div></div>
@@ -239,7 +235,7 @@
   <section class="lp-sec" id="features">
     <div class="lp-sec-hdr">
       <h2>Trade with a System. Not with Emotions.</h2>
-      <p>Live market intelligence powered directly by your M.Radar scanner and universe data.</p>
+      <p>Live market intelligence powered directly by M.Radar scanner and universe data.</p>
     </div>
 
     <div class="lp-preview-grid">
@@ -294,9 +290,27 @@
     </div>
   </section>
 
-  <footer class="lp-footer">
-    <span>© 2026 Shibu M K · M.Radar (Market Radar)</span>
-    <span><a href="privacy.html" style="color:var(--sub);">Privacy Policy &amp; Terms</a> · NSE India Breadth &amp; Swing Trading Platform</span>
+  <footer class="lp-footer" style="align-items:center;gap:20px;padding-top:26px;padding-bottom:30px;">
+    <div style="display:flex;align-items:center;gap:14px;">
+      <img src="assets/m-radar-logo.jpg" alt="M.Radar — See the Market, Find Your Edge" style="width:62px;height:62px;border-radius:12px;object-fit:cover;border:1px solid rgba(45,212,191,0.3);box-shadow:0 6px 20px rgba(0,0,0,0.45);flex-shrink:0;">
+      <div>
+        <div style="font-family:'Barlow Condensed',sans-serif;font-size:17px;font-weight:800;letter-spacing:1.1px;color:var(--text);">M.<span style="color:var(--teal);">RADAR</span></div>
+        <div style="font-size:12px;color:var(--sub);">Systematic Market Intelligence Platform</div>
+        <div style="font-size:11px;color:var(--dim);margin-top:2px;">© 2026 Shibu M K · M.Radar (Market Radar)</div>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
+      <div style="display:flex;flex-wrap:wrap;gap:16px;font-size:12px;color:var(--sub);">
+        <a href="dashboard.html">Dashboard</a>
+        <a href="screener.html">Screener</a>
+        <a href="sectors.html?tab=clusters">Themes</a>
+        <a href="TJ.html">Journal</a>
+        <a href="playbook.html">Playbook</a>
+      </div>
+      <div style="font-size:11.5px;color:var(--dim);">
+        <a href="privacy.html" style="color:var(--sub);">Privacy Policy &amp; Terms</a> · Breadth &amp; Systematic Trading Suite
+      </div>
+    </div>
   </footer>
 
   <!-- Login / Register Modal -->
@@ -443,14 +457,10 @@
         pillEl.textContent = '✓ ' + userEmail;
         pillEl.style.display = 'inline';
       }
-      var cfUrl = localStorage.getItem('nse_cf_worker_url');
-      var syncEl = document.getElementById('lp-sync-badge');
-      if (syncEl && cfUrl) { syncEl.textContent = 'Active'; syncEl.style.color = '#4ade80'; }
-
+      var bEl = document.getElementById('lp-breadth-score');
       try {
         var recs = JSON.parse(localStorage.getItem('nse_breadth_v1') || '[]');
         if (recs && recs[0] && recs[0].score != null) {
-          var bEl = document.getElementById('lp-breadth-score');
           if (bEl) bEl.textContent = recs[0].score + '/100';
         }
       } catch (e) { }
@@ -487,6 +497,16 @@
         .catch(function () { return fetch('https://mkshibu2.github.io/breadth-radar/sector_breadth.json').then(function (r2) { return r2.ok ? r2.json() : null; }).catch(function () { return null; }); })
         .then(function (d) {
           if (!d || !Array.isArray(d.sectors)) return;
+          var scanEl = document.getElementById('lp-scan-date');
+          if (scanEl && d.scan_date) { scanEl.textContent = d.scan_date; scanEl.style.color = '#38bdf8'; }
+          if (bEl && bEl.textContent === '—' && d.sectors.length) {
+            var avg50 = Math.round(d.sectors.reduce(function (a, s) { return a + (Number(s.a50_pct) || 0); }, 0) / d.sectors.length);
+            bEl.textContent = avg50 + '% >50S';
+          }
+          var postureEl = document.getElementById('lp-hero-posture');
+          if (postureEl && d.scan_date) {
+            postureEl.textContent = 'Live Scan: ' + d.scan_date + ' · ' + d.sectors.length + ' Sectors Tracked';
+          }
           var heat = document.getElementById('lp-sector-heat');
           var note = document.getElementById('lp-sector-note');
           var top = d.sectors.slice().sort(function (a, b) { return (b.a50_pct || 0) - (a.a50_pct || 0); }).slice(0, 9);

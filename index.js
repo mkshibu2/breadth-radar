@@ -71,6 +71,11 @@ async function fetchMsRatings(symbol) {
   const sym = String(symbol || '').trim().toUpperCase().replace(/\.(NS|BO)$/i, '');
   if (!sym || sym === '-' || sym === '^NSEI') return null;
 
+  if (typeof checkMradarOwner === 'function' && !_mradarOwnerChecked) {
+    await checkMradarOwner();
+  }
+  if (!_mradarIsOwner) return null;
+
   const mem = _msRatingsMemCache.get(sym);
   if (mem && (Date.now() - (mem.fetchedAt || 0)) < MS_RATINGS_TTL) return mem;
 
@@ -83,9 +88,12 @@ async function fetchMsRatings(symbol) {
   if (_msRatingsInFlight.has(sym)) return _msRatingsInFlight.get(sym);
 
   const p = (async () => {
+    const tok = (typeof lsGet === 'function' ? lsGet('nse_cf_sync_token') : localStorage.getItem('nse_cf_sync_token') || '').trim();
     for (const url of _getMsEndpoints(sym)) {
       try {
-        const res = await fetch(url, { signal: AbortSignal.timeout ? AbortSignal.timeout(9000) : undefined });
+        const isCf = !url.startsWith('http://localhost');
+        const headers = (isCf && tok) ? { 'Authorization': 'Bearer ' + tok } : undefined;
+        const res = await fetch(url, { headers, signal: AbortSignal.timeout ? AbortSignal.timeout(9000) : undefined });
         if (!res.ok) continue;
         const json = await res.json();
         if (json && json.ok) {
@@ -174,6 +182,15 @@ async function renderMsRatingsBar(containerId, symbol, opts = {}) {
   const sym = String(symbol || '').trim().toUpperCase().replace(/\.(NS|BO)$/i, '');
   if (!sym || sym === '-' || sym === '^NSEI') {
     el.style.display = 'none';
+    return;
+  }
+
+  if (typeof checkMradarOwner === 'function' && !_mradarOwnerChecked) {
+    await checkMradarOwner();
+  }
+  if (!_mradarIsOwner) {
+    el.style.display = 'none';
+    el.innerHTML = '';
     return;
   }
 
@@ -6227,9 +6244,46 @@ async function forcePushMpm() {
 }
 function mpmRenderAll() { const days = mpmLoad(); mpmRenderHero(days); mpmRenderTable(days); renderMarketCycle(); ddcRender(); }
 function bsrRenderAll() { const trades = bsrLoad(); bsrRenderHero(trades); bsrRenderTable(trades); bsrRenderChart(); renderRPG(); renderMarketSummary(); renderMarketCycle(); bsrUpdateModeUI(); }
-function openControlPanel(tab) { const overlay = document.getElementById('cp-overlay'); if (!overlay) return; overlay.classList.add('open'); cpSwitchTab(tab || 'eod'); const el = document.getElementById('entry-today'); if (el) el.textContent = todayISO(); cpRefreshSyncState(); if (tab === 'past') renderPastSeedList(); }
+let _mradarIsOwner = false;
+let _mradarOwnerChecked = false;
+function cpApplyRoleVisibility() {
+  ['eod', 'past', 'scanner'].forEach(t => {
+    const tb = document.getElementById('cp-tab-' + t);
+    if (tb) tb.style.display = _mradarIsOwner ? '' : 'none';
+  });
+}
+async function checkMradarOwner() {
+  if (_mradarOwnerChecked) return _mradarIsOwner;
+  _mradarOwnerChecked = true;
+  try {
+    const cfUrl = (lsGet('nse_cf_worker_url') || 'https://mradar-sync-api.shibu-mk.workers.dev').trim().replace(/\/+$/, '');
+    const tok = (lsGet('nse_cf_sync_token') || '').trim();
+    if (!tok) { _mradarIsOwner = false; cpApplyRoleVisibility(); return false; }
+    const r = await fetch(cfUrl + '/api/auth/me', { headers: { 'Authorization': 'Bearer ' + tok } });
+    if (r.ok) {
+      const d = await r.json();
+      _mradarIsOwner = !!(d && d.ok && d.userId === 'default');
+    }
+  } catch (e) { _mradarIsOwner = false; }
+  cpApplyRoleVisibility();
+  return _mradarIsOwner;
+}
+window.addEventListener('DOMContentLoaded', () => { cpApplyRoleVisibility(); checkMradarOwner(); });
+
+function openControlPanel(tab) {
+  const overlay = document.getElementById('cp-overlay'); if (!overlay) return;
+  cpApplyRoleVisibility();
+  checkMradarOwner().then(() => { cpApplyRoleVisibility(); });
+  const defaultTab = _mradarIsOwner ? (tab || 'eod') : ((tab === 'dhan' || tab === 'sync') ? tab : 'sync');
+  overlay.classList.add('open');
+  cpSwitchTab(defaultTab);
+  const el = document.getElementById('entry-today'); if (el) el.textContent = todayISO();
+  cpRefreshSyncState();
+  if (defaultTab === 'past') renderPastSeedList();
+}
 function closeControlPanel() { const overlay = document.getElementById('cp-overlay'); if (overlay) overlay.classList.remove('open'); }
 function cpSwitchTab(tab) {
+  if (!_mradarIsOwner && (tab === 'eod' || tab === 'past' || tab === 'scanner')) tab = 'sync';
   ['eod', 'past', 'scanner', 'sync', 'dhan'].forEach(t => {
     const tb = document.getElementById('cp-tab-' + t);
     const sc = document.getElementById('cp-sec-' + t);

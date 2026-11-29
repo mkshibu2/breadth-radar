@@ -3314,22 +3314,26 @@
                 Enabled
               </label>
             </div>
-            <div style="display:flex;gap:6px;margin-bottom:10px;">
-              <input id="admInviteNote" placeholder="Note (e.g. Friend's name)" style="flex:1;background:var(--bg);border:1px solid var(--line);color:var(--text);padding:6px 8px;border-radius:5px;font-size:12px;" />
+            <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;">
+              <input id="admInviteNote" placeholder="Note (e.g. Friend's name)" style="flex:1;min-width:160px;background:var(--bg);border:1px solid var(--line);color:var(--text);padding:6px 8px;border-radius:5px;font-size:12px;" />
               <button class="btn primary" onclick="tjCreateInvite()">+ Generate Invite</button>
             </div>
-            <table style="width:100%;border-collapse:collapse;font-size:12px;">
-              <thead><tr style="color:var(--dim);text-align:left;border-bottom:1px solid var(--line);"><th>Code</th><th>Note</th><th>Status</th><th></th></tr></thead>
-              <tbody>${invitesHtml}</tbody>
-            </table>
+            <div style="overflow-x:auto;">
+              <table style="width:100%;border-collapse:collapse;font-size:12px;min-width:340px;">
+                <thead><tr style="color:var(--dim);text-align:left;border-bottom:1px solid var(--line);"><th>Code</th><th>Note</th><th>Status</th><th></th></tr></thead>
+                <tbody>${invitesHtml}</tbody>
+              </table>
+            </div>
           </div>
 
           <div style="background:rgba(255,255,255,0.03);border:1px solid var(--line);border-radius:8px;padding:12px;">
             <div style="font-size:12px;font-weight:700;margin-bottom:8px;">Registered Users (${(d.users || []).length})</div>
-            <table style="width:100%;border-collapse:collapse;font-size:12px;">
-              <thead><tr style="color:var(--dim);text-align:left;border-bottom:1px solid var(--line);"><th>Email</th><th>Role / ID</th><th>Joined</th></tr></thead>
-              <tbody>${usersHtml}</tbody>
-            </table>
+            <div style="overflow-x:auto;">
+              <table style="width:100%;border-collapse:collapse;font-size:12px;min-width:300px;">
+                <thead><tr style="color:var(--dim);text-align:left;border-bottom:1px solid var(--line);"><th>Email</th><th>Role / ID</th><th>Joined</th></tr></thead>
+                <tbody>${usersHtml}</tbody>
+              </table>
+            </div>
           </div>`;
       } catch (err) {
         $('#modalBody').innerHTML = `<div style="padding:20px;color:#f87171;">Error: ${err.message}</div>`;
