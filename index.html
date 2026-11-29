@@ -334,22 +334,28 @@
           <span style="flex:1;height:1px;background:var(--border);"></span>
         </div>
       </div>
-      <div class="lp-field">
-        <label>Email Address</label>
-        <input id="lp-auth-email" type="email" placeholder="you@example.com">
-      </div>
-      <div class="lp-field">
-        <label>Password</label>
-        <input id="lp-auth-password" type="password" placeholder="Minimum 6 characters" onkeydown="if(event.key==='Enter')submitAuthForm()">
-      </div>
-      <div class="lp-field" id="auth-invite-wrap" style="display:none;">
-        <label>Invite Code <span style="color:var(--teal);">(Invite-only mode active)</span></label>
-        <input id="lp-auth-invite" type="text" placeholder="e.g. MR-XXXXXX" style="text-transform:uppercase;">
-      </div>
-      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">
-        <button class="lp-btn" onclick="closeAuthModal()">Cancel</button>
-        <button class="lp-btn lp-btn-gold" id="auth-submit-btn" onclick="submitAuthForm()">Sign In →</button>
-      </div>
+      <form onsubmit="event.preventDefault();submitAuthForm();" autocomplete="on">
+        <div class="lp-field">
+          <label>Email Address</label>
+          <input id="lp-auth-email" name="email" type="email" autocomplete="username" placeholder="you@example.com">
+        </div>
+        <div class="lp-field">
+          <label>Password</label>
+          <input id="lp-auth-password" name="password" type="password" autocomplete="current-password" placeholder="Minimum 6 characters">
+        </div>
+        <div class="lp-field" id="auth-invite-wrap" style="display:none;">
+          <label>Invite Code <span style="color:var(--teal);">(Invite-only mode active)</span></label>
+          <input id="lp-auth-invite" type="text" placeholder="e.g. MR-XXXXXX" style="text-transform:uppercase;">
+        </div>
+        <label style="display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--sub);cursor:pointer;user-select:none;margin-top:2px;">
+          <input id="lp-remember-pw" type="checkbox" style="accent-color:var(--teal);cursor:pointer;">
+          <span>Remember password</span>
+        </label>
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">
+          <button type="button" class="lp-btn" onclick="closeAuthModal()">Cancel</button>
+          <button type="submit" class="lp-btn lp-btn-gold" id="auth-submit-btn">Sign In →</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -455,12 +461,58 @@
     function openAuthModal(mode) {
       switchAuthMode(mode || 'login');
       document.getElementById('lp-auth-email').value = localStorage.getItem('nse_user_email') || '';
-      document.getElementById('lp-auth-password').value = '';
+      var savedPw = '';
+      try {
+        var raw = localStorage.getItem('nse_saved_pw') || '';
+        if (raw) savedPw = decodeURIComponent(escape(atob(raw)));
+      } catch (e) { savedPw = ''; }
+      document.getElementById('lp-auth-password').value = savedPw;
+      var remEl = document.getElementById('lp-remember-pw');
+      if (remEl) remEl.checked = !!savedPw;
       document.getElementById('auth-modal').style.display = 'flex';
       _renderGoogleSignInBtn();
     }
     function closeAuthModal() {
       document.getElementById('auth-modal').style.display = 'none';
+    }
+    function lpRefreshAuthNav() {
+      var token = (localStorage.getItem('nse_cf_sync_token') || '').trim();
+      var userEmail = (localStorage.getItem('nse_user_email') || '').trim();
+      var pillEl = document.getElementById('lp-user-pill');
+      var loginBtn = document.getElementById('lp-login-btn');
+      var regBtn = document.getElementById('lp-reg-btn');
+      if (token) {
+        if (pillEl) {
+          pillEl.textContent = userEmail ? ('✓ ' + userEmail) : '✓ Signed In';
+          pillEl.style.display = 'inline';
+        }
+        if (loginBtn) {
+          loginBtn.textContent = 'Logout';
+          loginBtn.onclick = lpLogout;
+          loginBtn.style.borderColor = 'rgba(248,113,113,0.4)';
+          loginBtn.style.color = '#f87171';
+        }
+        if (regBtn) regBtn.style.display = 'none';
+      } else {
+        if (pillEl) pillEl.style.display = 'none';
+        if (loginBtn) {
+          loginBtn.textContent = 'Login';
+          loginBtn.onclick = function () { openAuthModal('login'); };
+          loginBtn.style.borderColor = '';
+          loginBtn.style.color = '';
+        }
+        if (regBtn) regBtn.style.display = '';
+      }
+    }
+    function lpLogout() {
+      localStorage.removeItem('nse_cf_sync_token');
+      if (typeof google !== 'undefined' && google.accounts && google.accounts.id) {
+        try { google.accounts.id.disableAutoSelect(); } catch (e) { }
+      }
+      ['_sccWatchlists', '_sccSymbolFlags', '_sccWatchlistsUpdatedAt', '_sccActiveWatchlist', 'nse_bsr_v1', 'nse_chart_drawings_v1', '_chartDrawingsUpdatedAt'].forEach(function (k) {
+        localStorage.removeItem(k);
+      });
+      lpRefreshAuthNav();
     }
 
     async function submitAuthForm() {
@@ -495,6 +547,12 @@
         localStorage.setItem('nse_cf_worker_url', workerUrl);
         localStorage.setItem('nse_cf_sync_token', data.token);
         localStorage.setItem('nse_user_email', data.email || email);
+        var remEl = document.getElementById('lp-remember-pw');
+        if (remEl && remEl.checked) {
+          try { localStorage.setItem('nse_saved_pw', btoa(unescape(encodeURIComponent(password)))); } catch (e) { }
+        } else {
+          localStorage.removeItem('nse_saved_pw');
+        }
         window.location.href = 'dashboard.html';
       } catch (e) {
         errEl.textContent = e.message;
@@ -505,12 +563,7 @@
     }
 
     (function initLandingLivePreview() {
-      var userEmail = localStorage.getItem('nse_user_email');
-      var pillEl = document.getElementById('lp-user-pill');
-      if (pillEl && userEmail) {
-        pillEl.textContent = '✓ ' + userEmail;
-        pillEl.style.display = 'inline';
-      }
+      lpRefreshAuthNav();
       var bEl = document.getElementById('lp-breadth-score');
       try {
         var recs = JSON.parse(localStorage.getItem('nse_breadth_v1') || '[]');
