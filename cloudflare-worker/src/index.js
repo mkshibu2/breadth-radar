@@ -11,12 +11,86 @@ function jsonResponse(data, status = 200) {
   });
 }
 
-function isAuthorized(request, env) {
-  const expected = (env.SYNC_TOKEN || '').trim();
-  if (!expected) return true; // If SYNC_TOKEN secret isn't set, allow access
+function b64UrlEncode(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function b64UrlDecode(str) {
+  const pad = str.length % 4 ? '='.repeat(4 - (str.length % 4)) : '';
+  const bin = atob(str.replace(/-/g, '+').replace(/_/g, '/') + pad);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function hashPassword(password, saltHex) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: enc.encode(saltHex), iterations: 100000, hash: 'SHA-256' },
+    key,
+    256
+  );
+  return Array.from(new Uint8Array(bits)).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function signUserToken(userId, email, env) {
+  const secret = (env.AUTH_SECRET || env.SYNC_TOKEN || 'mradar-auth-secret').trim();
+  const payload = { uid: userId, email, exp: Date.now() + 90 * 24 * 60 * 60 * 1000 };
+  const payloadB64 = b64UrlEncode(new TextEncoder().encode(JSON.stringify(payload)));
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payloadB64));
+  return `u.${payloadB64}.${b64UrlEncode(new Uint8Array(sig))}`;
+}
+
+async function verifyUserToken(token, env) {
+  if (!token || !token.startsWith('u.')) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  try {
+    const secret = (env.AUTH_SECRET || env.SYNC_TOKEN || 'mradar-auth-secret').trim();
+    const key = await crypto.subtle.importKey(
+      'raw',
+      new TextEncoder().encode(secret),
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['verify']
+    );
+    const ok = await crypto.subtle.verify(
+      'HMAC',
+      key,
+      b64UrlDecode(parts[2]),
+      new TextEncoder().encode(parts[1])
+    );
+    if (!ok) return null;
+    const payload = JSON.parse(new TextDecoder().decode(b64UrlDecode(parts[1])));
+    if (!payload || !payload.uid || (payload.exp && Date.now() > payload.exp)) return null;
+    return payload;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function resolveAuth(request, env) {
   const auth = request.headers.get('Authorization') || '';
   const token = auth.replace(/^Bearer\s+/i, '').trim();
-  return token === expected;
+  if (token && token.startsWith('u.')) {
+    const payload = await verifyUserToken(token, env);
+    if (payload) return { ok: true, userId: payload.uid, email: payload.email || null };
+    return { ok: false };
+  }
+  const expected = (env.SYNC_TOKEN || '').trim();
+  if (!expected) return { ok: true, userId: 'default', email: null };
+  if (token === expected) return { ok: true, userId: 'default', email: null };
+  return { ok: false };
 }
 
 export default {
@@ -81,11 +155,68 @@ export default {
       }
     }
 
-    if (!isAuthorized(request, env)) {
-      return jsonResponse({ error: 'Unauthorized: invalid or missing SYNC_TOKEN' }, 401);
+    if (path === '/api/auth/register' && request.method === 'POST') {
+      try {
+        const body = await request.json();
+        const email = String(body.email || '').trim().toLowerCase();
+        const password = String(body.password || '');
+        if (!email || !email.includes('@')) return jsonResponse({ ok: false, error: 'Enter a valid email address' }, 400);
+        if (password.length < 6) return jsonResponse({ ok: false, error: 'Password must be at least 6 characters' }, 400);
+
+        const existing = await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first();
+        if (existing) return jsonResponse({ ok: false, error: 'Email already registered. Please sign in.' }, 409);
+
+        const countRow = await env.DB.prepare('SELECT COUNT(*) as cnt FROM users').first();
+        const isFirstUser = !countRow || Number(countRow.cnt || 0) === 0;
+        const userId = isFirstUser ? 'default' : crypto.randomUUID();
+
+        const saltBytes = crypto.getRandomValues(new Uint8Array(16));
+        const saltHex = Array.from(saltBytes).map((b) => b.toString(16).padStart(2, '0')).join('');
+        const hash = await hashPassword(password, saltHex);
+
+        await env.DB.prepare(
+          'INSERT INTO users (id, email, password_hash, salt, created_at) VALUES (?, ?, ?, ?, ?)'
+        ).bind(userId, email, hash, saltHex, Date.now()).run();
+
+        const token = await signUserToken(userId, email, env);
+        return jsonResponse({ ok: true, token, email, userId });
+      } catch (err) {
+        return jsonResponse({ ok: false, error: err.message }, 500);
+      }
     }
 
-    const userId = 'default';
+    if (path === '/api/auth/login' && request.method === 'POST') {
+      try {
+        const body = await request.json();
+        const email = String(body.email || '').trim().toLowerCase();
+        const password = String(body.password || '');
+        if (!email || !password) return jsonResponse({ ok: false, error: 'Email and password are required' }, 400);
+
+        const user = await env.DB.prepare('SELECT id, email, password_hash, salt FROM users WHERE email = ?').bind(email).first();
+        if (!user) return jsonResponse({ ok: false, error: 'Invalid email or password' }, 401);
+
+        const hash = await hashPassword(password, user.salt);
+        if (hash !== user.password_hash) return jsonResponse({ ok: false, error: 'Invalid email or password' }, 401);
+
+        const token = await signUserToken(user.id, user.email, env);
+        return jsonResponse({ ok: true, token, email: user.email, userId: user.id });
+      } catch (err) {
+        return jsonResponse({ ok: false, error: err.message }, 500);
+      }
+    }
+
+    if (path === '/api/auth/me' && request.method === 'GET') {
+      const auth = await resolveAuth(request, env);
+      if (!auth.ok) return jsonResponse({ ok: false, error: 'Unauthorized' }, 401);
+      return jsonResponse({ ok: true, userId: auth.userId, email: auth.email });
+    }
+
+    const auth = await resolveAuth(request, env);
+    if (!auth.ok) {
+      return jsonResponse({ error: 'Unauthorized: invalid or missing token' }, 401);
+    }
+
+    const userId = auth.userId;
 
     // GET /api/sync -> reconstruct full payload from D1 tables
     if (path === '/api/sync' && request.method === 'GET') {
