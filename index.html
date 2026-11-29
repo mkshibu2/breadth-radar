@@ -503,10 +503,6 @@
             var avg50 = Math.round(d.sectors.reduce(function (a, s) { return a + (Number(s.a50_pct) || 0); }, 0) / d.sectors.length);
             bEl.textContent = avg50 + '% >50S';
           }
-          var postureEl = document.getElementById('lp-hero-posture');
-          if (postureEl && d.scan_date) {
-            postureEl.textContent = 'Live Scan: ' + d.scan_date + ' · ' + d.sectors.length + ' Sectors Tracked';
-          }
           var heat = document.getElementById('lp-sector-heat');
           var note = document.getElementById('lp-sector-note');
           var top = d.sectors.slice().sort(function (a, b) { return (b.a50_pct || 0) - (a.a50_pct || 0); }).slice(0, 9);
