@@ -32,6 +32,20 @@ CREATE TABLE IF NOT EXISTS users (
   created_at INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS app_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS invites (
+  code TEXT PRIMARY KEY,
+  note TEXT,
+  created_at INTEGER NOT NULL,
+  used_by TEXT,
+  used_at INTEGER
+);
+
 CREATE TABLE IF NOT EXISTS snapshots (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL DEFAULT 'default',

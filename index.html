@@ -296,7 +296,7 @@
 
   <footer class="lp-footer">
     <span>© 2026 Shibu M K · M.Radar (Market Radar)</span>
-    <span>NSE India Breadth &amp; Swing Trading Platform</span>
+    <span><a href="privacy.html" style="color:var(--sub);">Privacy Policy &amp; Terms</a> · NSE India Breadth &amp; Swing Trading Platform</span>
   </footer>
 
   <!-- Login / Register Modal -->
@@ -318,6 +318,10 @@
       <div class="lp-field">
         <label>Password</label>
         <input id="lp-auth-password" type="password" placeholder="Minimum 6 characters" onkeydown="if(event.key==='Enter')submitAuthForm()">
+      </div>
+      <div class="lp-field" id="auth-invite-wrap" style="display:none;">
+        <label>Invite Code <span style="color:var(--teal);">(Invite-only mode active)</span></label>
+        <input id="lp-auth-invite" type="text" placeholder="e.g. MR-XXXXXX" style="text-transform:uppercase;">
       </div>
       <div style="margin-top:8px;">
         <a href="javascript:void(0)" onclick="var el=document.getElementById('auth-adv-box');el.style.display=el.style.display==='none'?'block':'none';" style="font-size:11px;color:var(--dim);">⚙ Advanced: Worker URL / Sync Token</a>
@@ -345,6 +349,18 @@
   <script>
     var DEFAULT_CF_URL = 'https://mradar-sync-api.shibu-mk.workers.dev';
     var _authMode = 'login';
+    var _publicInviteOnly = false;
+
+    fetch(DEFAULT_CF_URL + '/api/public/config')
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (cfg) {
+        if (cfg && cfg.ok) {
+          _publicInviteOnly = !!cfg.inviteOnly;
+          var w = document.getElementById('auth-invite-wrap');
+          if (w) w.style.display = (_authMode === 'register' && _publicInviteOnly) ? 'block' : 'none';
+        }
+      })
+      .catch(function () { });
 
     function switchAuthMode(mode) {
       _authMode = mode === 'register' ? 'register' : 'login';
@@ -354,6 +370,8 @@
       var tR = document.getElementById('auth-tab-register');
       if (tL) tL.style.background = _authMode === 'login' ? 'rgba(56,189,248,0.2)' : 'transparent';
       if (tR) tR.style.background = _authMode === 'register' ? 'rgba(74,222,128,0.2)' : 'transparent';
+      var invW = document.getElementById('auth-invite-wrap');
+      if (invW) invW.style.display = (_authMode === 'register' && _publicInviteOnly) ? 'block' : 'none';
       var err = document.getElementById('auth-err-msg');
       if (err) err.style.display = 'none';
     }
@@ -396,10 +414,11 @@
       btn.textContent = _authMode === 'register' ? 'Creating…' : 'Signing in…';
       try {
         var endpoint = _authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
+        var inviteCode = document.getElementById('lp-auth-invite') ? document.getElementById('lp-auth-invite').value.trim() : '';
         var res = await fetch(workerUrl + endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: email, password: password })
+          body: JSON.stringify({ email: email, password: password, inviteCode: inviteCode })
         });
         var data = await res.json();
         if (!res.ok || !data.ok || !data.token) {

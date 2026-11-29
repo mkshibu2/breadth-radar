@@ -106,6 +106,21 @@ export default {
       return jsonResponse({ ok: true, backend: 'cloudflare-d1' });
     }
 
+    if (path === '/api/public/config' && request.method === 'GET') {
+      try {
+        const rows = await env.DB.prepare('SELECT key, value FROM app_settings').all();
+        const map = {};
+        for (const r of rows.results || []) map[r.key] = r.value;
+        return jsonResponse({
+          ok: true,
+          inviteOnly: map.invite_only === 'true',
+          googleClientId: map.google_client_id || '',
+        });
+      } catch (e) {
+        return jsonResponse({ ok: true, inviteOnly: false, googleClientId: '' });
+      }
+    }
+
     if (path === '/api/ms-ratings' && request.method === 'GET') {
       const rawSym = (url.searchParams.get('symbol') || '').trim().toUpperCase().replace(/\.(NS|BO)$/i, '');
       if (!rawSym) return jsonResponse({ ok: false, error: 'Missing symbol' }, 400);
@@ -160,6 +175,7 @@ export default {
         const body = await request.json();
         const email = String(body.email || '').trim().toLowerCase();
         const password = String(body.password || '');
+        const inviteCode = String(body.inviteCode || '').trim().toUpperCase();
         if (!email || !email.includes('@')) return jsonResponse({ ok: false, error: 'Enter a valid email address' }, 400);
         if (password.length < 6) return jsonResponse({ ok: false, error: 'Password must be at least 6 characters' }, 400);
 
@@ -168,8 +184,23 @@ export default {
 
         const countRow = await env.DB.prepare('SELECT COUNT(*) as cnt FROM users').first();
         const isFirstUser = !countRow || Number(countRow.cnt || 0) === 0;
-        const userId = isFirstUser ? 'default' : crypto.randomUUID();
 
+        if (!isFirstUser) {
+          let inviteOnly = false;
+          try {
+            const invSetting = await env.DB.prepare("SELECT value FROM app_settings WHERE key = 'invite_only'").first();
+            inviteOnly = !!(invSetting && invSetting.value === 'true');
+          } catch (e) { }
+          if (inviteOnly) {
+            if (!inviteCode) return jsonResponse({ ok: false, error: 'Invite code required to register' }, 403);
+            const invRow = await env.DB.prepare('SELECT code, used_at FROM invites WHERE code = ?').bind(inviteCode).first();
+            if (!invRow || invRow.used_at != null) {
+              return jsonResponse({ ok: false, error: 'Invalid or already used invite code' }, 403);
+            }
+          }
+        }
+
+        const userId = isFirstUser ? 'default' : crypto.randomUUID();
         const saltBytes = crypto.getRandomValues(new Uint8Array(16));
         const saltHex = Array.from(saltBytes).map((b) => b.toString(16).padStart(2, '0')).join('');
         const hash = await hashPassword(password, saltHex);
@@ -177,6 +208,12 @@ export default {
         await env.DB.prepare(
           'INSERT INTO users (id, email, password_hash, salt, created_at) VALUES (?, ?, ?, ?, ?)'
         ).bind(userId, email, hash, saltHex, Date.now()).run();
+
+        if (!isFirstUser && inviteCode) {
+          try {
+            await env.DB.prepare('UPDATE invites SET used_by = ?, used_at = ? WHERE code = ?').bind(email, Date.now(), inviteCode).run();
+          } catch (e) { }
+        }
 
         const token = await signUserToken(userId, email, env);
         return jsonResponse({ ok: true, token, email, userId });
@@ -217,6 +254,60 @@ export default {
     }
 
     const userId = auth.userId;
+
+    // ── OWNER ADMIN ENDPOINTS (restricted strictly to userId === 'default') ──
+    if (path.startsWith('/api/admin/')) {
+      if (userId !== 'default') {
+        return jsonResponse({ ok: false, error: 'Forbidden: Owner admin only' }, 403);
+      }
+      if (path === '/api/admin/state' && request.method === 'GET') {
+        const sRows = await env.DB.prepare('SELECT key, value FROM app_settings').all();
+        const map = {};
+        for (const r of sRows.results || []) map[r.key] = r.value;
+        const uRows = await env.DB.prepare('SELECT id, email, created_at FROM users ORDER BY created_at DESC').all();
+        const iRows = await env.DB.prepare('SELECT code, note, created_at, used_by, used_at FROM invites ORDER BY created_at DESC').all();
+        return jsonResponse({
+          ok: true,
+          inviteOnly: map.invite_only === 'true',
+          googleClientId: map.google_client_id || '',
+          users: uRows.results || [],
+          invites: iRows.results || [],
+        });
+      }
+      if (path === '/api/admin/config' && request.method === 'PUT') {
+        const body = await request.json();
+        const now = Date.now();
+        const stmts = [];
+        if (typeof body.inviteOnly === 'boolean') {
+          stmts.push(env.DB.prepare(
+            `INSERT INTO app_settings (key, value, updated_at) VALUES ('invite_only', ?, ?)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+          ).bind(body.inviteOnly ? 'true' : 'false', now));
+        }
+        if (typeof body.googleClientId === 'string') {
+          stmts.push(env.DB.prepare(
+            `INSERT INTO app_settings (key, value, updated_at) VALUES ('google_client_id', ?, ?)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+          ).bind(body.googleClientId.trim(), now));
+        }
+        if (stmts.length) await env.DB.batch(stmts);
+        return jsonResponse({ ok: true });
+      }
+      if (path === '/api/admin/invites' && request.method === 'POST') {
+        const body = await request.json().catch(() => ({}));
+        const code = ('MR-' + Math.random().toString(36).slice(2, 8)).toUpperCase();
+        await env.DB.prepare(
+          'INSERT INTO invites (code, note, created_at) VALUES (?, ?, ?)'
+        ).bind(code, String(body.note || '').trim(), Date.now()).run();
+        return jsonResponse({ ok: true, code });
+      }
+      if (path.startsWith('/api/admin/invites/') && request.method === 'DELETE') {
+        const code = decodeURIComponent(path.replace('/api/admin/invites/', '')).toUpperCase();
+        await env.DB.prepare('DELETE FROM invites WHERE code = ?').bind(code).run();
+        return jsonResponse({ ok: true });
+      }
+      return jsonResponse({ error: 'Not found' }, 404);
+    }
 
     // GET /api/sync -> reconstruct full payload from D1 tables
     if (path === '/api/sync' && request.method === 'GET') {
