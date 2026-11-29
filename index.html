@@ -9,6 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&family=Barlow+Condensed:wght@700;800&display=swap" rel="stylesheet">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
     :root {
       --bg: #050811;
@@ -325,6 +326,14 @@
         <button id="auth-tab-register" class="lp-btn" style="flex:1;justify-content:center;" onclick="switchAuthMode('register')">Register</button>
       </div>
       <div id="auth-err-msg" style="display:none;margin-bottom:10px;padding:8px 10px;border-radius:6px;background:rgba(248,113,113,0.14);border:1px solid rgba(248,113,113,0.35);color:#f87171;font-size:12px;"></div>
+      <div id="lp-google-section" style="display:none;margin-bottom:12px;">
+        <div id="lp-google-btn-wrap" style="display:flex;justify-content:center;min-height:40px;"></div>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:12px;color:var(--dim);font-size:11px;">
+          <span style="flex:1;height:1px;background:var(--border);"></span>
+          <span>or continue with email</span>
+          <span style="flex:1;height:1px;background:var(--border);"></span>
+        </div>
+      </div>
       <div class="lp-field">
         <label>Email Address</label>
         <input id="lp-auth-email" type="email" placeholder="you@example.com">
@@ -336,19 +345,6 @@
       <div class="lp-field" id="auth-invite-wrap" style="display:none;">
         <label>Invite Code <span style="color:var(--teal);">(Invite-only mode active)</span></label>
         <input id="lp-auth-invite" type="text" placeholder="e.g. MR-XXXXXX" style="text-transform:uppercase;">
-      </div>
-      <div style="margin-top:8px;">
-        <a href="javascript:void(0)" onclick="var el=document.getElementById('auth-adv-box');el.style.display=el.style.display==='none'?'block':'none';" style="font-size:11px;color:var(--dim);">⚙ Advanced: Worker URL / Sync Token</a>
-        <div id="auth-adv-box" style="display:none;margin-top:8px;padding-top:8px;border-top:1px solid var(--border);">
-          <div class="lp-field">
-            <label>Cloudflare Worker URL</label>
-            <input id="lp-cf-url" type="text" placeholder="https://mradar-sync-api.shibu-mk.workers.dev">
-          </div>
-          <div class="lp-field" style="margin-bottom:0;">
-            <label>Sync Token (optional fallback)</label>
-            <input id="lp-cf-token" type="password" placeholder="Only if signing in with raw SYNC_TOKEN">
-          </div>
-        </div>
       </div>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">
         <button class="lp-btn" onclick="closeAuthModal()">Cancel</button>
@@ -364,14 +360,69 @@
     var DEFAULT_CF_URL = 'https://mradar-sync-api.shibu-mk.workers.dev';
     var _authMode = 'login';
     var _publicInviteOnly = false;
+    var _publicGoogleClientId = '';
+    var _gsiInitialized = false;
+
+    function _renderGoogleSignInBtn() {
+      var sec = document.getElementById('lp-google-section');
+      var wrap = document.getElementById('lp-google-btn-wrap');
+      if (!sec || !wrap) return;
+      if (!_publicGoogleClientId) { sec.style.display = 'none'; return; }
+      sec.style.display = 'block';
+      if (!(window.google && google.accounts && google.accounts.id)) {
+        setTimeout(_renderGoogleSignInBtn, 300);
+        return;
+      }
+      if (!_gsiInitialized) {
+        google.accounts.id.initialize({
+          client_id: _publicGoogleClientId,
+          callback: handleGoogleCredential
+        });
+        _gsiInitialized = true;
+      }
+      wrap.innerHTML = '';
+      google.accounts.id.renderButton(wrap, {
+        theme: 'filled_black',
+        size: 'large',
+        shape: 'rectangular',
+        width: 310,
+        text: 'continue_with'
+      });
+    }
+
+    async function handleGoogleCredential(response) {
+      var errEl = document.getElementById('auth-err-msg');
+      var workerUrl = (localStorage.getItem('nse_cf_worker_url') || DEFAULT_CF_URL).replace(/\/+$/, '');
+      var inviteCode = document.getElementById('lp-auth-invite') ? document.getElementById('lp-auth-invite').value.trim() : '';
+      if (errEl) errEl.style.display = 'none';
+      try {
+        var res = await fetch(workerUrl + '/api/auth/google', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ credential: response && response.credential, inviteCode: inviteCode })
+        });
+        var data = await res.json();
+        if (!res.ok || !data.ok || !data.token) {
+          throw new Error(data.error || ('Google Sign-In failed (' + res.status + ')'));
+        }
+        localStorage.setItem('nse_cf_worker_url', workerUrl);
+        localStorage.setItem('nse_cf_sync_token', data.token);
+        localStorage.setItem('nse_user_email', data.email || '');
+        window.location.href = 'dashboard.html';
+      } catch (e) {
+        if (errEl) { errEl.textContent = e.message; errEl.style.display = 'block'; }
+      }
+    }
 
     fetch(DEFAULT_CF_URL + '/api/public/config')
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (cfg) {
         if (cfg && cfg.ok) {
           _publicInviteOnly = !!cfg.inviteOnly;
+          _publicGoogleClientId = (cfg.googleClientId || '').trim();
           var w = document.getElementById('auth-invite-wrap');
           if (w) w.style.display = (_authMode === 'register' && _publicInviteOnly) ? 'block' : 'none';
+          _renderGoogleSignInBtn();
         }
       })
       .catch(function () { });
@@ -394,28 +445,19 @@
       switchAuthMode(mode || 'login');
       document.getElementById('lp-auth-email').value = localStorage.getItem('nse_user_email') || '';
       document.getElementById('lp-auth-password').value = '';
-      document.getElementById('lp-cf-url').value = localStorage.getItem('nse_cf_worker_url') || DEFAULT_CF_URL;
-      document.getElementById('lp-cf-token').value = '';
       document.getElementById('auth-modal').style.display = 'flex';
+      _renderGoogleSignInBtn();
     }
     function closeAuthModal() {
       document.getElementById('auth-modal').style.display = 'none';
     }
 
     async function submitAuthForm() {
-      var workerUrl = (document.getElementById('lp-cf-url').value.trim() || localStorage.getItem('nse_cf_worker_url') || DEFAULT_CF_URL).replace(/\/+$/, '');
-      var rawToken = document.getElementById('lp-cf-token').value.trim();
+      var workerUrl = (localStorage.getItem('nse_cf_worker_url') || DEFAULT_CF_URL).replace(/\/+$/, '');
       var email = document.getElementById('lp-auth-email').value.trim();
       var password = document.getElementById('lp-auth-password').value;
       var errEl = document.getElementById('auth-err-msg');
       var btn = document.getElementById('auth-submit-btn');
-
-      if (rawToken) {
-        localStorage.setItem('nse_cf_worker_url', workerUrl);
-        localStorage.setItem('nse_cf_sync_token', rawToken);
-        window.location.href = 'dashboard.html';
-        return;
-      }
 
       if (!email || !password) {
         errEl.textContent = 'Please enter your email and password.';

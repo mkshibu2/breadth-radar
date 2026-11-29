@@ -182,12 +182,81 @@ export default {
 
         const user = await env.DB.prepare('SELECT id, email, password_hash, salt FROM users WHERE email = ?').bind(email).first();
         if (!user) return jsonResponse({ ok: false, error: 'Invalid email or password' }, 401);
+        if (!user.salt || user.password_hash === 'google-oauth') {
+          return jsonResponse({ ok: false, error: 'This account uses Google Sign-In. Please click Continue with Google.' }, 401);
+        }
 
         const hash = await hashPassword(password, user.salt);
         if (hash !== user.password_hash) return jsonResponse({ ok: false, error: 'Invalid email or password' }, 401);
 
         const token = await signUserToken(user.id, user.email, env);
         return jsonResponse({ ok: true, token, email: user.email, userId: user.id });
+      } catch (err) {
+        return jsonResponse({ ok: false, error: err.message }, 500);
+      }
+    }
+
+    if (path === '/api/auth/google' && request.method === 'POST') {
+      try {
+        const body = await request.json();
+        const credential = String(body.credential || '').trim();
+        const inviteCode = String(body.inviteCode || '').trim().toUpperCase();
+        if (!credential) return jsonResponse({ ok: false, error: 'Missing Google credential' }, 400);
+
+        const gRes = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(credential));
+        if (!gRes.ok) return jsonResponse({ ok: false, error: 'Invalid Google sign-in token' }, 401);
+        const gInfo = await gRes.json();
+        if (!gInfo || !gInfo.email || (gInfo.email_verified !== 'true' && gInfo.email_verified !== true)) {
+          return jsonResponse({ ok: false, error: 'Google email is not verified' }, 401);
+        }
+
+        let expectedClientId = '';
+        try {
+          const cidRow = await env.DB.prepare("SELECT value FROM app_settings WHERE key = 'google_client_id'").first();
+          expectedClientId = cidRow && cidRow.value ? String(cidRow.value).trim() : '';
+        } catch (e) { }
+        if (expectedClientId && gInfo.aud !== expectedClientId) {
+          return jsonResponse({ ok: false, error: 'Google token audience mismatch' }, 401);
+        }
+
+        const email = String(gInfo.email).trim().toLowerCase();
+        const existing = await env.DB.prepare('SELECT id, email FROM users WHERE email = ?').bind(email).first();
+        if (existing) {
+          const token = await signUserToken(existing.id, existing.email, env);
+          return jsonResponse({ ok: true, token, email: existing.email, userId: existing.id });
+        }
+
+        const countRow = await env.DB.prepare('SELECT COUNT(*) as cnt FROM users').first();
+        const isFirstUser = !countRow || Number(countRow.cnt || 0) === 0;
+
+        if (!isFirstUser) {
+          let inviteOnly = false;
+          try {
+            const invSetting = await env.DB.prepare("SELECT value FROM app_settings WHERE key = 'invite_only'").first();
+            inviteOnly = !!(invSetting && invSetting.value === 'true');
+          } catch (e) { }
+          if (inviteOnly) {
+            if (!inviteCode) return jsonResponse({ ok: false, error: 'Invite code required for new accounts' }, 403);
+            const invRow = await env.DB.prepare('SELECT code, used_at FROM invites WHERE code = ?').bind(inviteCode).first();
+            if (!invRow || invRow.used_at != null) {
+              return jsonResponse({ ok: false, error: 'Invalid or already used invite code' }, 403);
+            }
+          }
+        }
+
+        const userId = isFirstUser ? 'default' : crypto.randomUUID();
+        await env.DB.prepare(
+          'INSERT INTO users (id, email, password_hash, salt, created_at) VALUES (?, ?, ?, ?, ?)'
+        ).bind(userId, email, 'google-oauth', '', Date.now()).run();
+
+        if (!isFirstUser && inviteCode) {
+          try {
+            await env.DB.prepare('UPDATE invites SET used_by = ?, used_at = ? WHERE code = ?').bind(email, Date.now(), inviteCode).run();
+          } catch (e) { }
+        }
+
+        const token = await signUserToken(userId, email, env);
+        return jsonResponse({ ok: true, token, email, userId });
       } catch (err) {
         return jsonResponse({ ok: false, error: err.message }, 500);
       }
@@ -319,6 +388,13 @@ export default {
           'SELECT section, data_json, updated_at FROM sync_sections WHERE user_id = ?'
         ).bind(userId).all();
 
+        let sharedMarketRes = { results: [] };
+        if (userId !== 'default') {
+          sharedMarketRes = await env.DB.prepare(
+            "SELECT section, data_json, updated_at FROM sync_sections WHERE user_id = 'default' AND section IN ('records', 'mpm', 'ftd', 'srt')"
+          ).all();
+        }
+
         const drawingsRes = await env.DB.prepare(
           'SELECT symbol, drawings_json, updated_at FROM chart_drawings WHERE user_id = ?'
         ).bind(userId).all();
@@ -344,11 +420,13 @@ export default {
         for (const row of sectionsRes.results || []) {
           const parsed = JSON.parse(row.data_json);
           if (row.updated_at > out._pushedAt) out._pushedAt = row.updated_at;
-          if (row.section === 'records') out.records = parsed;
-          else if (row.section === 'bsr') out.bsr = parsed;
-          else if (row.section === 'mpm') out.mpm = parsed;
-          else if (row.section === 'ftd') out.ftd = parsed;
-          else if (row.section === 'srt') out.srt = parsed;
+          if (userId === 'default') {
+            if (row.section === 'records') out.records = parsed;
+            else if (row.section === 'mpm') out.mpm = parsed;
+            else if (row.section === 'ftd') out.ftd = parsed;
+            else if (row.section === 'srt') out.srt = parsed;
+          }
+          if (row.section === 'bsr') out.bsr = parsed;
           else if (row.section === 'watchlists') {
             out.sccWatchlists = parsed.sccWatchlists || {};
             out.sccSymbolFlags = parsed.sccSymbolFlags || {};
@@ -359,6 +437,15 @@ export default {
             if (parsed.bsrQuick) out.bsrQuick = parsed.bsrQuick;
             if (parsed.fyersCreds) out.fyersCreds = parsed.fyersCreds;
           }
+        }
+
+        for (const row of sharedMarketRes.results || []) {
+          const parsed = JSON.parse(row.data_json);
+          if (row.updated_at > out._pushedAt) out._pushedAt = row.updated_at;
+          if (row.section === 'records') out.records = parsed;
+          else if (row.section === 'mpm') out.mpm = parsed;
+          else if (row.section === 'ftd') out.ftd = parsed;
+          else if (row.section === 'srt') out.srt = parsed;
         }
 
         let maxDrawTime = 0;
@@ -394,11 +481,13 @@ export default {
           );
         };
 
-        if (Array.isArray(body.records)) upsertSection('records', body.records);
+        if (userId === 'default') {
+          if (Array.isArray(body.records)) upsertSection('records', body.records);
+          if (Array.isArray(body.mpm)) upsertSection('mpm', body.mpm);
+          if (Array.isArray(body.ftd)) upsertSection('ftd', body.ftd);
+          if (Array.isArray(body.srt)) upsertSection('srt', body.srt);
+        }
         if (Array.isArray(body.bsr)) upsertSection('bsr', body.bsr);
-        if (Array.isArray(body.mpm)) upsertSection('mpm', body.mpm);
-        if (Array.isArray(body.ftd)) upsertSection('ftd', body.ftd);
-        if (Array.isArray(body.srt)) upsertSection('srt', body.srt);
 
         if (body.sccWatchlists) {
           upsertSection('watchlists', {
