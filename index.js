@@ -61,7 +61,7 @@ function _msSaveStore(sym, data) {
 function _getMsEndpoints(sym) {
   const urls = [`http://localhost:9090/ms-ratings?symbol=${encodeURIComponent(sym)}`];
   try {
-    const cfUrl = (localStorage.getItem('nse_cf_worker_url') || '').trim().replace(/\/+$/, '');
+    const cfUrl = (localStorage.getItem('nse_cf_worker_url') || 'https://mradar-sync-api.shibu-mk.workers.dev').trim().replace(/\/+$/, '');
     if (cfUrl) urls.push(`${cfUrl}/api/ms-ratings?symbol=${encodeURIComponent(sym)}`);
   } catch (e) { }
   return urls;
@@ -6247,7 +6247,7 @@ function bsrRenderAll() { const trades = bsrLoad(); bsrRenderHero(trades); bsrRe
 let _mradarIsOwner = false;
 let _mradarOwnerChecked = false;
 function cpApplyRoleVisibility() {
-  ['eod', 'past', 'scanner'].forEach(t => {
+  ['eod', 'past', 'scanner', 'admin'].forEach(t => {
     const tb = document.getElementById('cp-tab-' + t);
     if (tb) tb.style.display = _mradarIsOwner ? '' : 'none';
   });

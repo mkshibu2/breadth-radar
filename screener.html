@@ -2092,6 +2092,19 @@
     }
     .ms-ratings-bar::-webkit-scrollbar { display: none; }
     .ms-rating-item { display: flex; flex-direction: column; gap: 1px; min-width: 82px; flex-shrink: 0; }
+    @media (max-width: 768px) {
+      .chart-panel-header { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+      .chart-panel-header::-webkit-scrollbar { display: none; }
+      .chart-title-group { flex-wrap: nowrap; flex: 0 0 auto !important; }
+      #screener-ms-bar {
+        flex: 0 0 auto !important;
+        width: auto !important;
+        min-width: max-content !important;
+        padding: 0 4px !important;
+        gap: 10px;
+      }
+      #screener-ms-bar .ms-rating-item { min-width: 74px; }
+    }
     .ms-rating-label { font-size: 8.5px; font-weight: 600; color: #8b949e; line-height: 1.1; }
     .ms-rating-val { font-size: 10.5px; font-weight: 800; font-family: 'JetBrains Mono', monospace; line-height: 1.2; }
     .ms-rating-track { width: 100%; height: 2.5px; background: rgba(255,255,255,0.08); border-radius: 2px; overflow: hidden; margin-top: 1px; }
@@ -4977,11 +4990,30 @@
       box.style.display = 'block';
     }
 
+    var _scIsOwner = null;
+    async function _scCheckOwner() {
+      if (_scIsOwner !== null) return _scIsOwner;
+      try {
+        var cf = (localStorage.getItem('nse_cf_worker_url') || 'https://mradar-sync-api.shibu-mk.workers.dev').trim().replace(/\/+$/, '');
+        var tok = (localStorage.getItem('nse_cf_sync_token') || '').trim();
+        if (!tok) { _scIsOwner = false; return false; }
+        var r = await fetch(cf + '/api/auth/me', { headers: { 'Authorization': 'Bearer ' + tok } });
+        if (r.ok) {
+          var d = await r.json();
+          _scIsOwner = !!(d && d.ok && d.userId === 'default');
+          return _scIsOwner;
+        }
+      } catch (e) { }
+      _scIsOwner = false;
+      return false;
+    }
+
     async function renderScreenerMsBar(sym) {
       var el = document.getElementById('screener-ms-bar');
       if (!el) return;
       var s = String(sym || '').trim().toUpperCase().replace(/\.(NS|BO)$/i, '');
       if (!s || s === '^NSEI') { el.style.display = 'none'; return; }
+      if (!(await _scCheckOwner())) { el.style.display = 'none'; el.innerHTML = ''; return; }
       el.dataset.msSym = s;
       el.style.display = 'flex';
       el.innerHTML = '<span style="font-size:10px;color:#8b949e;">Loading MS ratings…</span>';
@@ -4994,13 +5026,17 @@
 
       if (!data) {
         var urls = ['http://localhost:9090/ms-ratings?symbol=' + encodeURIComponent(s)];
+        var tok = '';
         try {
-          var cf = (localStorage.getItem('nse_cf_worker_url') || '').trim().replace(/\/+$/, '');
+          var cf = (localStorage.getItem('nse_cf_worker_url') || 'https://mradar-sync-api.shibu-mk.workers.dev').trim().replace(/\/+$/, '');
+          tok = (localStorage.getItem('nse_cf_sync_token') || '').trim();
           if (cf) urls.push(cf + '/api/ms-ratings?symbol=' + encodeURIComponent(s));
         } catch (e) { }
         for (var i = 0; i < urls.length; i++) {
           try {
-            var res = await fetch(urls[i]);
+            var isCf = urls[i].indexOf('http://localhost') !== 0;
+            var opts = (isCf && tok) ? { headers: { 'Authorization': 'Bearer ' + tok } } : undefined;
+            var res = await fetch(urls[i], opts);
             if (res.ok) {
               var j = await res.json();
               if (j && j.ok) {

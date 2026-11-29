@@ -1596,6 +1596,19 @@ body {
   min-width: 56px;
 }
 
+@media (max-width: 768px) {
+  .ms-ratings-bar.inline {
+    flex: 0 0 auto;
+    width: auto;
+    min-width: max-content;
+    gap: 10px;
+    padding: 0 4px;
+  }
+  .ms-ratings-bar.inline .ms-rating-item {
+    min-width: 74px;
+  }
+}
+
 .max-suggest-box {
   position: absolute;
   top: 100%;
@@ -7799,6 +7812,7 @@ thead th[onclick]:hover {
   }
   .max-hdr-secondary {
     display: flex !important;
+    flex-wrap: nowrap !important;
     align-items: center !important;
     gap: 6px !important;
     overflow-x: auto !important;
@@ -7811,6 +7825,12 @@ thead th[onclick]:hover {
   }
   .max-hdr-secondary > * {
     flex-shrink: 0 !important;
+  }
+  .max-hdr-secondary > .ms-ratings-bar.inline {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    min-width: max-content !important;
+    order: 0 !important;
   }
   .tv-max-sidebar-wl {
     position: absolute !important;

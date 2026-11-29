@@ -390,6 +390,16 @@
       });
     }
 
+    function _clearUserLocalCacheOnAccountSwitch(newEmail) {
+      var prevEmail = (localStorage.getItem('nse_user_email') || '').trim().toLowerCase();
+      var nextEmail = (newEmail || '').trim().toLowerCase();
+      if (prevEmail && nextEmail && prevEmail !== nextEmail) {
+        ['_sccWatchlists', '_sccSymbolFlags', '_sccWatchlistsUpdatedAt', '_sccActiveWatchlist', 'nse_bsr_v1', 'nse_chart_drawings_v1', '_chartDrawingsUpdatedAt'].forEach(function (k) {
+          localStorage.removeItem(k);
+        });
+      }
+    }
+
     async function handleGoogleCredential(response) {
       var errEl = document.getElementById('auth-err-msg');
       var workerUrl = (localStorage.getItem('nse_cf_worker_url') || DEFAULT_CF_URL).replace(/\/+$/, '');
@@ -405,6 +415,7 @@
         if (!res.ok || !data.ok || !data.token) {
           throw new Error(data.error || ('Google Sign-In failed (' + res.status + ')'));
         }
+        _clearUserLocalCacheOnAccountSwitch(data.email || '');
         localStorage.setItem('nse_cf_worker_url', workerUrl);
         localStorage.setItem('nse_cf_sync_token', data.token);
         localStorage.setItem('nse_user_email', data.email || '');
@@ -480,6 +491,7 @@
         if (!res.ok || !data.ok || !data.token) {
           throw new Error(data.error || ('Auth failed (' + res.status + ')'));
         }
+        _clearUserLocalCacheOnAccountSwitch(data.email || email);
         localStorage.setItem('nse_cf_worker_url', workerUrl);
         localStorage.setItem('nse_cf_sync_token', data.token);
         localStorage.setItem('nse_user_email', data.email || email);
