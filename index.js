@@ -2679,120 +2679,10 @@ function sccWlToggleManageMenu(event, anchorEl) {
 }
 window.sccWlToggleManageMenu = sccWlToggleManageMenu;
 
-const SCC_SCREENER_WL_PRESETS = [
-  {
-    id: 'Momentum-Leaders',
-    shortName: 'Mom Leaders',
-    filters: [
-      { id: 'price', type: 'numeric', op: 'gte', val: 30 },
-      { id: 'f1', type: 'compare', left: 'price', op: 'gte', right: 'ema_20' },
-      { id: 'f2', type: 'compare', left: 'ema_20', op: 'gte', right: 'ema_50' },
-      { id: 'f3', type: 'compare', left: 'ema_50', op: 'gte', right: 'sma_200' },
-      { id: 'mkt_cap_inr', type: 'numeric', op: 'gte', val: 1000000000 },
-      { id: 'p1', type: 'perf', period: '1m', op: 'gte', val: 5 },
-      { id: 'p2', type: 'perf', period: '3m', op: 'gte', val: 20 },
-      { id: 'p3', type: 'perf', period: '6m', op: 'gte', val: 30 },
-      { id: 'dist_52w_high', type: 'numeric', op: 'between', val: 0, val2: 15 },
-      { id: 'turnover_inr', type: 'numeric', op: 'gte', val: 10000000 },
-      { id: 'avg_vol_30d', type: 'numeric', op: 'gte', val: 200000 }
-    ]
-  },
-  {
-    id: 'Post-Advance-Base',
-    shortName: 'Post-Adv Base',
-    filters: [
-      { id: 'price', type: 'numeric', op: 'gte', val: 30 },
-      { id: 'f1', type: 'compare', left: 'price', op: 'gte', right: 'sma_50' },
-      { id: 'f2', type: 'compare', left: 'price', op: 'gte', right: 'sma_200' },
-      { id: 'f3', type: 'compare', left: 'ema_20', op: 'gte', right: 'ema_50' },
-      { id: 'f4', type: 'compare', left: 'ema_50', op: 'gte', right: 'sma_200' },
-      { id: 'mkt_cap_inr', type: 'numeric', op: 'gte', val: 1000000000 },
-      { id: 'p1', type: 'perf', period: '3m', op: 'between', val: -10, val2: 15 },
-      { id: 'p2', type: 'perf', period: '6m', op: 'gte', val: 25 },
-      { id: 'dist_52w_high', type: 'numeric', op: 'between', val: 0, val2: 25 },
-      { id: 'turnover_inr', type: 'numeric', op: 'gte', val: 10000000 },
-      { id: 'avg_vol_30d', type: 'numeric', op: 'gte', val: 200000 }
-    ]
-  },
-  {
-    id: 'IPO-Bases',
-    shortName: 'IPO Bases',
-    filters: [
-      { id: 'price', type: 'numeric', op: 'gte', val: 30 },
-      { id: 'is_ipo', type: 'bool', val: true },
-      { id: 'f1', type: 'compare', left: 'price', op: 'gte', right: 'ema_20' },
-      { id: 'f2', type: 'compare', left: 'price', op: 'gte', right: 'sma_50' },
-      { id: 'f3', type: 'compare', left: 'ema_20', op: 'gte', right: 'sma_50' },
-      { id: 'mkt_cap_inr', type: 'numeric', op: 'gte', val: 1000000000 },
-      { id: 'p1', type: 'perf', period: '3m', op: 'gte', val: 0 },
-      { id: 'dist_high_1m_pct', type: 'numeric', op: 'between', val: 0, val2: 25 },
-      { id: 'turnover_inr', type: 'numeric', op: 'gte', val: 10000000 },
-      { id: 'avg_vol_30d', type: 'numeric', op: 'gte', val: 200000 }
-    ]
-  },
-  {
-    id: 'Stage2-Transition',
-    shortName: 'Stage2 Turn',
-    filters: [
-      { id: 'price', type: 'numeric', op: 'gte', val: 30 },
-      { id: 'f1', type: 'compare', left: 'price', op: 'gte', right: 'sma_50' },
-      { id: 'f2', type: 'compare', left: 'price', op: 'gte', right: 'sma_200' },
-      { id: 'f3', type: 'compare', left: 'sma_50', op: 'gte', right: 'sma_200' },
-      { id: 'f4', type: 'compare', left: 'ema_50', op: 'gte', right: 'sma_200' },
-      { id: 'mkt_cap_inr', type: 'numeric', op: 'gte', val: 1000000000 },
-      { id: 'p1', type: 'perf', period: '3m', op: 'gte', val: 0 },
-      { id: 'p2', type: 'perf', period: '6m', op: 'gte', val: 10 },
-      { id: 'dist_52w_high', type: 'numeric', op: 'between', val: 0, val2: 20 },
-      { id: 'dist_52w_low', type: 'numeric', op: 'gte', val: 20 },
-      { id: 'eps_growth_fq', type: 'numeric', op: 'gte', val: 15 },
-      { id: 'turnover_inr', type: 'numeric', op: 'gte', val: 10000000 },
-      { id: 'avg_vol_30d', type: 'numeric', op: 'gte', val: 200000 }
-    ]
-  },
-  {
-    id: 'PrimaryScan-PowerPlay',
-    shortName: 'PowerPlay',
-    filters: [
-      { id: 'price', type: 'numeric', op: 'gte', val: 30 },
-      { id: 'f1', type: 'compare', left: 'price', op: 'gte', right: 'ema_20' },
-      { id: 'f2', type: 'compare', left: 'ema_20', op: 'gte', right: 'ema_50' },
-      { id: 'f3', type: 'compare', left: 'ema_50', op: 'gte', right: 'sma_200' },
-      { id: 'mkt_cap_inr', type: 'numeric', op: 'gte', val: 1000000000 },
-      { id: 'p1', type: 'perf', period: '3m', op: 'gte', val: 30 },
-      { id: 'dist_high_1m_pct', type: 'numeric', op: 'between', val: 0, val2: 20 },
-      { id: 'turnover_inr', type: 'numeric', op: 'gte', val: 10000000 },
-      { id: 'avg_vol_30d', type: 'numeric', op: 'gt', val: 200000 }
-    ]
-  },
-  {
-    id: 'Tight-1M-Consolidation',
-    shortName: 'Tight Highs',
-    filters: [
-      { id: 'dist_high_1m_pct', type: 'numeric', op: 'between', val: 0, val2: 5 },
-      { id: 'dist_52w_high', type: 'numeric', op: 'between', val: 0, val2: 15 },
-      { id: 'f1', type: 'compare', left: 'price', op: 'gte', right: 'ema_20' },
-      { id: 'f2', type: 'compare', left: 'ema_20', op: 'gte', right: 'ema_50' },
-      { id: 'f3', type: 'compare', left: 'ema_50', op: 'gte', right: 'sma_200' },
-      { id: 'price', type: 'numeric', op: 'gte', val: 40 },
-      { id: 'avg_vol_30d', type: 'numeric', op: 'gt', val: 100000 }
-    ]
-  },
-  {
-    id: 'Volume-Expansion-BO',
-    shortName: 'S2 Vol BO',
-    filters: [
-      { id: 'rel_vol', type: 'numeric', op: 'gte', val: 2.0 },
-      { id: 'change_pct', type: 'numeric', op: 'gte', val: 3.0 },
-      { id: 'f1', type: 'compare', left: 'price', op: 'gte', right: 'ema_20' },
-      { id: 'f2', type: 'compare', left: 'price', op: 'gte', right: 'sma_50' },
-      { id: 'dist_52w_high', type: 'numeric', op: 'between', val: 0, val2: 25 },
-      { id: 'turnover_inr', type: 'numeric', op: 'gte', val: 10000000 }
-    ]
-  }
-];
+const SCC_SCREENER_WL_PRESETS = Object.values(Object.assign({}, window.MRADAR_FAVORITE_PRESETS || {}, window.MRADAR_FACTORY_PRESETS || {}));
 
 function _sccEvalScreenerFilter(stock, f) {
-  if (!stock || !f) return true;
+  if (!stock || !f || f.enabled === false) return true;
   if (f.type === 'compare') {
     const l = stock[f.left];
     const r = stock[f.right];
@@ -7408,134 +7298,48 @@ function drawMaxChartLightweight() {
   if (cleanCandles.length === 0) return false;
   window._maxCleanCandles = cleanCandles;
 
-  _maxLwChart = LightweightCharts.createChart(container, {
-    width: width,
-    height: height,
-    layout: {
-      background: { color: '#050508' },
-      textColor: '#94a3b8',
-      fontFamily: "'Inter', sans-serif",
-      fontSize: 11,
-    },
-    grid: {
-      vertLines: { color: 'rgba(255, 255, 255, 0.03)' },
-      horzLines: { color: 'rgba(255, 255, 255, 0.03)' },
-    },
-    crosshair: {
-      mode: LightweightCharts.CrosshairMode.Normal,
-      vertLine: { color: 'rgba(91, 163, 245, 0.4)', width: 1, style: 2 },
-      horzLine: { color: 'rgba(91, 163, 245, 0.4)', width: 1, style: 2 },
-    },
-    rightPriceScale: {
-      visible: true,
-      borderColor: 'rgba(255, 255, 255, 0.1)',
-      scaleMargins: { top: 0.1, bottom: 0.22 },
-      autoScale: true,
-      alignLabels: true,
-    },
-    timeScale: {
-      borderColor: 'rgba(255, 255, 255, 0.08)',
-      timeVisible: _sdChartsInterval === '1H',
-      secondsVisible: false,
-    },
-  });
+  const _cs = typeof getMradarChartSettings === 'function' ? getMradarChartSettings() : {};
+  const _lwOpts = typeof getMradarLwChartOptions === 'function'
+    ? getMradarLwChartOptions(width, height, _sdChartsInterval)
+    : {
+        width: width,
+        height: height,
+        layout: { background: { color: '#050508' }, textColor: '#94a3b8', fontFamily: "'Inter', sans-serif", fontSize: 11 },
+        grid: { vertLines: { color: 'rgba(255, 255, 255, 0.03)' }, horzLines: { color: 'rgba(255, 255, 255, 0.03)' } },
+        crosshair: { mode: LightweightCharts.CrosshairMode.Normal, vertLine: { color: 'rgba(91, 163, 245, 0.4)', width: 1, style: 2 }, horzLine: { color: 'rgba(91, 163, 245, 0.4)', width: 1, style: 2 } },
+        rightPriceScale: { visible: true, borderColor: 'rgba(255, 255, 255, 0.1)', scaleMargins: { top: 0.1, bottom: 0.22 }, autoScale: true, alignLabels: true },
+        timeScale: { borderColor: 'rgba(255, 255, 255, 0.08)', timeVisible: _sdChartsInterval === '1H', secondsVisible: false },
+      };
+  _maxLwChart = LightweightCharts.createChart(container, _lwOpts);
 
   let priceSeries;
   if (_sdChartType === 'ohlc') {
     priceSeries = _maxLwChart.addBarSeries({
-      upColor: '#26a69a',
-      downColor: '#ef5350',
+      upColor: _cs.upColor || '#26a69a',
+      downColor: _cs.downColor || '#ef5350',
       wickVisible: true,
+      priceLineVisible: _cs.showLastPriceLine !== false,
+      lastValueVisible: _cs.showLastPriceLine !== false,
     });
   } else {
     priceSeries = _maxLwChart.addCandlestickSeries({
-      upColor: '#26a69a',
-      downColor: '#ef5350',
-      borderVisible: false,
-      wickUpColor: '#26a69a',
-      wickDownColor: '#ef5350',
+      upColor: _cs.upColor || '#26a69a',
+      downColor: _cs.downColor || '#ef5350',
+      borderVisible: !!_cs.borderVisible,
+      borderUpColor: _cs.upColor || '#26a69a',
+      borderDownColor: _cs.downColor || '#ef5350',
+      wickUpColor: _cs.wickUpColor || _cs.upColor || '#26a69a',
+      wickDownColor: _cs.wickDownColor || _cs.downColor || '#ef5350',
+      priceLineVisible: _cs.showLastPriceLine !== false,
+      lastValueVisible: _cs.showLastPriceLine !== false,
     });
   }
   priceSeries.setData(cleanCandles);
   _maxLwPriceSeries = priceSeries;
 
-  const volSeries = _maxLwChart.addHistogramSeries({
-    priceFormat: { type: 'volume' },
-    priceScaleId: 'vol_scale',
-  });
-  _maxLwChart.priceScale('vol_scale').applyOptions({
-    scaleMargins: { top: 0.82, bottom: 0 },
-    visible: false,
-  });
-  // VCP & Pocket Pivot Volume Color Hierarchy
-  const volPeriod = 50;
-  const avgVols = [];
-  let volSum = 0;
-  for (let i = 0; i < cleanCandles.length; i++) {
-    volSum += cleanCandles[i].volume;
-    if (i >= volPeriod) {
-      volSum -= cleanCandles[i - volPeriod].volume;
-      avgVols.push(volSum / volPeriod);
-    } else {
-      avgVols.push(volSum / (i + 1));
-    }
-  }
-
-  const volData = cleanCandles.map((c, i) => {
-    const curVol = c.volume;
-    const avg = avgVols[i] || 1;
-    const isUp = c.close >= c.open;
-
-    // Lookback 20 bars for lowest and highest volume
-    const windowStart = Math.max(0, i - 19);
-    const windowBars = cleanCandles.slice(windowStart, i + 1);
-    let minVol = Infinity;
-    let maxVol = -Infinity;
-    for (const b of windowBars) {
-      if (b.volume > 0) {
-        if (b.volume < minVol) minVol = b.volume;
-        if (b.volume > maxVol) maxVol = b.volume;
-      }
-    }
-
-    // Down bars in previous 10 days for Pocket Pivot test
-    const downBars10 = cleanCandles.slice(Math.max(0, i - 10), i).filter(b => b.close < b.open);
-    const maxDownVol10 = downBars10.length ? Math.max(...downBars10.map(b => b.volume)) : 0;
-    const isPocketPivot = isUp && curVol > maxDownVol10 && curVol >= avg * 1.05;
-
-    let col;
-    // 1. Highest volume day in lookback OR Pocket Pivot -> Blue (#2196f3)
-    if ((curVol >= maxVol && curVol >= avg) || isPocketPivot) {
-      col = '#2196f3';
-    }
-    // 2. Lowest volume day (Dry Volume / VDU) in lookback -> Yellow (#ffeb3b)
-    else if (curVol <= minVol && curVol < avg) {
-      col = '#ffeb3b';
-    }
-    // 3. Low volume day (below average volume) -> Gray
-    else if (curVol < avg) {
-      col = 'rgba(148, 163, 184, 0.45)';
-    }
-    // 4. Power Volume (extreme surge >= 1.75x average) -> Power Volume Up / Down (#c8e6ca / #fbc4bd)
-    else if (curVol >= avg * 1.75) {
-      col = isUp ? '#c8e6ca' : '#fbc4bd';
-    }
-    // 5. Above average Up day -> High Up Green (#4caf50)
-    else if (isUp) {
-      col = '#4caf50';
-    }
-    // 6. Above average Down day -> High Down Red (#f23645)
-    else {
-      col = '#f23645';
-    }
-
-    return {
-      time: c.time,
-      value: c.volume,
-      color: col
-    };
-  });
-  volSeries.setData(volData);
+  const volSeries = (typeof renderMradarVolumeOverlay === 'function')
+    ? renderMradarVolumeOverlay(_maxLwChart, cleanCandles, 'vol_scale', _cs)
+    : _maxLwChart.addHistogramSeries({ priceFormat: { type: 'volume' }, priceScaleId: 'vol_scale' });
 
   const isWeekly = (_sdChartsInterval === 'W');
   const isDaily = (_sdChartsInterval === 'D');
@@ -12318,24 +12122,58 @@ function sccRenderClusters() {
 function sccOpenThemeInChart(idx) {
   const c = _sccFilteredClusters && _sccFilteredClusters[idx];
   if (!c || !c.stocks || !c.stocks.length) return;
+  const overlay = document.getElementById('sector-drill-overlay');
+  const modal = document.getElementById('sector-drill-modal');
+  const title = document.getElementById('sd-title');
+  if (overlay && title) {
+    const homeCard = document.getElementById('srt-home-card');
+    const cachedDrill = (typeof sectorDrillGetCached === 'function') ? sectorDrillGetCached() : null;
+    const rsScannerMap = (homeCard && homeCard._vcpbData && homeCard._vcpbData.rs_map) || (cachedDrill && cachedDrill.rs_map) || {};
+    const rsComputedMap = (typeof computeMarketSmithRsMap === 'function' && _sccUniverseStocks && _sccUniverseStocks.length) ? computeMarketSmithRsMap(_sccUniverseStocks) : {};
+    const themeStocks = c.stocks.map(s => {
+      const sUpper = (s.symbol || '').toUpperCase().replace('.NS', '');
+      const rs = s.rs_rating != null ? s.rs_rating : (rsScannerMap[sUpper] != null ? rsScannerMap[sUpper] : (rsComputedMap[sUpper] != null ? rsComputedMap[sUpper] : null));
+      return Object.assign({}, s, { rs_rating: rs });
+    });
+
+    _sdCurrentSector = c.name;
+    _sdCurrentData = { stocks: themeStocks };
+    _sdFilter = 'all';
+    _sdChartsSource = 'vcp';
+    _sdChartsPage = 0;
+    _sdAutoChartsLimit = Math.max(24, themeStocks.length);
+    _sdSearchQuery = '';
+    _sdSelectedChartSymbol = themeStocks[0].symbol.toUpperCase().replace('.NS', '');
+    const searchInput = document.getElementById('sd-search-input');
+    if (searchInput) searchInput.value = '';
+    const clearBtn = document.getElementById('sd-search-clear');
+    if (clearBtn) clearBtn.style.display = 'none';
+
+    title.textContent = c.name;
+    overlay.style.display = 'flex';
+    if (modal) modal.classList.add('maximized');
+    overlay.classList.add('maximized');
+    const maxBtn = document.getElementById('sd-max-btn');
+    if (maxBtn) { maxBtn.innerHTML = '<span style="font-size:12px;line-height:1;">🗗</span>'; maxBtn.title = 'Restore Window'; }
+
+    _sdActiveTab = 'charts';
+    ['vcp', 'universe', 'charts'].forEach(t => {
+      const btn = document.getElementById('sd-tab-' + t);
+      if (!btn) return;
+      const active = (t === 'charts');
+      btn.style.color = active ? 'var(--teal)' : 'var(--dim)';
+      btn.style.borderBottom = active ? '2px solid var(--teal)' : '2px solid transparent';
+      btn.style.fontWeight = active ? '700' : '600';
+    });
+    sdRenderCharts(_sdCurrentSector, _sdCurrentData);
+    if (typeof showChartToast === 'function') {
+      showChartToast(`📈 ${sccEscapeHtml(c.name)} (${themeStocks.length} stocks) — Click any chart & press <b>W</b> (Main WL) or <b>S</b> (Shortlist)`, '#2dd4bf');
+    }
+    return;
+  }
+
   const firstStock = c.stocks[0].symbol.toUpperCase();
-  _sccActiveWatchlist = 'Themes';
-  if (typeof _sccWlCollapsedClusters !== 'undefined') {
-    _sccWlCollapsedClusters.delete(c.name); // Ensure theme is expanded
-  }
-  const sccChartPane = document.getElementById('scc-pane-chart');
-  if (sccChartPane && typeof sccTab === 'function') {
-    sccTab('chart');
-    if (typeof sccChartRenderPanel === 'function') sccChartRenderPanel(0, firstStock);
-    if (typeof sccWatchlistRender === 'function') sccWatchlistRender();
-  }
-  const overlay = document.getElementById('chart-max-overlay');
-  if (overlay && overlay.style.display !== 'none' && typeof openMaximizedChart === 'function') {
-    openMaximizedChart(firstStock);
-  }
-  if (typeof showChartToast === 'function') {
-    showChartToast(`📈 Switched to Theme #${idx + 1}: <b>${sccEscapeHtml(c.name)}</b>`, '#2dd4bf');
-  }
+  if (typeof openMaximizedChart === 'function') openMaximizedChart(firstStock);
 }
 window.sccOpenThemeInChart = sccOpenThemeInChart;
 

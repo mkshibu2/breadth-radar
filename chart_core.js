@@ -3,6 +3,124 @@
 (function (global) {
   'use strict';
 
+  const LS_MRADAR_CHART_SETTINGS = 'nse_mradar_chart_settings_v1';
+  const MRADAR_CHART_SETTINGS_DEFAULTS = {
+    // Symbol
+    upColor: '#26a69a',
+    downColor: '#ef5350',
+    wickUpColor: '#26a69a',
+    wickDownColor: '#ef5350',
+    borderVisible: false,
+    showVolume: true,
+    volumeMode: 'simple',
+    showVolMa: true,
+    showVolVdu: true,
+    showVolHvLabels: true,
+    // Status line & Overlays
+    showLegend: true,
+    showHud: true,
+    showQuarterly: true,
+    showMsRatings: true,
+    showRsLine: true,
+    showWinMarkers: true,
+    showVtLine: true,
+    // Scales and lines
+    crosshairMode: 'normal',
+    crosshairColor: '#5ba3f5',
+    crosshairStyle: 2,
+    showRightScale: true,
+    showLastPriceLine: true,
+    autoScale: true,
+    // Canvas
+    theme: 'dark',
+    bgColor: '#090b10',
+    gridMode: 'both',
+    gridColor: '#1e293b',
+  };
+
+  function getMradarChartSettings() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(LS_MRADAR_CHART_SETTINGS) || 'null');
+      return Object.assign({}, MRADAR_CHART_SETTINGS_DEFAULTS, saved || {});
+    } catch (e) {
+      return Object.assign({}, MRADAR_CHART_SETTINGS_DEFAULTS);
+    }
+  }
+
+  function saveMradarChartSettings(next) {
+    const merged = Object.assign({}, MRADAR_CHART_SETTINGS_DEFAULTS, next || {});
+    try {
+      localStorage.setItem(LS_MRADAR_CHART_SETTINGS, JSON.stringify(merged));
+    } catch (e) { }
+    return merged;
+  }
+
+  function getMradarLwChartOptions(width, height, timeframe) {
+    const cs = getMradarChartSettings();
+    const isLight = cs.theme === 'light';
+    const bgColor = cs.bgColor || (isLight ? '#ffffff' : '#090b10');
+    const textColor = isLight ? '#1e293b' : '#94a3b8';
+    const borderColor = isLight ? 'rgba(15, 23, 42, 0.14)' : 'rgba(255, 255, 255, 0.08)';
+    const gridCol = cs.gridColor ? _ccHexToRgba(cs.gridColor, isLight ? 0.16 : 0.28) : (isLight ? 'rgba(15,23,42,0.06)' : 'rgba(255,255,255,0.03)');
+    const showVert = cs.gridMode === 'both' || cs.gridMode === 'vert';
+    const showHorz = cs.gridMode === 'both' || cs.gridMode === 'horz';
+    const chColor = _ccHexToRgba(cs.crosshairColor || '#5ba3f5', 0.4);
+    const chMode = (typeof LightweightCharts !== 'undefined' && cs.crosshairMode === 'magnet')
+      ? LightweightCharts.CrosshairMode.Magnet
+      : (typeof LightweightCharts !== 'undefined' ? LightweightCharts.CrosshairMode.Normal : 0);
+
+    return {
+      width: width,
+      height: height,
+      layout: {
+        background: { color: bgColor },
+        textColor: textColor,
+        fontFamily: "'Inter', sans-serif",
+        fontSize: 10,
+      },
+      grid: {
+        vertLines: { visible: showVert, color: gridCol },
+        horzLines: { visible: showHorz, color: gridCol },
+      },
+      crosshair: {
+        mode: chMode,
+        vertLine: { color: chColor, width: 1, style: Number(cs.crosshairStyle != null ? cs.crosshairStyle : 2) },
+        horzLine: { color: chColor, width: 1, style: Number(cs.crosshairStyle != null ? cs.crosshairStyle : 2) },
+      },
+      rightPriceScale: {
+        visible: cs.showRightScale !== false,
+        borderColor: borderColor,
+        scaleMargins: { top: 0.08, bottom: 0.22 },
+        autoScale: cs.autoScale !== false,
+        alignLabels: true,
+      },
+      timeScale: {
+        borderColor: borderColor,
+        timeVisible: timeframe === '1H' || timeframe === '15m',
+        secondsVisible: false,
+      },
+    };
+  }
+
+  function applyChartUiVisibilityFromSettings() {
+    const cs = getMradarChartSettings();
+    const toggle = (el, show) => { if (el) el.style.display = show ? '' : 'none'; };
+    toggle(document.getElementById('chart-sub-bar'), cs.showLegend !== false);
+    toggle(document.getElementById('max-chart-tv-legend'), cs.showLegend !== false);
+    toggle(document.getElementById('sc-chart-hud-container'), cs.showHud !== false);
+    toggle(document.getElementById('max-chart-table-container'), cs.showHud !== false);
+    if (cs.showQuarterly === false) {
+      const qb = document.getElementById('chart-quarterly-box');
+      if (qb) qb.style.display = 'none';
+      const eb = document.getElementById('max-chart-eps-table');
+      if (eb) eb.style.display = 'none';
+    }
+    if (cs.showMsRatings === false) {
+      const ms = document.getElementById('max-chart-ms-bar');
+      if (ms) ms.style.display = 'none';
+    }
+  }
+
   const WIN_CORE_DEFAULTS = {
     inputs: {
       ema1Period: 10,
@@ -103,6 +221,133 @@
     return avgVol;
   }
 
+  function renderMradarVolumeOverlay(chart, cleanCandles, volScaleId, cs) {
+    const s = cs || getMradarChartSettings();
+    const volSeries = chart.addHistogramSeries({
+      priceFormat: { type: 'volume' },
+      priceScaleId: volScaleId,
+      visible: s.showVolume !== false,
+    });
+    chart.priceScale(volScaleId).applyOptions({
+      scaleMargins: { top: 0.82, bottom: 0 },
+      visible: false,
+    });
+
+    if (s.showVolume === false || !cleanCandles || !cleanCandles.length) {
+      volSeries.setData([]);
+      return volSeries;
+    }
+
+    const avgVol50 = _ccCalcAvgVol(cleanCandles, 50);
+
+    if (s.volumeMode === 'classic') {
+      volSeries.setData(cleanCandles.map(c => ({
+        time: c.time,
+        value: c.volume,
+        color: c.close >= c.open
+          ? _ccHexToRgba(s.upColor || '#26a69a', 0.45)
+          : _ccHexToRgba(s.downColor || '#ef5350', 0.45),
+      })));
+      return volSeries;
+    }
+
+    const markers = [];
+    let runningMaxAll = 0;
+    let lastHvMarkerIdx = -99;
+
+    const volData = cleanCandles.map((c, i) => {
+      const curVol = c.volume || 0;
+      const avg = avgVol50[i] != null ? avgVol50[i] : (curVol || 1);
+      const prevC = i > 0 ? cleanCandles[i - 1] : c;
+      const isUpBar = c.close >= c.open;
+      const isUpClose = i > 0 ? (c.close >= prevC.close) : isUpBar;
+
+      // Pocket Pivot: Up day with volume > highest down-day volume in prior 10 bars
+      let maxDownVol10 = 0;
+      const ppStart = Math.max(0, i - 10);
+      for (let j = ppStart; j < i; j++) {
+        if (cleanCandles[j].close < cleanCandles[j].open && (cleanCandles[j].volume || 0) > maxDownVol10) {
+          maxDownVol10 = cleanCandles[j].volume || 0;
+        }
+      }
+      const isPocketPivot = isUpClose && curVol > 0 && maxDownVol10 > 0 && curVol > maxDownVol10;
+
+      // Driest Volume (VDU): Lowest volume in prior 20 bars and below 50-bar average
+      let minVol20 = Infinity;
+      const vduStart = Math.max(0, i - 19);
+      for (let j = vduStart; j <= i; j++) {
+        const v = cleanCandles[j].volume || 0;
+        if (v > 0 && v < minVol20) minVol20 = v;
+      }
+      const isDryVol = s.showVolVdu !== false && i >= 19 && curVol > 0 && curVol <= minVol20 && curVol < avg;
+
+      let col;
+      if (isPocketPivot) {
+        col = '#2196f3'; // Blue: Pocket Pivot Volume
+      } else if (curVol >= avg) {
+        col = isUpBar ? '#22c55e' : '#ef4444'; // Green / Red: Above-avg Up / Down
+      } else if (isDryVol) {
+        col = '#facc15'; // Yellow: Driest volume (20-bar low & below avg)
+      } else {
+        col = 'rgba(100, 116, 139, 0.35)'; // Dark Grey: Below-avg noise
+      }
+
+      // HVE / HVY / HVQ labels (above average volume, spaced >= 10 bars to keep clean)
+      if (s.showVolHvLabels !== false && curVol >= avg && curVol > 0 && i >= 20) {
+        const isHve = curVol > runningMaxAll && i >= 63;
+        let max252 = 0;
+        for (let j = Math.max(0, i - 251); j < i; j++) {
+          if ((cleanCandles[j].volume || 0) > max252) max252 = cleanCandles[j].volume || 0;
+        }
+        let max63 = 0;
+        for (let j = Math.max(0, i - 62); j < i; j++) {
+          if ((cleanCandles[j].volume || 0) > max63) max63 = cleanCandles[j].volume || 0;
+        }
+        const isHvy = !isHve && i >= 126 && curVol > max252;
+        const isHvq = !isHve && !isHvy && i >= 62 && curVol > max63;
+
+        if ((isHve || isHvy || isHvq) && (i - lastHvMarkerIdx >= 10 || isHve)) {
+          const tag = isHve ? 'HVE' : (isHvy ? 'HVY' : 'HVQ');
+          markers.push({
+            time: c.time,
+            position: 'aboveBar',
+            color: isHve ? '#38bdf8' : (isHvy ? '#a78bfa' : '#94a3b8'),
+            shape: 'circle',
+            size: 0.4,
+            text: tag,
+          });
+          lastHvMarkerIdx = i;
+        }
+      }
+      if (curVol > runningMaxAll) runningMaxAll = curVol;
+
+      return { time: c.time, value: curVol, color: col };
+    });
+
+    volSeries.setData(volData);
+    if (s.showVolHvLabels !== false && markers.length && typeof volSeries.setMarkers === 'function') {
+      volSeries.setMarkers(markers);
+    }
+
+    if (s.showVolMa !== false) {
+      const volMaSeries = chart.addLineSeries({
+        color: s.theme === 'light' ? 'rgba(71, 85, 105, 0.55)' : 'rgba(203, 213, 225, 0.55)',
+        lineWidth: 1,
+        priceScaleId: volScaleId,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        title: '',
+      });
+      const maData = [];
+      for (let i = 0; i < cleanCandles.length; i++) {
+        if (avgVol50[i] != null) maData.push({ time: cleanCandles[i].time, value: avgVol50[i] });
+      }
+      volMaSeries.setData(maData);
+    }
+
+    return volSeries;
+  }
+
   function renderLwCardChart({
     container,
     candles,
@@ -153,73 +398,38 @@
     if (cleanCandles.length === 0) return null;
     if (updateGlobalMaxPriceSeries) global._maxCleanCandles = cleanCandles;
 
-    const chart = LightweightCharts.createChart(container, {
-      width: width,
-      height: height,
-      layout: {
-        background: { color: '#090b10' },
-        textColor: '#94a3b8',
-        fontFamily: "'Inter', sans-serif",
-        fontSize: 10,
-      },
-      grid: {
-        vertLines: { color: 'rgba(255, 255, 255, 0.025)' },
-        horzLines: { color: 'rgba(255, 255, 255, 0.025)' },
-      },
-      crosshair: {
-        mode: LightweightCharts.CrosshairMode.Normal,
-        vertLine: { color: 'rgba(91, 163, 245, 0.3)', width: 1, style: 2 },
-        horzLine: { color: 'rgba(91, 163, 245, 0.3)', width: 1, style: 2 },
-      },
-      rightPriceScale: {
-        visible: true,
-        borderColor: 'rgba(255, 255, 255, 0.08)',
-        scaleMargins: { top: 0.08, bottom: 0.22 },
-        autoScale: true,
-        alignLabels: true,
-      },
-      timeScale: {
-        borderColor: 'rgba(255, 255, 255, 0.06)',
-        timeVisible: timeframe === '1H' || timeframe === '15m',
-        secondsVisible: false,
-      },
-    });
+    const cs = getMradarChartSettings();
+    const chart = LightweightCharts.createChart(container, getMradarLwChartOptions(width, height, timeframe));
 
     if (chartsMap && mapKey != null) chartsMap[mapKey] = chart;
 
     let priceSeries;
     if (chartType === 'ohlc') {
       priceSeries = chart.addBarSeries({
-        upColor: '#26a69a',
-        downColor: '#ef5350',
+        upColor: cs.upColor || '#26a69a',
+        downColor: cs.downColor || '#ef5350',
         wickVisible: true,
+        priceLineVisible: cs.showLastPriceLine !== false,
+        lastValueVisible: cs.showLastPriceLine !== false,
       });
     } else {
       priceSeries = chart.addCandlestickSeries({
-        upColor: '#26a69a',
-        downColor: '#ef5350',
-        borderVisible: false,
-        wickUpColor: '#26a69a',
-        wickDownColor: '#ef5350',
+        upColor: cs.upColor || '#26a69a',
+        downColor: cs.downColor || '#ef5350',
+        borderVisible: !!cs.borderVisible,
+        borderUpColor: cs.upColor || '#26a69a',
+        borderDownColor: cs.downColor || '#ef5350',
+        wickUpColor: cs.wickUpColor || cs.upColor || '#26a69a',
+        wickDownColor: cs.wickDownColor || cs.downColor || '#ef5350',
+        priceLineVisible: cs.showLastPriceLine !== false,
+        lastValueVisible: cs.showLastPriceLine !== false,
       });
     }
     priceSeries.setData(cleanCandles);
     if (updateGlobalMaxPriceSeries) global._maxLwPriceSeries = priceSeries;
 
     const volScaleId = `${scalePrefix}vol_scale`;
-    const volSeries = chart.addHistogramSeries({
-      priceFormat: { type: 'volume' },
-      priceScaleId: volScaleId,
-    });
-    chart.priceScale(volScaleId).applyOptions({
-      scaleMargins: { top: 0.82, bottom: 0 },
-      visible: false,
-    });
-    volSeries.setData(cleanCandles.map(c => ({
-      time: c.time,
-      value: c.volume,
-      color: c.close >= c.open ? 'rgba(38, 166, 154, 0.35)' : 'rgba(239, 83, 80, 0.35)',
-    })));
+    const volSeries = renderMradarVolumeOverlay(chart, cleanCandles, volScaleId, cs);
 
     const tf = timeframe || 'D';
     const isWeekly = (tf === 'W');
@@ -279,7 +489,7 @@
       sma30w: addMaSeries('sma30w', st.sma30w, sma30wVals, '#f97316', 1, isWeekly),
     };
 
-    if (st.rs && st.rs.visible && niftyCandles && niftyCandles.length > 0) {
+    if (cs.showRsLine !== false && st.rs && st.rs.visible && niftyCandles && niftyCandles.length > 0) {
       const nMap = new Map();
       for (const nc of niftyCandles) {
         const ncMs = nc.time > 1e11 ? nc.time : nc.time * 1000;
@@ -312,7 +522,7 @@
       }
     }
 
-    if (st.dots && st.dots.visible && typeof global.calculateWinMarkers === 'function') {
+    if (cs.showWinMarkers !== false && st.dots && st.dots.visible && typeof global.calculateWinMarkers === 'function') {
       const markers = global.calculateWinMarkers(cleanCandles, ema10Vals, avgVolVals, isDaily);
       priceSeries.setMarkers(markers);
     } else {
@@ -322,7 +532,7 @@
     let vt = null;
     if (typeof global.calcVolumeTrigger === 'function') {
       vt = global.calcVolumeTrigger(cleanCandles, inp.vtLookback, inp.vtRows, inp.vtHvnPct, inp.vtLvnPct);
-      if (st.vt && st.vt.visible && isDaily && vt && vt.isAboveClose) {
+      if (cs.showVtLine !== false && st.vt && st.vt.visible && isDaily && vt && vt.isAboveClose) {
         priceSeries.createPriceLine({
           price: vt.price,
           color: _ccHexToRgba(st.vt.color || '#4863fc', (st.vt.opacity != null ? st.vt.opacity : 100) / 100),
@@ -414,6 +624,7 @@
       observersMap[mapKey].observe(container);
     }
 
+    applyChartUiVisibilityFromSettings();
     return ctx;
   }
 
@@ -480,6 +691,296 @@
     return map;
   }
 
+  // ── TV-STYLE CHART SETTINGS MODAL (SHARED ACROSS ALL CHARTS) ────────────
+  function _ensureChartSettingsStyles() {
+    if (document.getElementById('mradar-cs-styles')) return;
+    const style = document.createElement('style');
+    style.id = 'mradar-cs-styles';
+    style.textContent = `
+      #mradar-cs-overlay {
+        position: fixed; inset: 0; z-index: 999998; background: rgba(0,0,0,0.68);
+        display: none; align-items: center; justify-content: center; backdrop-filter: blur(4px);
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      }
+      #mradar-cs-modal {
+        width: 640px; max-width: 95vw; height: 480px; max-height: 90vh;
+        background: #1a1d26; border: 1px solid #2e3342; border-radius: 10px;
+        box-shadow: 0 20px 56px rgba(0,0,0,0.75); color: #e2e8f0;
+        display: flex; flex-direction: column; overflow: hidden;
+      }
+      .mcs-hdr {
+        display: flex; align-items: center; justify-content: space-between;
+        padding: 14px 18px; border-bottom: 1px solid #2a2e39; font-size: 16px; font-weight: 700;
+      }
+      .mcs-hdr-close {
+        background: none; border: none; color: #94a3b8; font-size: 18px; cursor: pointer;
+        width: 28px; height: 28px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center;
+      }
+      .mcs-hdr-close:hover { background: rgba(255,255,255,0.08); color: #fff; }
+      .mcs-body { flex: 1; display: flex; min-height: 0; }
+      .mcs-nav {
+        width: 185px; flex-shrink: 0; border-right: 1px solid #2a2e39; padding: 10px 0;
+        display: flex; flex-direction: column; gap: 2px; background: #161922;
+      }
+      .mcs-nav-btn {
+        display: flex; align-items: center; gap: 10px; padding: 10px 16px;
+        background: transparent; border: none; color: #cbd5e1; font-size: 13px; font-weight: 500;
+        cursor: pointer; text-align: left; transition: background 0.12s, color 0.12s;
+      }
+      .mcs-nav-btn:hover { background: rgba(255,255,255,0.05); color: #fff; }
+      .mcs-nav-btn.active { background: #262b38; color: #fff; font-weight: 600; }
+      .mcs-content { flex: 1; padding: 18px 22px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+      .mcs-sec-title { font-size: 10px; font-weight: 700; letter-spacing: 0.7px; color: #94a3b8; text-transform: uppercase; margin-top: 4px; }
+      .mcs-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; font-size: 13px; color: #e2e8f0; }
+      .mcs-row label { display: flex; align-items: center; gap: 9px; cursor: pointer; user-select: none; }
+      .mcs-row input[type="checkbox"] { width: 15px; height: 15px; accent-color: #2962ff; cursor: pointer; }
+      .mcs-row input[type="color"] { width: 32px; height: 26px; padding: 1px; border: 1px solid #363c4e; border-radius: 5px; background: #131722; cursor: pointer; }
+      .mcs-row select {
+        background: #232734; border: 1px solid #363c4e; color: #f1f5f9; font-size: 12px;
+        padding: 5px 10px; border-radius: 6px; outline: none; min-width: 145px; cursor: pointer;
+      }
+      .mcs-themes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      .mcs-theme-card {
+        border: 1.5px solid #2e3342; border-radius: 8px; padding: 8px; cursor: pointer;
+        background: #131722; transition: border-color 0.15s;
+      }
+      .mcs-theme-card.active { border-color: #f8fafc; }
+      .mcs-theme-preview {
+        height: 46px; border-radius: 5px; display: flex; align-items: flex-end; gap: 5px; padding: 8px 14px; margin-bottom: 6px;
+      }
+      .mcs-theme-preview.light { background: #ffffff; }
+      .mcs-theme-preview.dark { background: #090b10; }
+      .mcs-bar { width: 5px; border-radius: 1px; }
+      .mcs-ftr {
+        display: flex; align-items: center; justify-content: space-between;
+        padding: 12px 18px; border-top: 1px solid #2a2e39; background: #161922;
+      }
+      .mcs-btn {
+        padding: 7px 14px; border-radius: 6px; font-size: 12.5px; font-weight: 600; cursor: pointer;
+        border: 1px solid #363c4e; background: #232734; color: #e2e8f0;
+      }
+      .mcs-btn:hover { background: #2d3343; }
+      .mcs-btn-primary { background: #f8fafc; color: #0f172a; border-color: #f8fafc; }
+      .mcs-btn-primary:hover { background: #e2e8f0; }
+    `;
+    document.head.appendChild(style);
+  }
+
+  let _mcsDraft = null;
+  let _mcsTab = 'canvas';
+
+  function _refreshAllActiveCharts() {
+    applyChartUiVisibilityFromSettings();
+    if (typeof global.updateChartPanel === 'function' && global.ACTIVE_STOCK_SYMBOL) {
+      global.updateChartPanel(global.ACTIVE_STOCK_SYMBOL);
+    }
+    if (typeof global.renderMaxLwChart === 'function' && global._maxCandles) {
+      global.renderMaxLwChart();
+    }
+    if (typeof global.sccChartRebuildGrid === 'function') {
+      const p = document.getElementById('scc-pane-chart');
+      if (p && p.style.display !== 'none') global.sccChartRebuildGrid();
+    }
+    if (typeof global.sdRenderCharts === 'function' && global._sdCurrentSector && global._sdActiveTab === 'charts') {
+      const ov = document.getElementById('sector-drill-overlay');
+      if (ov && ov.style.display !== 'none') global.sdSwitchTab('charts');
+    }
+  }
+
+  function _renderChartSettingsBody() {
+    const body = document.getElementById('mcs-content');
+    if (!body || !_mcsDraft) return;
+    const d = _mcsDraft;
+    const chk = (key, label) => `<div class="mcs-row"><label><input type="checkbox" data-cs-key="${key}" ${d[key] ? 'checked' : ''}><span>${label}</span></label></div>`;
+    const colRow = (key, label) => `<div class="mcs-row"><span>${label}</span><input type="color" data-cs-key="${key}" value="${d[key]}"></div>`;
+
+    if (_mcsTab === 'symbol') {
+      body.innerHTML = `
+        <div class="mcs-sec-title">Candles &amp; Bars</div>
+        ${colRow('upColor', 'Up body color')}
+        ${colRow('downColor', 'Down body color')}
+        ${colRow('wickUpColor', 'Up wick color')}
+        ${colRow('wickDownColor', 'Down wick color')}
+        ${chk('borderVisible', 'Show candle borders')}
+      `;
+    } else if (_mcsTab === 'volume') {
+      body.innerHTML = `
+        <div class="mcs-sec-title">Simple Volume &amp; Pocket Pivots</div>
+        ${chk('showVolume', 'Show volume histogram')}
+        <div class="mcs-row"><span>Volume mode</span>
+          <select data-cs-key="volumeMode">
+            <option value="simple" ${d.volumeMode !== 'classic' ? 'selected' : ''}>Simple Volume (PP + VDU + HVE)</option>
+            <option value="classic" ${d.volumeMode === 'classic' ? 'selected' : ''}>Classic Up / Down</option>
+          </select>
+        </div>
+        ${chk('showVolMa', 'Show 50-bar volume average line')}
+        ${chk('showVolVdu', 'Highlight driest volume (Yellow VDU)')}
+        ${chk('showVolHvLabels', 'Show HVE / HVY / HVQ labels')}
+        <div class="mcs-sec-title">Color Key (Simple Volume)</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:11.5px;color:#cbd5e1;background:#131722;padding:10px;border-radius:6px;border:1px solid #2a2e39;">
+          <div><span style="color:#2196f3;font-weight:700;">● Blue</span> — Pocket Pivot (10d)</div>
+          <div><span style="color:#22c55e;font-weight:700;">● Green</span> — Above-Avg Up</div>
+          <div><span style="color:#ef4444;font-weight:700;">● Red</span> — Above-Avg Down</div>
+          <div><span style="color:#facc15;font-weight:700;">● Yellow</span> — Driest Vol (20d)</div>
+          <div><span style="color:#64748b;font-weight:700;">● Grey</span> — Below-Avg Noise</div>
+        </div>
+      `;
+    } else if (_mcsTab === 'status') {
+      body.innerHTML = `
+        <div class="mcs-sec-title">Top Status &amp; Ratings</div>
+        ${chk('showLegend', 'Show OHLC / P-MA legend')}
+        ${chk('showMsRatings', 'Show MarketSmith 4-Score bar')}
+        <div class="mcs-sec-title">Chart Overlays</div>
+        ${chk('showRsLine', 'Show RS line vs Nifty 50')}
+        ${chk('showWinMarkers', 'Show WIN signal markers (Purple / VCP / PP)')}
+        ${chk('showVtLine', 'Show Volume Trigger line')}
+        <div class="mcs-sec-title">Bottom Panels</div>
+        ${chk('showHud', 'Show TECH &amp; FUNDA table')}
+        ${chk('showQuarterly', 'Show Quarterly EPS / Sales table')}
+      `;
+    } else if (_mcsTab === 'scales') {
+      body.innerHTML = `
+        <div class="mcs-sec-title">Crosshair</div>
+        <div class="mcs-row"><span>Crosshair mode</span>
+          <select data-cs-key="crosshairMode">
+            <option value="normal" ${d.crosshairMode === 'normal' ? 'selected' : ''}>Normal (Free)</option>
+            <option value="magnet" ${d.crosshairMode === 'magnet' ? 'selected' : ''}>Magnet (OHLC Snap)</option>
+          </select>
+        </div>
+        ${colRow('crosshairColor', 'Crosshair color')}
+        <div class="mcs-row"><span>Crosshair line style</span>
+          <select data-cs-key="crosshairStyle" data-cs-type="number">
+            <option value="0" ${Number(d.crosshairStyle) === 0 ? 'selected' : ''}>Solid</option>
+            <option value="2" ${Number(d.crosshairStyle) === 2 ? 'selected' : ''}>Dashed</option>
+            <option value="3" ${Number(d.crosshairStyle) === 3 ? 'selected' : ''}>Dotted</option>
+          </select>
+        </div>
+        <div class="mcs-sec-title">Price Scale</div>
+        ${chk('showRightScale', 'Show right price scale')}
+        ${chk('showLastPriceLine', 'Show last price line &amp; tag')}
+        ${chk('autoScale', 'Auto-scale price axis')}
+      `;
+    } else {
+      body.innerHTML = `
+        <div class="mcs-sec-title">Theme</div>
+        <div class="mcs-themes">
+          <div class="mcs-theme-card ${d.theme === 'light' ? 'active' : ''}" data-cs-theme="light">
+            <div class="mcs-theme-preview light">
+              <div class="mcs-bar" style="height:18px;background:#089981;"></div>
+              <div class="mcs-bar" style="height:14px;background:#089981;"></div>
+              <div class="mcs-bar" style="height:26px;background:#f23645;"></div>
+              <div class="mcs-bar" style="height:16px;background:#089981;"></div>
+              <div class="mcs-bar" style="height:24px;background:#089981;"></div>
+            </div>
+            <div style="font-size:12px;font-weight:600;color:#e2e8f0;">Light</div>
+          </div>
+          <div class="mcs-theme-card ${d.theme !== 'light' ? 'active' : ''}" data-cs-theme="dark">
+            <div class="mcs-theme-preview dark">
+              <div class="mcs-bar" style="height:18px;background:#26a69a;"></div>
+              <div class="mcs-bar" style="height:14px;background:#26a69a;"></div>
+              <div class="mcs-bar" style="height:26px;background:#ef5350;"></div>
+              <div class="mcs-bar" style="height:16px;background:#26a69a;"></div>
+              <div class="mcs-bar" style="height:24px;background:#26a69a;"></div>
+            </div>
+            <div style="font-size:12px;font-weight:600;color:#e2e8f0;">Dark</div>
+          </div>
+        </div>
+        <div class="mcs-sec-title">Chart Basic Styles</div>
+        ${colRow('bgColor', 'Background')}
+        <div class="mcs-row"><span>Grid lines</span>
+          <select data-cs-key="gridMode">
+            <option value="none" ${d.gridMode === 'none' ? 'selected' : ''}>None</option>
+            <option value="both" ${d.gridMode === 'both' ? 'selected' : ''}>Vertical &amp; Horizontal</option>
+            <option value="horz" ${d.gridMode === 'horz' ? 'selected' : ''}>Horizontal only</option>
+            <option value="vert" ${d.gridMode === 'vert' ? 'selected' : ''}>Vertical only</option>
+          </select>
+        </div>
+        ${colRow('gridColor', 'Grid line color')}
+      `;
+    }
+
+    body.querySelectorAll('[data-cs-key]').forEach(el => {
+      el.addEventListener('change', () => {
+        const k = el.getAttribute('data-cs-key');
+        if (el.type === 'checkbox') _mcsDraft[k] = el.checked;
+        else if (el.getAttribute('data-cs-type') === 'number') _mcsDraft[k] = Number(el.value);
+        else _mcsDraft[k] = el.value;
+      });
+    });
+    body.querySelectorAll('[data-cs-theme]').forEach(card => {
+      card.addEventListener('click', () => {
+        const t = card.getAttribute('data-cs-theme');
+        _mcsDraft.theme = t;
+        _mcsDraft.bgColor = t === 'light' ? '#ffffff' : '#090b10';
+        _mcsDraft.gridColor = t === 'light' ? '#cbd5e1' : '#1e293b';
+        _renderChartSettingsBody();
+      });
+    });
+  }
+
+  function openChartSettingsModal() {
+    _ensureChartSettingsStyles();
+    let overlay = document.getElementById('mradar-cs-overlay');
+    if (!overlay) {
+      overlay = document.createElement('div');
+      overlay.id = 'mradar-cs-overlay';
+      overlay.innerHTML = `
+        <div id="mradar-cs-modal" onclick="event.stopPropagation()">
+          <div class="mcs-hdr">
+            <span>Settings</span>
+            <button class="mcs-hdr-close" id="mcs-close-btn" title="Close">✕</button>
+          </div>
+          <div class="mcs-body">
+            <div class="mcs-nav">
+              <button class="mcs-nav-btn" data-mcs-tab="symbol">🕯 Symbol</button>
+              <button class="mcs-nav-btn" data-mcs-tab="volume">📊 Volume</button>
+              <button class="mcs-nav-btn" data-mcs-tab="status">☰ Status line</button>
+              <button class="mcs-nav-btn" data-mcs-tab="scales">⇵ Scales and lines</button>
+              <button class="mcs-nav-btn active" data-mcs-tab="canvas">✎ Canvas</button>
+            </div>
+            <div class="mcs-content" id="mcs-content"></div>
+          </div>
+          <div class="mcs-ftr">
+            <button class="mcs-btn" id="mcs-defaults-btn">Apply defaults</button>
+            <div style="display:flex;gap:8px;">
+              <button class="mcs-btn" id="mcs-cancel-btn">Cancel</button>
+              <button class="mcs-btn mcs-btn-primary" id="mcs-save-btn">Save</button>
+            </div>
+          </div>
+        </div>
+      `;
+      overlay.addEventListener('click', () => { overlay.style.display = 'none'; });
+      document.body.appendChild(overlay);
+
+      overlay.querySelectorAll('[data-mcs-tab]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          _mcsTab = btn.getAttribute('data-mcs-tab');
+          overlay.querySelectorAll('[data-mcs-tab]').forEach(b => b.classList.toggle('active', b === btn));
+          _renderChartSettingsBody();
+        });
+      });
+      document.getElementById('mcs-close-btn').addEventListener('click', () => { overlay.style.display = 'none'; });
+      document.getElementById('mcs-cancel-btn').addEventListener('click', () => { overlay.style.display = 'none'; });
+      document.getElementById('mcs-defaults-btn').addEventListener('click', () => {
+        _mcsDraft = Object.assign({}, MRADAR_CHART_SETTINGS_DEFAULTS);
+        _renderChartSettingsBody();
+      });
+      document.getElementById('mcs-save-btn').addEventListener('click', () => {
+        saveMradarChartSettings(_mcsDraft);
+        overlay.style.display = 'none';
+        _refreshAllActiveCharts();
+      });
+    }
+    _mcsDraft = getMradarChartSettings();
+    overlay.style.display = 'flex';
+    _renderChartSettingsBody();
+  }
+
+  global.getMradarChartSettings = getMradarChartSettings;
+  global.getMradarLwChartOptions = getMradarLwChartOptions;
+  global.renderMradarVolumeOverlay = renderMradarVolumeOverlay;
+  global.applyChartUiVisibilityFromSettings = applyChartUiVisibilityFromSettings;
+  global.openChartSettingsModal = openChartSettingsModal;
   global.renderLwCardChart = renderLwCardChart;
   global.renderHighlightedStatPill = renderHighlightedStatPill;
   global.getRsHighlightTone = getRsHighlightTone;

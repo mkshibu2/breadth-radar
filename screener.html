@@ -10,6 +10,7 @@
   <script src="lightweight-charts.standalone.production.js"></script>
   <script src="chart_core.js?v=1.0.0"></script>
   <script src="chart_draw.js?v=1.0.0"></script>
+  <script src="screener_presets.js?v=1.0.0"></script>
   <link
     href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,700;0,800;0,900;1,700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600;700&family=DM+Sans:wght@400;500;600;700&display=swap"
     rel="stylesheet">
@@ -2279,6 +2280,8 @@
         <button class="btn" onclick="openSaveAsModal()" title="Save as a new custom screener">Save As...</button>
         <button class="btn" onclick="resetActivePreset()" title="Reset current preset to default values">⟲
           Reset</button>
+        <button class="btn" id="screen-settings-btn" onclick="openScreenSettingsModal()"
+          title="Customize criteria for each screen (Save as Default / Restore Default)">⚙ Settings</button>
         <button class="btn btn-shortlist-tray" id="shortlist-tray-btn" onclick="openShortlistDrawer()"
           title="View and Export Shortlisted Candidates">
           <span style="color:#f59e0b;font-size:13px;">★</span>
@@ -2429,6 +2432,15 @@
             <button class="chart-tf-btn" id="btn-tf-fit" onclick="resetChartFitAll()"
               title="Toggle: Fit All Bars / Comfortable View">⤢ Fit</button>
           </div>
+
+          <button class="btn" id="btn-chart-settings" onclick="openChartSettingsModal()" title="Chart Settings"
+            style="padding:4px 7px;display:inline-flex;align-items:center;justify-content:center;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+          </button>
 
           <button class="btn btn-chart-max" id="btn-chart-max" onclick="toggleMaximizeChartPanel()"
             title="Maximize Chart to Full Screen (Press 'M' to toggle)">
@@ -2843,131 +2855,9 @@
     var ACTIVE_STOCK_SYMBOL = 'DIVISLAB';
     var ACTIVE_CHART_TIMEFRAME = 'D';
 
-    // ==============================================================================
-    // ⭐ FAVORITE SCREENS (4 CORE STRATEGIC TEMPLATES)
-    // ==============================================================================
-    var FAVORITE_PRESETS = {
-      'Momentum-Leaders': {
-        id: 'Momentum-Leaders',
-        name: 'Momentum Leaders',
-        desc: 'Find stocks already exhibiting strong momentum, suitable for breakout entries and continuation trades.',
-        filters: [
-          { id: 'price', label: 'Price', type: 'numeric', op: 'gte', val: 30, unit: 'INR', enabled: true },
-          { id: 'f_ma1', label: 'Price ≥ EMA, 20', type: 'compare', left: 'price', op: 'gte', right: 'ema_20', enabled: true },
-          { id: 'f_ma2', label: 'EMA, 20 ≥ EMA, 50', type: 'compare', left: 'ema_20', op: 'gte', right: 'ema_50', enabled: true },
-          { id: 'f_ma3', label: 'EMA, 50 ≥ SMA, 200', type: 'compare', left: 'ema_50', op: 'gte', right: 'sma_200', enabled: true },
-          { id: 'mkt_cap_inr', label: 'Mkt cap', type: 'numeric', op: 'gte', val: 1000000000, displayVal: '1 B INR', enabled: true },
-          { id: 'f_perf_1m', label: 'Perf, 1M', type: 'perf', period: '1m', op: 'gte', val: 5, unit: '%', enabled: true },
-          { id: 'f_perf_3m', label: 'Perf, 3M', type: 'perf', period: '3m', op: 'gte', val: 20, unit: '%', enabled: true },
-          { id: 'f_perf_6m', label: 'Perf, 6M', type: 'perf', period: '6m', op: 'gte', val: 30, unit: '%', enabled: true },
-          { id: 'dist_52w_high', label: 'Price below High, 52W', type: 'numeric', op: 'between', val: 0, val2: 15, unit: '%', enabled: true },
-          { id: 'turnover_inr', label: 'Price × vol', type: 'numeric', op: 'gte', val: 10000000, displayVal: '10 M INR', enabled: true },
-          { id: 'avg_vol_30d', label: 'Avg vol, 30D', type: 'numeric', op: 'gte', val: 200000, displayVal: '200 K', enabled: true }
-        ]
-      },
-      'Post-Advance-Base': {
-        id: 'Post-Advance-Base',
-        name: 'VCP / Post-Advance Base',
-        desc: 'Identify stocks that have already made a substantial advance but are now consolidating.',
-        filters: [
-          { id: 'price', label: 'Price', type: 'numeric', op: 'gte', val: 30, unit: 'INR', enabled: true },
-          { id: 'f_ma_pr_sma50', label: 'Price ≥ SMA, 50', type: 'compare', left: 'price', op: 'gte', right: 'sma_50', enabled: true },
-          { id: 'f_ma_pr_sma200', label: 'Price ≥ SMA, 200', type: 'compare', left: 'price', op: 'gte', right: 'sma_200', enabled: true },
-          { id: 'f_ma_ema20_50', label: 'EMA, 20 ≥ EMA, 50', type: 'compare', left: 'ema_20', op: 'gte', right: 'ema_50', enabled: true },
-          { id: 'f_ma_ema50_sma200', label: 'EMA, 50 ≥ SMA, 200', type: 'compare', left: 'ema_50', op: 'gte', right: 'sma_200', enabled: true },
-          { id: 'mkt_cap_inr', label: 'Mkt cap', type: 'numeric', op: 'gte', val: 1000000000, displayVal: '1 B INR', enabled: true },
-          { id: 'f_perf_3m_base', label: 'Perf, 3M', type: 'perf', period: '3m', op: 'between', val: -10, val2: 15, unit: '%', enabled: true },
-          { id: 'f_perf_6m', label: 'Perf, 6M', type: 'perf', period: '6m', op: 'gte', val: 25, unit: '%', enabled: true },
-          { id: 'dist_52w_high', label: 'Price below High, 52W', type: 'numeric', op: 'between', val: 0, val2: 25, unit: '%', enabled: true },
-          { id: 'turnover_inr', label: 'Price × vol', type: 'numeric', op: 'gte', val: 10000000, displayVal: '10 M INR', enabled: true },
-          { id: 'avg_vol_30d', label: 'Avg vol, 30D', type: 'numeric', op: 'gte', val: 200000, displayVal: '200 K', enabled: true }
-        ]
-      },
-      'IPO-Bases': {
-        id: 'IPO-Bases',
-        name: 'IPO Primary Bases',
-        desc: 'Identify newly listed stocks developing their first proper bases (with at least 40 sessions of history).',
-        filters: [
-          { id: 'price', label: 'Price', type: 'numeric', op: 'gte', val: 30, unit: 'INR', enabled: true },
-          { id: 'is_ipo', label: 'IPO / New Listing (≤ 2 Years)', type: 'bool', val: true, enabled: true },
-          { id: 'f_ma_pr_ema20', label: 'Price ≥ EMA, 20', type: 'compare', left: 'price', op: 'gte', right: 'ema_20', enabled: true },
-          { id: 'f_ma_pr_sma50', label: 'Price ≥ SMA, 50', type: 'compare', left: 'price', op: 'gte', right: 'sma_50', enabled: true },
-          { id: 'f_ma_ema20_sma50', label: 'EMA, 20 ≥ SMA, 50 (Rising 50)', type: 'compare', left: 'ema_20', op: 'gte', right: 'sma_50', enabled: true },
-          { id: 'mkt_cap_inr', label: 'Mkt cap', type: 'numeric', op: 'gte', val: 1000000000, displayVal: '1 B INR', enabled: true },
-          { id: 'f_perf_3m_ipo', label: 'Perf, 3M', type: 'perf', period: '3m', op: 'gte', val: 0, unit: '%', enabled: true },
-          { id: 'dist_high_1m_pct', label: 'Price below Listing/1M High', type: 'numeric', op: 'between', val: 0, val2: 25, unit: '%', enabled: true },
-          { id: 'turnover_inr', label: 'Price × vol', type: 'numeric', op: 'gte', val: 10000000, displayVal: '10 M INR', enabled: true },
-          { id: 'avg_vol_30d', label: 'Avg vol, 30D', type: 'numeric', op: 'gte', val: 200000, displayVal: '200 K', enabled: true }
-        ]
-      },
-      'Stage2-Transition': {
-        id: 'Stage2-Transition',
-        name: 'Stage 2 Earnings Turn',
-        desc: 'Stan Weinstein\'s Stage Analysis & Minervini Trend Template: Stocks moving into Stage 2 within 20% of 52W High with EPS growth >= 15%.',
-        filters: [
-          { id: 'price', label: 'Price', type: 'numeric', op: 'gte', val: 30, unit: 'INR', enabled: true },
-          { id: 'f_ma_pr_sma50', label: 'Price ≥ SMA, 50', type: 'compare', left: 'price', op: 'gte', right: 'sma_50', enabled: true },
-          { id: 'f_ma_pr_sma200', label: 'Price ≥ SMA, 200', type: 'compare', left: 'price', op: 'gte', right: 'sma_200', enabled: true },
-          { id: 'f_ma_sma50_200', label: 'SMA, 50 ≥ SMA, 200', type: 'compare', left: 'sma_50', op: 'gte', right: 'sma_200', enabled: true },
-          { id: 'f_ma_ema50_200', label: 'EMA, 50 ≥ SMA, 200 (Rising 200)', type: 'compare', left: 'ema_50', op: 'gte', right: 'sma_200', enabled: true },
-          { id: 'mkt_cap_inr', label: 'Mkt cap', type: 'numeric', op: 'gte', val: 1000000000, displayVal: '1 B INR', enabled: true },
-          { id: 'f_perf_3m_stg2', label: 'Perf, 3M', type: 'perf', period: '3m', op: 'gte', val: 0, unit: '%', enabled: true },
-          { id: 'f_perf_6m_stg2', label: 'Perf, 6M', type: 'perf', period: '6m', op: 'gte', val: 10, unit: '%', enabled: true },
-          { id: 'dist_52w_high', label: 'Price below High, 52W', type: 'numeric', op: 'between', val: 0, val2: 20, unit: '%', enabled: true },
-          { id: 'dist_52w_low', label: 'Price above Low, 52W', type: 'numeric', op: 'gte', val: 20, unit: '%', enabled: true },
-          { id: 'eps_growth_fq', label: 'EPS Growth (FQ)', type: 'numeric', op: 'gte', val: 15, unit: '%', enabled: true },
-          { id: 'turnover_inr', label: 'Price × vol', type: 'numeric', op: 'gte', val: 10000000, displayVal: '10 M INR', enabled: true },
-          { id: 'avg_vol_30d', label: 'Avg vol, 30D', type: 'numeric', op: 'gte', val: 200000, displayVal: '200 K', enabled: true }
-        ]
-      }
-    };
-
-    // Built-in Factory Presets with comparison & performance customization
-    var FACTORY_PRESETS = {
-      'PrimaryScan-PowerPlay': {
-        id: 'PrimaryScan-PowerPlay',
-        name: '⚡ PowerPlay Leaders',
-        desc: 'Matches your TradingView setup: 3M >= 30%, near 1M High (0-20%), EMA stack, liquidity filters',
-        filters: [
-          { id: 'price', label: 'Price', type: 'numeric', op: 'gte', val: 30, unit: 'INR', enabled: true },
-          { id: 'f_ma1', label: 'Price \u2265 EMA, 20', type: 'compare', left: 'price', op: 'gte', right: 'ema_20', enabled: true },
-          { id: 'f_ma2', label: 'EMA, 20 \u2265 EMA, 50', type: 'compare', left: 'ema_20', op: 'gte', right: 'ema_50', enabled: true },
-          { id: 'f_ma3', label: 'EMA, 50 \u2265 SMA, 200', type: 'compare', left: 'ema_50', op: 'gte', right: 'sma_200', enabled: true },
-          { id: 'mkt_cap_inr', label: 'Mkt cap', type: 'numeric', op: 'gte', val: 1000000000, displayVal: '1 B INR', enabled: true },
-          { id: 'f_perf', label: 'Perf, 3M', type: 'perf', period: '3m', op: 'gte', val: 30, unit: '%', enabled: true },
-          { id: 'dist_high_1m_pct', label: 'Price below High, 1M', type: 'numeric', op: 'between', val: 0, val2: 20, unit: '%', enabled: true },
-          { id: 'turnover_inr', label: 'Price \u00d7 vol', type: 'numeric', op: 'gte', val: 10000000, displayVal: '10 M INR', enabled: true },
-          { id: 'avg_vol_30d', label: 'Avg vol, 30D', type: 'numeric', op: 'gt', val: 200000, displayVal: '200 K', enabled: true }
-        ]
-      },
-      'Tight-1M-Consolidation': {
-        id: 'Tight-1M-Consolidation',
-        name: '🎯 Tight Near Highs (< 5%)',
-        desc: 'Stage 2 leaders resting within 5% of 1M High and 15% of 52W High, coiling for breakout',
-        filters: [
-          { id: 'dist_high_1m_pct', label: 'Price below High, 1M', type: 'numeric', op: 'between', val: 0, val2: 5, unit: '%', enabled: true },
-          { id: 'dist_52w_high', label: 'Price below High, 52W', type: 'numeric', op: 'between', val: 0, val2: 15, unit: '%', enabled: true },
-          { id: 'f_ma_tight', label: 'Price \u2265 EMA, 20', type: 'compare', left: 'price', op: 'gte', right: 'ema_20', enabled: true },
-          { id: 'f_ma_tight2', label: 'EMA, 20 \u2265 EMA, 50', type: 'compare', left: 'ema_20', op: 'gte', right: 'ema_50', enabled: true },
-          { id: 'f_ma_tight3', label: 'EMA, 50 \u2265 SMA, 200', type: 'compare', left: 'ema_50', op: 'gte', right: 'sma_200', enabled: true },
-          { id: 'price', label: 'Price', type: 'numeric', op: 'gte', val: 40, unit: 'INR', enabled: true },
-          { id: 'avg_vol_30d', label: 'Avg vol, 30D', type: 'numeric', op: 'gt', val: 100000, displayVal: '100 K', enabled: true }
-        ]
-      },
-      'Volume-Expansion-BO': {
-        id: 'Volume-Expansion-BO',
-        name: '🔥 Stage 2 Volume Breakout',
-        desc: 'Uptrending Stage 2 stocks breaking out near highs with Rel Vol >= 2x and Chg >= 3%',
-        filters: [
-          { id: 'rel_vol', label: 'Relative Vol', type: 'numeric', op: 'gte', val: 2.0, enabled: true },
-          { id: 'change_pct', label: 'Change %', type: 'numeric', op: 'gte', val: 3.0, unit: '%', enabled: true },
-          { id: 'f_ma_vbo1', label: 'Price \u2265 EMA, 20', type: 'compare', left: 'price', op: 'gte', right: 'ema_20', enabled: true },
-          { id: 'f_ma_vbo2', label: 'Price \u2265 SMA, 50', type: 'compare', left: 'price', op: 'gte', right: 'sma_50', enabled: true },
-          { id: 'dist_52w_high', label: 'Price below High, 52W', type: 'numeric', op: 'between', val: 0, val2: 25, unit: '%', enabled: true },
-          { id: 'turnover_inr', label: 'Price \u00d7 vol', type: 'numeric', op: 'gte', val: 10000000, displayVal: '10 M INR', enabled: true }
-        ]
-      }
-    };
+    // Shared Favorite & Factory presets loaded from screener_presets.js
+    var FAVORITE_PRESETS = window.MRADAR_FAVORITE_PRESETS || {};
+    var FACTORY_PRESETS = window.MRADAR_FACTORY_PRESETS || {};
 
     // Filter Palette for Modal
     var FILTER_PALETTE = [
@@ -3261,6 +3151,157 @@
       var oldText = btn.innerHTML;
       btn.innerHTML = '\u2705 Saved!';
       setTimeout(function () { btn.innerHTML = oldText; }, 1800);
+    }
+
+    // ==============================================================================
+    // SCREEN SETTINGS MODAL (CUSTOMIZE ALL BUILT-IN / FAVORITE SCREENS)
+    // ==============================================================================
+    var _ssDraftMap = null;
+    var _ssActiveId = null;
+
+    function _ensureScreenSettingsStyles() {
+      if (document.getElementById('mradar-ss-styles')) return;
+      var st = document.createElement('style');
+      st.id = 'mradar-ss-styles';
+      st.textContent =
+        '#mradar-ss-overlay{position:fixed;inset:0;z-index:999997;background:rgba(0,0,0,0.72);display:none;align-items:center;justify-content:center;backdrop-filter:blur(4px);font-family:Inter,-apple-system,sans-serif;}' +
+        '#mradar-ss-modal{width:760px;max-width:95vw;height:540px;max-height:90vh;background:#111827;border:1px solid #2e3342;border-radius:10px;box-shadow:0 20px 56px rgba(0,0,0,0.8);color:#e2e8f0;display:flex;flex-direction:column;overflow:hidden;}' +
+        '.mss-hdr{display:flex;align-items:center;justify-content:space-between;padding:13px 18px;border-bottom:1px solid #2a2e39;font-size:15px;font-weight:700;background:#161b26;}' +
+        '.mss-body{flex:1;display:flex;min-height:0;}' +
+        '.mss-nav{width:210px;flex-shrink:0;border-right:1px solid #2a2e39;padding:8px 0;overflow-y:auto;background:#0f1420;display:flex;flex-direction:column;gap:2px;}' +
+        '.mss-nav-btn{display:flex;align-items:center;justify-content:space-between;padding:9px 14px;background:transparent;border:none;border-left:3px solid transparent;color:#94a3b8;font-size:12px;font-weight:600;cursor:pointer;text-align:left;}' +
+        '.mss-nav-btn:hover{background:rgba(255,255,255,0.04);color:#f1f5f9;}' +
+        '.mss-nav-btn.active{background:rgba(56,189,248,0.1);border-left-color:#38bdf8;color:#fff;}' +
+        '.mss-content{flex:1;padding:14px 18px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;}' +
+        '.mss-frow{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:6px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);font-size:12px;}' +
+        '.mss-frow.disabled{opacity:0.48;}' +
+        '.mss-frow input[type="checkbox"]{width:14px;height:14px;accent-color:#38bdf8;cursor:pointer;}' +
+        '.mss-flabel{flex:1;font-weight:600;color:#e2e8f0;min-width:140px;}' +
+        '.mss-frow select,.mss-frow input[type="number"]{background:#1e293b;border:1px solid #334155;color:#f8fafc;border-radius:4px;padding:4px 7px;font-size:11.5px;outline:none;}' +
+        '.mss-frow input[type="number"]{width:92px;font-family:var(--mono);}' +
+        '.mss-ftr{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-top:1px solid #2a2e39;background:#161b26;gap:8px;}' +
+        '.mss-btn{padding:6px 13px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;border:1px solid #334155;background:#1e293b;color:#e2e8f0;}' +
+        '.mss-btn:hover{background:#293548;}' +
+        '.mss-btn-primary{background:#38bdf8;color:#0f172a;border-color:#38bdf8;}' +
+        '.mss-btn-primary:hover{background:#7dd3fc;}';
+      document.head.appendChild(st);
+    }
+
+    function _renderScreenSettingsBody() {
+      var nav = document.getElementById('mss-nav');
+      var body = document.getElementById('mss-content');
+      if (!nav || !body || !_ssDraftMap) return;
+
+      var allIds = Object.keys(_ssDraftMap);
+      nav.innerHTML = allIds.map(function (id) {
+        var p = _ssDraftMap[id];
+        return '<button class="mss-nav-btn ' + (id === _ssActiveId ? 'active' : '') + '" data-ss-id="' + id + '">' + p.name + '</button>';
+      }).join('');
+      nav.querySelectorAll('[data-ss-id]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          _ssActiveId = btn.getAttribute('data-ss-id');
+          _renderScreenSettingsBody();
+        });
+      });
+
+      var preset = _ssDraftMap[_ssActiveId];
+      if (!preset) return;
+      var html = '<div style="font-size:11px;color:#94a3b8;margin-bottom:4px;">' + (preset.desc || '') + '</div>';
+      preset.filters.forEach(function (f, idx) {
+        var en = f.enabled !== false;
+        html += '<div class="mss-frow ' + (en ? '' : 'disabled') + '">';
+        html += '<input type="checkbox" data-ssf-idx="' + idx + '" data-ssf-field="enabled" ' + (en ? 'checked' : '') + ' title="Enable / Disable rule">';
+        html += '<span class="mss-flabel">' + f.label + '</span>';
+        if (f.type === 'numeric' || f.type === 'perf') {
+          html += '<select data-ssf-idx="' + idx + '" data-ssf-field="op">'
+            + '<option value="gte" ' + (f.op === 'gte' ? 'selected' : '') + '>&ge;</option>'
+            + '<option value="gt" ' + (f.op === 'gt' ? 'selected' : '') + '>&gt;</option>'
+            + '<option value="lte" ' + (f.op === 'lte' ? 'selected' : '') + '>&le;</option>'
+            + '<option value="lt" ' + (f.op === 'lt' ? 'selected' : '') + '>&lt;</option>'
+            + '<option value="between" ' + (f.op === 'between' ? 'selected' : '') + '>between</option>'
+            + '</select>';
+          html += '<input type="number" step="any" data-ssf-idx="' + idx + '" data-ssf-field="val" value="' + (f.val != null ? f.val : 0) + '">';
+          if (f.op === 'between') {
+            html += '<span style="color:#94a3b8;">to</span><input type="number" step="any" data-ssf-idx="' + idx + '" data-ssf-field="val2" value="' + (f.val2 != null ? f.val2 : 0) + '">';
+          }
+          if (f.unit) html += '<span style="color:#64748b;font-size:11px;min-width:24px;">' + f.unit + '</span>';
+        } else if (f.type === 'bool') {
+          html += '<select data-ssf-idx="' + idx + '" data-ssf-field="val"><option value="true" ' + (f.val ? 'selected' : '') + '>Yes</option><option value="false" ' + (!f.val ? 'selected' : '') + '>No</option></select>';
+        } else if (f.type === 'compare') {
+          html += '<select data-ssf-idx="' + idx + '" data-ssf-field="op"><option value="gte" ' + (f.op === 'gte' ? 'selected' : '') + '>&ge;</option><option value="gt" ' + (f.op === 'gt' ? 'selected' : '') + '>&gt;</option><option value="lte" ' + (f.op === 'lte' ? 'selected' : '') + '>&le;</option><option value="lt" ' + (f.op === 'lt' ? 'selected' : '') + '>&lt;</option></select>';
+        }
+        html += '</div>';
+      });
+      body.innerHTML = html;
+
+      body.querySelectorAll('[data-ssf-idx]').forEach(function (el) {
+        el.addEventListener('change', function () {
+          var i = Number(el.getAttribute('data-ssf-idx'));
+          var field = el.getAttribute('data-ssf-field');
+          var flt = preset.filters[i];
+          if (!flt) return;
+          if (field === 'enabled') {
+            flt.enabled = el.checked;
+            _renderScreenSettingsBody();
+          } else if (field === 'op') {
+            flt.op = el.value;
+            if (flt.op === 'between' && flt.val2 == null) flt.val2 = flt.val || 0;
+            _renderScreenSettingsBody();
+          } else if (field === 'val' || field === 'val2') {
+            flt[field] = flt.type === 'bool' ? (el.value === 'true') : Number(el.value);
+          }
+        });
+      });
+    }
+
+    function openScreenSettingsModal() {
+      _ensureScreenSettingsStyles();
+      var overlay = document.getElementById('mradar-ss-overlay');
+      if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.id = 'mradar-ss-overlay';
+        overlay.innerHTML =
+          '<div id="mradar-ss-modal" onclick="event.stopPropagation()">' +
+            '<div class="mss-hdr"><span>⚙ Screen Criteria Settings</span><button id="mss-close-btn" style="background:none;border:none;color:#94a3b8;font-size:18px;cursor:pointer;">✕</button></div>' +
+            '<div class="mss-body"><div class="mss-nav" id="mss-nav"></div><div class="mss-content" id="mss-content"></div></div>' +
+            '<div class="mss-ftr">' +
+              '<button class="mss-btn" id="mss-restore-btn" title="Reset selected screen back to built-in default">Restore Default</button>' +
+              '<div style="display:flex;gap:8px;">' +
+                '<button class="mss-btn" id="mss-cancel-btn">Cancel</button>' +
+                '<button class="mss-btn mss-btn-primary" id="mss-save-btn">Save as Default</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>';
+        overlay.addEventListener('click', function () { overlay.style.display = 'none'; });
+        document.body.appendChild(overlay);
+        document.getElementById('mss-close-btn').addEventListener('click', function () { overlay.style.display = 'none'; });
+        document.getElementById('mss-cancel-btn').addEventListener('click', function () { overlay.style.display = 'none'; });
+        document.getElementById('mss-restore-btn').addEventListener('click', function () {
+          if (!_ssActiveId || typeof restoreMradarScreenDefault !== 'function') return;
+          var defPreset = restoreMradarScreenDefault(_ssActiveId);
+          if (defPreset) {
+            _ssDraftMap[_ssActiveId] = JSON.parse(JSON.stringify(defPreset));
+            _renderScreenSettingsBody();
+            if (ACTIVE_PRESET_ID === _ssActiveId) loadPreset(_ssActiveId);
+            showToast('⟲ Restored default criteria for ' + defPreset.name, 'info');
+          }
+        });
+        document.getElementById('mss-save-btn').addEventListener('click', function () {
+          if (!_ssActiveId || !_ssDraftMap[_ssActiveId]) return;
+          if (typeof saveMradarScreenOverride === 'function') {
+            saveMradarScreenOverride(_ssActiveId, _ssDraftMap[_ssActiveId].filters);
+          }
+          overlay.style.display = 'none';
+          if (ACTIVE_PRESET_ID === _ssActiveId) {
+            loadPreset(_ssActiveId);
+          }
+          showToast('✓ Saved ' + _ssDraftMap[_ssActiveId].name + ' as default (synced with Chart Watchlists)', 'success');
+        });
+      }
+      _ssDraftMap = JSON.parse(JSON.stringify(Object.assign({}, FAVORITE_PRESETS, FACTORY_PRESETS)));
+      _ssActiveId = _ssDraftMap[ACTIVE_PRESET_ID] ? ACTIVE_PRESET_ID : Object.keys(_ssDraftMap)[0];
+      overlay.style.display = 'flex';
+      _renderScreenSettingsBody();
     }
 
     function openSaveAsModal() {
