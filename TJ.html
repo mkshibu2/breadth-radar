@@ -3409,13 +3409,6 @@
         $('#app').innerHTML = `<div class="loading-screen"><span class="spinner"></span> Loading your journal…</div>`;
       }
 
-      tjCheckOwnerAdmin().then((isOwner) => {
-        if (isOwner) {
-          const admEl = document.getElementById('tj-admin-nav-btn');
-          if (admEl) admEl.style.display = 'flex';
-        }
-      });
-
       if (CONFIG && CONFIG.apiUrl === 'offline') {
         renderShell();
         return;
@@ -3527,9 +3520,6 @@
         </div>
       </footer>
     </div>
-  </div>
-  <div class="modal-bg" id="modalBg">
-    <div class="modal" id="modalBody"></div>
   </div>`;
 
       $('#navList').innerHTML = NAV.map(n => `
@@ -3550,9 +3540,6 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" style="width:16px;height:16px;flex-shrink:0;"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
         <span style="color:#38bdf8;font-weight:600">Stock Screener ↗</span>
       </a>
-      <div id="tj-admin-nav-btn" class="nav-item" onclick="openTjAdminModal()" style="display:${_tjIsOwner ? 'flex' : 'none'};align-items:center;gap:8px;color:#f5c451;font-size:12px;margin-top:6px;cursor:pointer;border-top:1px solid var(--line-soft);padding-top:8px;">
-        <span style="font-weight:700;">🛡 Admin Panel</span>
-      </div>
     </div>`;
       document.querySelectorAll('[data-nav]').forEach(el => {
         el.onclick = () => {

@@ -2274,7 +2274,7 @@
         </div>
         <div class="cp-tab" id="cp-tab-sync" onclick="cpSwitchTab('sync')">☁ Sync</div>
         <div class="cp-tab" id="cp-tab-dhan" onclick="cpSwitchTab('dhan')" style="color:var(--teal)">🏦 Dhan</div>
-        <a class="cp-tab" id="cp-tab-admin" href="TJ.html?admin=1" target="_blank" style="color:var(--gold);text-decoration:none;display:none;">🛡️ Admin</a>
+        <div class="cp-tab" id="cp-tab-admin" onclick="cpSwitchTab('admin')" style="color:var(--gold);display:none;">🛡️ Admin</div>
       </div>
 
       <div class="cp-body">
@@ -3081,6 +3081,13 @@
             ⚠ <b style="color:var(--yellow)">If you see "Failed to fetch":</b> Run <code
               style="background:var(--bg3);padding:1px 5px;border-radius:3px">node proxy.js</code> in a terminal
             alongside this file.
+          </div>
+        </div>
+
+        <div class="cp-section" id="cp-sec-admin">
+          <div class="cp-section-title">🛡 M.RADAR OWNER ADMIN PANEL</div>
+          <div id="cp-admin-body" style="font-size:11px;color:var(--sub);">
+            <div style="padding:20px;text-align:center;color:var(--dim);">Loading Admin Panel…</div>
           </div>
         </div>
 

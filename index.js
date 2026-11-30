@@ -6464,8 +6464,8 @@ function openControlPanel(tab) {
 }
 function closeControlPanel() { const overlay = document.getElementById('cp-overlay'); if (overlay) overlay.classList.remove('open'); }
 function cpSwitchTab(tab) {
-  if (!_mradarIsOwner && (tab === 'eod' || tab === 'past' || tab === 'scanner')) tab = 'sync';
-  ['eod', 'past', 'scanner', 'sync', 'dhan'].forEach(t => {
+  if (!_mradarIsOwner && (tab === 'eod' || tab === 'past' || tab === 'scanner' || tab === 'admin')) tab = 'sync';
+  ['eod', 'past', 'scanner', 'sync', 'dhan', 'admin'].forEach(t => {
     const tb = document.getElementById('cp-tab-' + t);
     const sc = document.getElementById('cp-sec-' + t);
     if (tb) tb.classList.toggle('active', t === tab);
@@ -6474,6 +6474,125 @@ function cpSwitchTab(tab) {
   if (tab === 'past') renderPastSeedList();
   if (tab === 'sync') cpRefreshSyncState();
   if (tab === 'scanner') cpRefreshScannerState();
+  if (tab === 'admin') cpRenderAdminPanel();
+}
+
+async function cpRenderAdminPanel() {
+  const body = document.getElementById('cp-admin-body');
+  if (!body) return;
+  if (!_mradarIsOwner) {
+    body.innerHTML = '<div style="padding:20px;color:var(--red);">Owner access required.</div>';
+    return;
+  }
+  const cfUrl = (lsGet('nse_cf_worker_url') || 'https://mradar-sync-api.shibu-mk.workers.dev').trim().replace(/\/+$/, '');
+  const tok = (lsGet('nse_cf_sync_token') || '').trim();
+  body.innerHTML = '<div style="padding:20px;text-align:center;color:var(--dim);">Loading Admin Panel…</div>';
+  try {
+    const r = await fetch(cfUrl + '/api/admin/state', { headers: { 'Authorization': 'Bearer ' + tok } });
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(d.error || 'Admin fetch failed');
+
+    const invitesHtml = (d.invites || []).map(inv => `
+      <tr style="border-bottom:1px solid rgba(255,255,255,0.05);">
+        <td style="padding:5px 4px;font-family:var(--mono);font-weight:700;color:var(--teal);">${inv.code}</td>
+        <td style="padding:5px 4px;">${inv.note || '—'}</td>
+        <td style="padding:5px 4px;">${inv.used_by ? '<span style="color:var(--dim);">Used by ' + inv.used_by + '</span>' : '<span style="color:#4ade80;font-weight:600;">Active</span>'}</td>
+        <td style="padding:5px 4px;text-align:right;white-space:nowrap;">
+          <button class="btn btn-sec" style="padding:2px 7px;font-size:10px;" onclick="navigator.clipboard.writeText('${inv.code}');setupFlash('Copied ${inv.code}','var(--teal)')">Copy</button>
+          <button class="btn btn-sec" style="padding:2px 7px;font-size:10px;color:#f87171;" onclick="cpDeleteInvite('${inv.code}')">✕</button>
+        </td>
+      </tr>`).join('') || '<tr><td colspan="4" style="padding:10px;color:var(--dim);text-align:center;">No invite codes yet</td></tr>';
+
+    const usersHtml = (d.users || []).map(u => `
+      <tr style="border-bottom:1px solid rgba(255,255,255,0.05);">
+        <td style="padding:5px 4px;">${u.email}</td>
+        <td style="padding:5px 4px;font-family:var(--mono);font-size:10px;color:var(--dim);">${u.id === 'default' ? 'OWNER (default)' : u.id.slice(0, 8)}</td>
+        <td style="padding:5px 4px;font-size:10px;color:var(--dim);">${new Date(u.created_at).toLocaleDateString()}</td>
+      </tr>`).join('');
+
+    body.innerHTML = `
+      <div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:12px;margin-bottom:12px;">
+        <div style="font-size:11px;font-weight:700;color:var(--teal);margin-bottom:8px;">Google Sheet OAuth (for New Users)</div>
+        <label style="font-size:10px;color:var(--dim);display:block;margin-bottom:4px;">Google OAuth Web Client ID</label>
+        <input id="cpAdmGoogleClientId" value="${String(d.googleClientId || '').replace(/"/g, '&quot;')}" placeholder="123456789-xxxx.apps.googleusercontent.com"
+          style="width:100%;box-sizing:border-box;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:6px 8px;border-radius:4px;font-size:11px;font-family:var(--mono);margin-bottom:8px;" />
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <button class="btn btn-pri" style="font-size:11px;padding:5px 12px;" onclick="cpSaveAdminConfig()">Save Config</button>
+          <a href="https://console.cloud.google.com/apis/credentials/consent" target="_blank" class="btn btn-sec" style="font-size:11px;padding:5px 10px;text-decoration:none;">Google Test Users ↗</a>
+        </div>
+      </div>
+
+      <div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:12px;margin-bottom:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;">
+          <div>
+            <div style="font-size:11px;font-weight:700;color:var(--gold,#f5c451);">Invite-Only Registration</div>
+            <div style="font-size:10px;color:var(--dim);">Require an invite code on index.html Register</div>
+          </div>
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:11px;font-weight:600;">
+            <input type="checkbox" id="cpAdmInviteOnly" ${d.inviteOnly ? 'checked' : ''} onchange="cpSaveAdminConfig()" />
+            Enabled
+          </label>
+        </div>
+        <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;">
+          <input id="cpAdmInviteNote" placeholder="Note (e.g. Friend's name)" style="flex:1;min-width:150px;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:5px 8px;border-radius:4px;font-size:11px;" />
+          <button class="btn btn-pri" style="font-size:11px;padding:5px 12px;" onclick="cpCreateInvite()">+ Generate Invite</button>
+        </div>
+        <div style="overflow-x:auto;">
+          <table style="width:100%;border-collapse:collapse;font-size:11px;">
+            <thead><tr style="color:var(--dim);text-align:left;border-bottom:1px solid var(--border);"><th style="padding:4px;">Code</th><th style="padding:4px;">Note</th><th style="padding:4px;">Status</th><th style="padding:4px;"></th></tr></thead>
+            <tbody>${invitesHtml}</tbody>
+          </table>
+        </div>
+      </div>
+
+      <div style="background:var(--bg3);border:1px solid var(--border);border-radius:6px;padding:12px;">
+        <div style="font-size:11px;font-weight:700;margin-bottom:8px;">Registered Users (${(d.users || []).length})</div>
+        <div style="overflow-x:auto;">
+          <table style="width:100%;border-collapse:collapse;font-size:11px;">
+            <thead><tr style="color:var(--dim);text-align:left;border-bottom:1px solid var(--border);"><th style="padding:4px;">Email</th><th style="padding:4px;">Role / ID</th><th style="padding:4px;">Joined</th></tr></thead>
+            <tbody>${usersHtml}</tbody>
+          </table>
+        </div>
+      </div>`;
+  } catch (err) {
+    body.innerHTML = `<div style="padding:16px;color:#f87171;">Error: ${err.message}</div>`;
+  }
+}
+
+async function cpSaveAdminConfig() {
+  const cfUrl = (lsGet('nse_cf_worker_url') || 'https://mradar-sync-api.shibu-mk.workers.dev').trim().replace(/\/+$/, '');
+  const tok = (lsGet('nse_cf_sync_token') || '').trim();
+  const googleClientId = (document.getElementById('cpAdmGoogleClientId')?.value || '').trim();
+  const inviteOnly = !!document.getElementById('cpAdmInviteOnly')?.checked;
+  const r = await fetch(cfUrl + '/api/admin/config', {
+    method: 'PUT',
+    headers: { 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ googleClientId, inviteOnly })
+  });
+  if (r.ok) setupFlash('Admin settings saved', 'var(--teal)');
+  else setupFlash('Failed to save admin settings', 'var(--red)');
+}
+
+async function cpCreateInvite() {
+  const cfUrl = (lsGet('nse_cf_worker_url') || 'https://mradar-sync-api.shibu-mk.workers.dev').trim().replace(/\/+$/, '');
+  const tok = (lsGet('nse_cf_sync_token') || '').trim();
+  const note = (document.getElementById('cpAdmInviteNote')?.value || '').trim();
+  const r = await fetch(cfUrl + '/api/admin/invites', {
+    method: 'POST',
+    headers: { 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ note })
+  });
+  if (r.ok) cpRenderAdminPanel();
+}
+
+async function cpDeleteInvite(code) {
+  const cfUrl = (lsGet('nse_cf_worker_url') || 'https://mradar-sync-api.shibu-mk.workers.dev').trim().replace(/\/+$/, '');
+  const tok = (lsGet('nse_cf_sync_token') || '').trim();
+  const r = await fetch(cfUrl + '/api/admin/invites/' + encodeURIComponent(code), {
+    method: 'DELETE',
+    headers: { 'Authorization': 'Bearer ' + tok }
+  });
+  if (r.ok) cpRenderAdminPanel();
 }
 
 const LS_GH_PAT = 'nse_gh_pat_v1';
@@ -8537,7 +8656,7 @@ async function fetchYfData(symbol, range, interval) {
     const cand = candidates[i];
     try {
       const candles = await _fetchYfDataWithSymbol(cand, range, interval);
-      if (candles && candles.length > 5) {
+      if (candles && (candles.length > 5 || ((range === '5d' || range === '1d') && candles.length >= 1))) {
         return candles;
       } else if (candles && candles.length > 0 && !bestCandles) {
         bestCandles = candles;
