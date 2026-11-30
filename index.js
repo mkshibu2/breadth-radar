@@ -6432,7 +6432,86 @@ function cpApplyRoleVisibility() {
     const tb = document.getElementById('cp-tab-' + t);
     if (tb) tb.style.display = _mradarIsOwner ? '' : 'none';
   });
+  const updBtn = document.getElementById('hdr-update-all-btn');
+  if (updBtn) updBtn.style.display = _mradarIsOwner ? 'inline-flex' : 'none';
 }
+
+let _updateAllBusy = false;
+async function triggerAllDataUpdate(btn) {
+  if (!_mradarIsOwner || _updateAllBusy) return;
+  const cfUrl = (lsGet('nse_cf_worker_url') || 'https://mradar-sync-api.shibu-mk.workers.dev').trim().replace(/\/+$/, '');
+  const tok = (lsGet('nse_cf_sync_token') || '').trim();
+  if (!tok) { alert('Please sign in as owner first.'); return; }
+
+  const lbl = document.getElementById('hdr-update-all-text');
+  const setLbl = (txt) => {
+    if (lbl) lbl.innerHTML = txt;
+    else if (btn) btn.textContent = txt;
+  };
+  const restoreBtn = (delay = 4000) => {
+    setTimeout(() => {
+      _updateAllBusy = false;
+      if (btn) btn.disabled = false;
+      setLbl('<span class="btn-text-full">Update All</span><span class="btn-text-short" style="display:none;">Update</span>');
+    }, delay);
+  };
+
+  _updateAllBusy = true;
+  if (btn) btn.disabled = true;
+  setLbl('Triggering…');
+
+  try {
+    const res = await fetch(`${cfUrl}/api/admin/trigger-update`, {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json' },
+    });
+    const j = await res.json();
+    if (!res.ok || !j.ok) {
+      throw new Error((j && j.error) || ('Failed (' + res.status + ')'));
+    }
+    setLbl('Queued…');
+    const startedAt = Date.now();
+    let polls = 0;
+    const pollTimer = setInterval(async () => {
+      polls++;
+      try {
+        const sr = await fetch(`${cfUrl}/api/admin/update-status`, {
+          headers: { 'Authorization': 'Bearer ' + tok },
+        });
+        const sj = await sr.json();
+        const run = sj && sj.run;
+        if (run && new Date(run.created_at).getTime() >= startedAt - 20000) {
+          if (run.status === 'queued') setLbl('Queued…');
+          else if (run.status === 'in_progress') setLbl('Running…');
+          else if (run.status === 'completed') {
+            clearInterval(pollTimer);
+            if (run.conclusion === 'success') {
+              setLbl('✓ Updated!');
+              try {
+                if (typeof triggerHomePageSync === 'function') triggerHomePageSync(document.getElementById('hdr-sync-btn'));
+                if (typeof vcpbFetch === 'function') vcpbFetch(true);
+              } catch (e) { }
+            } else {
+              setLbl('✗ ' + (run.conclusion || 'Failed'));
+            }
+            restoreBtn(5000);
+            return;
+          }
+        }
+      } catch (e) { }
+      if (polls >= 35) {
+        clearInterval(pollTimer);
+        setLbl('Running in GH…');
+        restoreBtn(4000);
+      }
+    }, 8000);
+  } catch (err) {
+    alert('Update All failed: ' + err.message);
+    setLbl('✗ Failed');
+    restoreBtn(3000);
+  }
+}
+window.triggerAllDataUpdate = triggerAllDataUpdate;
 async function checkMradarOwner() {
   if (_mradarOwnerChecked) return _mradarIsOwner;
   _mradarOwnerChecked = true;

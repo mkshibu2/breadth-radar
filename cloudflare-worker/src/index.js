@@ -121,6 +121,52 @@ export default {
       }
     }
 
+    if (path === '/api/public/market-status' && request.method === 'GET') {
+      try {
+        const rows = await env.DB.prepare(
+          "SELECT section, data_json FROM sync_sections WHERE user_id = 'default' AND section IN ('records', 'mpm', 'ftd')"
+        ).all();
+        let records = [], mpm = [], ftd = [];
+        for (const r of rows.results || []) {
+          const parsed = JSON.parse(r.data_json || '[]');
+          if (r.section === 'records') records = Array.isArray(parsed) ? parsed : [];
+          else if (r.section === 'mpm') mpm = Array.isArray(parsed) ? parsed : [];
+          else if (r.section === 'ftd') ftd = Array.isArray(parsed) ? parsed : [];
+        }
+        records.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+        const latest = records[0] || null;
+        const score = latest && latest.score != null ? Number(latest.score) : null;
+
+        let marketCondition = null;
+        if (ftd.length) {
+          const voidIdx = ftd.findIndex((d) => d.type === 'void');
+          const activeDays = voidIdx >= 0 ? ftd.slice(0, voidIdx) : ftd;
+          const attempts = activeDays.filter((d) => d.type === 'attempt');
+          const ftds = activeDays.filter((d) => d.type === 'followthrough');
+          const attemptDate = attempts.length ? attempts[0].date : (ftds.length ? ftds[0].date : null);
+          const last25 = mpm.slice(0, 25);
+          const distCount = last25.filter((d) => {
+            if (d.dtype !== 'dist') return false;
+            const movePct = d.pclose ? ((d.close - d.pclose) / d.pclose) * 100 : 0;
+            if (movePct > -0.2) return false;
+            if (attemptDate && d.date < attemptDate) return false;
+            const cancelled = mpm.some((x) => x.date > d.date && x.close > 0 && x.close >= d.close * 1.05);
+            return !cancelled;
+          }).length;
+          if (ftds.length) {
+            marketCondition = distCount >= 5 ? 'Market in Correction' : (distCount >= 3 ? 'Uptrend Under Pressure' : 'Confirmed Uptrend');
+          } else if (attempts.length) {
+            marketCondition = 'Rally Attempt';
+          } else {
+            marketCondition = 'Market in Correction';
+          }
+        }
+        return jsonResponse({ ok: true, score, date: latest ? latest.date : null, marketCondition });
+      } catch (err) {
+        return jsonResponse({ ok: false, error: err.message }, 500);
+      }
+    }
+
     if (path === '/api/live-prices' && request.method === 'GET') {
       const raw = (url.searchParams.get('symbols') || '').trim();
       if (!raw) return jsonResponse({ ok: false, error: 'Missing symbols' }, 400);
@@ -409,6 +455,57 @@ export default {
         const code = decodeURIComponent(path.replace('/api/admin/invites/', '')).toUpperCase();
         await env.DB.prepare('DELETE FROM invites WHERE code = ?').bind(code).run();
         return jsonResponse({ ok: true });
+      }
+      if (path === '/api/admin/trigger-update' && request.method === 'POST') {
+        const ghPat = (env.GH_PAT || '').trim();
+        if (!ghPat) {
+          return jsonResponse({ ok: false, error: 'GH_PAT secret is not configured on Worker' }, 400);
+        }
+        const ghRes = await fetch(
+          'https://api.github.com/repos/mkshibu2/breadth-radar/actions/workflows/update_screener.yaml/dispatches',
+          {
+            method: 'POST',
+            headers: {
+              'Accept': 'application/vnd.github+json',
+              'Authorization': `Bearer ${ghPat}`,
+              'User-Agent': 'M.Radar-Worker',
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ ref: 'main' }),
+          }
+        );
+        if (ghRes.status === 204 || ghRes.ok) {
+          return jsonResponse({ ok: true, message: 'All-data update workflow triggered' });
+        }
+        const errText = await ghRes.text();
+        return jsonResponse({ ok: false, error: `GitHub API ${ghRes.status}: ${errText.slice(0, 120)}` }, 502);
+      }
+      if (path === '/api/admin/update-status' && request.method === 'GET') {
+        const ghPat = (env.GH_PAT || '').trim();
+        if (!ghPat) return jsonResponse({ ok: false, error: 'GH_PAT missing' }, 400);
+        const ghRes = await fetch(
+          'https://api.github.com/repos/mkshibu2/breadth-radar/actions/workflows/update_screener.yaml/runs?per_page=1',
+          {
+            headers: {
+              'Accept': 'application/vnd.github+json',
+              'Authorization': `Bearer ${ghPat}`,
+              'User-Agent': 'M.Radar-Worker',
+            },
+          }
+        );
+        if (!ghRes.ok) return jsonResponse({ ok: false, error: `GitHub API ${ghRes.status}` }, 502);
+        const j = await ghRes.json();
+        const run = j && Array.isArray(j.workflow_runs) ? j.workflow_runs[0] : null;
+        return jsonResponse({
+          ok: true,
+          run: run ? {
+            id: run.id,
+            status: run.status,
+            conclusion: run.conclusion,
+            created_at: run.created_at,
+            html_url: run.html_url,
+          } : null,
+        });
       }
       return jsonResponse({ error: 'Not found' }, 404);
     }

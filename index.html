@@ -682,13 +682,24 @@
       renderUniverseAndLeaders(initialStocks);
 
       if (window.location.protocol !== 'file:') {
-        fetch('./screener_stocks.json', { cache: 'no-store' })
-          .then(function (r) { return r.ok ? r.json() : null; })
-          .then(function (d) { if (d && Array.isArray(d.stocks) && d.stocks.length) renderUniverseAndLeaders(d.stocks); })
-          .catch(function () { });
+        var freshSc = document.createElement('script');
+        freshSc.src = './screener_stocks.js?_=' + Date.now();
+        freshSc.onload = function () {
+          var freshStocks = (window.SCREENER_DATA && window.SCREENER_DATA.stocks) || window.SCREENER_STOCKS || [];
+          if (freshStocks.length) renderUniverseAndLeaders(freshStocks);
+        };
+        document.head.appendChild(freshSc);
       }
 
-      var bUrl = (window.location.protocol === 'file:') ? 'http://localhost:9090/local/sector_breadth.json' : './sector_breadth.json';
+      // Also pull live Breadth Score, Zone & Market Condition from Worker D1 (works for all visitors)
+      fetch(DEFAULT_CF_URL + '/api/public/market-status', { cache: 'no-store' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (ms) {
+          if (ms && ms.ok) applyBreadthStatus(ms.score, ms.marketCondition);
+        })
+        .catch(function () { });
+
+      var bUrl = (window.location.protocol === 'file:') ? 'http://localhost:9090/local/sector_breadth.json?_=' + Date.now() : './sector_breadth.json?_=' + Date.now();
       fetch(bUrl, { cache: 'no-store' })
         .then(function (r) { return r.ok ? r.json() : fetch('https://mkshibu2.github.io/breadth-radar/sector_breadth.json').then(function (r2) { return r2.ok ? r2.json() : null; }); })
         .catch(function () { return fetch('https://mkshibu2.github.io/breadth-radar/sector_breadth.json').then(function (r2) { return r2.ok ? r2.json() : null; }).catch(function () { return null; }); })
