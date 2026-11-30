@@ -4946,9 +4946,28 @@
           fetchBtn.innerHTML = '<span class="spinner"></span> Fetching prices…';
           fetchBtn.disabled = true;
           try {
-            const res = await apiPost({ action: 'getLivePrices', tickers });
-            STATE.livePrices = res.prices || {};
-            toast('Live prices updated from Google Finance', 'ok');
+            let prices = {};
+            const isAppsScript = CONFIG && CONFIG.apiUrl && !CONFIG.apiUrl.startsWith('gsheet://') && CONFIG.apiUrl !== 'offline';
+            if (isAppsScript) {
+              try {
+                const res = await apiPost({ action: 'getLivePrices', tickers });
+                if (res && res.prices && Object.keys(res.prices).length) prices = res.prices;
+              } catch (e) { }
+            }
+            if (!Object.keys(prices).length) {
+              const cfUrl = (localStorage.getItem('nse_cf_worker_url') || TJ_DEFAULT_CF_URL).replace(/\/+$/, '');
+              const uniq = Array.from(new Set(tickers.map(t => String(t).trim().toUpperCase().replace(/\.(NS|BO)$/i, '')).filter(Boolean)));
+              const r = await fetch(`${cfUrl}/api/live-prices?symbols=${encodeURIComponent(uniq.join(','))}`);
+              if (!r.ok) throw new Error('Live price API error ' + r.status);
+              const j = await r.json();
+              prices = (j && j.prices) || {};
+            }
+            STATE.livePrices = prices;
+            if (Object.keys(prices).length) {
+              toast(`Live prices updated (${Object.keys(prices).length} stocks)`, 'ok');
+            } else {
+              toast('Could not fetch live prices for open symbols', 'err');
+            }
             renderTradeTable();
           } catch (err) {
             toast('Fetch failed: ' + err.message, 'err');
