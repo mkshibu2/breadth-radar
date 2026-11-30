@@ -74,9 +74,9 @@
     /* Hero */
     .lp-hero {
       position: relative;
-      min-height: 540px;
+      min-height: 400px;
       display: flex; align-items: center;
-      padding: clamp(48px, 7vw, 92px) clamp(16px, 4vw, 56px);
+      padding: clamp(36px, 4.5vw, 52px) clamp(16px, 4vw, 56px);
       background:
         linear-gradient(90deg, rgba(5,8,17,0.94) 0%, rgba(5,8,17,0.78) 48%, rgba(5,8,17,0.38) 100%),
         linear-gradient(180deg, rgba(5,8,17,0.2) 60%, var(--bg) 100%),
@@ -104,7 +104,7 @@
     .lp-metric b { display: block; font-size: 18px; font-family: 'JetBrains Mono', monospace; color: var(--text); }
 
     /* Sections */
-    .lp-sec { max-width: 1280px; margin: 0 auto; padding: 54px clamp(16px, 4vw, 56px); }
+    .lp-sec { max-width: 1280px; margin: 0 auto; padding: 30px clamp(16px, 4vw, 56px) 54px; }
     .lp-sec-hdr { margin-bottom: 28px; }
     .lp-sec-hdr h2 { font-size: clamp(24px, 2.8vw, 34px); font-weight: 800; letter-spacing: -0.015em; margin-bottom: 6px; }
     .lp-sec-hdr p { font-size: 14.5px; color: var(--sub); }
@@ -223,10 +223,25 @@
           <a href="screener.html" class="lp-btn" style="padding:11px 20px;font-size:13.5px;">🎯 Open Screener</a>
           <a href="sectors.html?tab=clusters" class="lp-btn lp-btn-teal" style="padding:11px 18px;font-size:13.5px;">⭐ <span style="font-size:10.5px;opacity:0.85;font-weight:500;">current</span> Themes</a>
         </div>
-        <div class="lp-metrics">
-          <div><b id="lp-uni-count">1,000+</b>Nifty 500 + MicroCap &amp; IPOs</div>
-          <div><b id="lp-breadth-score">—</b>Market Breadth Score</div>
-          <div><b id="lp-scan-date">—</b>Latest Market Scan</div>
+        <div class="lp-metrics" style="gap:44px;align-items:flex-start;">
+          <div>
+            <div>Stocks &gt; 20 EMA: <b id="lp-a20-score" style="color:var(--text);font-family:'JetBrains Mono',monospace;">—</b></div>
+            <div>Stocks &gt; 50 DMA: <b id="lp-breadth-score" style="color:var(--text);font-family:'JetBrains Mono',monospace;">—</b></div>
+            <div>Stocks &gt; 200 DMA: <b id="lp-a200-score" style="color:var(--text);font-family:'JetBrains Mono',monospace;">—</b></div>
+          </div>
+          <div>
+            <div>Universe: <b id="lp-uni-count" style="color:var(--text);font-family:'JetBrains Mono',monospace;">—</b> NSE Stocks,</div>
+            <div style="padding-left:62px;">+ IPOs(2Yrs)</div>
+          </div>
+          <div>
+            <div>Last Scan: <b id="lp-scan-date" style="font-family:'JetBrains Mono',monospace;">—</b></div>
+            <div><b id="lp-scan-time" style="font-family:'JetBrains Mono',monospace;"></b></div>
+          </div>
+        </div>
+        <div class="lp-metrics" style="gap:44px;margin-top:14px;padding-top:14px;">
+          <div>Breadth Score: <b id="lp-bs-val" style="color:var(--dim);font-family:'JetBrains Mono',monospace;">—</b></div>
+          <div>Market Zone: <b id="lp-zone-val" style="color:var(--dim);font-family:'JetBrains Mono',monospace;">—</b></div>
+          <div>Market Condition: <b id="lp-cond-val" style="color:var(--dim);font-family:'JetBrains Mono',monospace;">—</b></div>
         </div>
       </div>
       <div></div>
@@ -565,20 +580,65 @@
     (function initLandingLivePreview() {
       lpRefreshAuthNav();
       var bEl = document.getElementById('lp-breadth-score');
+
+      // Populate Breadth Score, Market Zone & Market Condition from local dashboard state (exact dashboard colors)
       try {
-        var recs = JSON.parse(localStorage.getItem('nse_breadth_v1') || '[]');
-        if (recs && recs[0] && recs[0].score != null) {
-          if (bEl) bEl.textContent = recs[0].score + '/100';
+        var bRecs = JSON.parse(localStorage.getItem('nse_breadth_v3') || '[]');
+        if (Array.isArray(bRecs) && bRecs.length) {
+          bRecs.sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')); });
+          var latestB = bRecs[0];
+          if (latestB && latestB.score != null) {
+            var sc = Number(latestB.score);
+            var zMeta = sc >= 55 ? { name: 'HEALTHY', color: '#4ade80' }
+              : sc >= 45 ? { name: 'EXPANDING', color: '#22c55e' }
+              : sc >= 35 ? { name: 'CAUTION', color: '#facc15' }
+              : sc >= 20 ? { name: 'DEFENSIVE', color: '#fb923c' }
+              : { name: 'CORRECTION', color: '#f87171' };
+            var bsEl = document.getElementById('lp-bs-val');
+            var znEl = document.getElementById('lp-zone-val');
+            if (bsEl) { bsEl.textContent = sc + '/100'; bsEl.style.color = zMeta.color; }
+            if (znEl) { znEl.textContent = zMeta.name; znEl.style.color = zMeta.color; }
+          }
+
+          var ftdDays = JSON.parse(localStorage.getItem('ftd_data') || '[]');
+          var mpmDays = JSON.parse(localStorage.getItem('nse_mpm_v1') || '[]');
+          var voidIdx = ftdDays.findIndex(function (d) { return d.type === 'void'; });
+          var activeDays = voidIdx >= 0 ? ftdDays.slice(0, voidIdx) : ftdDays;
+          var attempts = activeDays.filter(function (d) { return d.type === 'attempt'; });
+          var ftds = activeDays.filter(function (d) { return d.type === 'followthrough'; });
+          var attemptDate = attempts.length ? attempts[0].date : (ftds.length ? ftds[0].date : null);
+          var last25 = mpmDays.slice(0, 25);
+          var distCount = last25.filter(function (d) {
+            if (d.dtype !== 'dist') return false;
+            var movePct = d.pclose ? ((d.close - d.pclose) / d.pclose * 100) : 0;
+            if (movePct > -0.2) return false;
+            if (attemptDate && d.date < attemptDate) return false;
+            var cancelled = mpmDays.some(function (x) { return x.date > d.date && x.close > 0 && x.close >= d.close * 1.05; });
+            return !cancelled;
+          }).length;
+
+          var condName = 'Correction', condColor = '#f87171';
+          if (ftds.length > 0) {
+            if (distCount < 3) { condName = 'Confirmed Uptrend'; condColor = '#4ade80'; }
+            else if (distCount <= 4) { condName = 'Uptrend Under Pressure'; condColor = '#facc15'; }
+            else { condName = 'Correction'; condColor = '#f87171'; }
+          } else if (attempts.length > 0) {
+            condName = 'Rally Attempt'; condColor = '#2dd4bf';
+          }
+          var cdEl = document.getElementById('lp-cond-val');
+          if (cdEl) { cdEl.textContent = condName; cdEl.style.color = condColor; }
         }
       } catch (e) { }
 
-      var stocks = (window.SCREENER_DATA && window.SCREENER_DATA.stocks) || window.SCREENER_STOCKS || [];
-      if (stocks.length) {
+      function renderUniverseAndLeaders(stocks) {
+        if (!Array.isArray(stocks) || !stocks.length) return;
         var uEl = document.getElementById('lp-uni-count');
         if (uEl) uEl.textContent = stocks.length.toLocaleString('en-IN');
         var rsMap = typeof computeMarketSmithRsMap === 'function' ? computeMarketSmithRsMap(stocks) : {};
         var leaders = stocks
-          .filter(function (s) { return s.price >= 30 && s.perf_3m >= 20 && s.ema_20 && s.price >= s.ema_20 && s.turnover_inr >= 10000000; })
+          .filter(function (s) {
+            return s.price >= 30 && (s.perf_3m || 0) >= 20 && s.stage2_trend && s.turnover_inr >= 10000000;
+          })
           .sort(function (a, b) { return (b.perf_3m || 0) - (a.perf_3m || 0); })
           .slice(0, 7);
         var tb = document.getElementById('lp-leaders-tbody');
@@ -587,7 +647,7 @@
             var chg = s.change_pct != null ? (s.change_pct >= 0 ? '+' : '') + s.change_pct.toFixed(1) + '%' : '—';
             var cCol = (s.change_pct || 0) >= 0 ? '#4ade80' : '#f87171';
             var rs = rsMap[s.symbol.toUpperCase()] || '—';
-            return '<tr onclick="window.location.href=\'screener.html\'" style="cursor:pointer;">'
+            return '<tr onclick="window.location.href=\'screener.html?symbol=' + encodeURIComponent(s.symbol) + '\'" style="cursor:pointer;">'
               + '<td style="font-weight:700;color:#2dd4bf;">' + s.symbol + '</td>'
               + '<td>₹' + Number(s.price).toFixed(1) + '</td>'
               + '<td style="color:' + cCol + ';">' + chg + '</td>'
@@ -598,6 +658,16 @@
         }
       }
 
+      var initialStocks = (window.SCREENER_DATA && window.SCREENER_DATA.stocks) || window.SCREENER_STOCKS || [];
+      renderUniverseAndLeaders(initialStocks);
+
+      if (window.location.protocol !== 'file:') {
+        fetch('./screener_stocks.json', { cache: 'no-store' })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (d) { if (d && Array.isArray(d.stocks) && d.stocks.length) renderUniverseAndLeaders(d.stocks); })
+          .catch(function () { });
+      }
+
       var bUrl = (window.location.protocol === 'file:') ? 'http://localhost:9090/local/sector_breadth.json' : './sector_breadth.json';
       fetch(bUrl, { cache: 'no-store' })
         .then(function (r) { return r.ok ? r.json() : fetch('https://mkshibu2.github.io/breadth-radar/sector_breadth.json').then(function (r2) { return r2.ok ? r2.json() : null; }); })
@@ -605,10 +675,33 @@
         .then(function (d) {
           if (!d || !Array.isArray(d.sectors)) return;
           var scanEl = document.getElementById('lp-scan-date');
-          if (scanEl && d.scan_date) { scanEl.textContent = d.scan_date; scanEl.style.color = '#38bdf8'; }
-          if (bEl && bEl.textContent === '—' && d.sectors.length) {
+          var scanTimeEl = document.getElementById('lp-scan-time');
+          if (scanEl && (d.scan_time || d.scan_date)) {
+            var rawTs = String(d.scan_time || d.scan_date).trim();
+            var mTs = rawTs.match(/^(\d{1,2}\s+[A-Za-z]+\s+\d{4})\s+(.+)$/);
+            if (mTs) {
+              scanEl.textContent = mTs[1];
+              scanEl.style.color = '#38bdf8';
+              if (scanTimeEl) {
+                var tPart = mTs[2].trim();
+                scanTimeEl.textContent = tPart.indexOf('IST') === -1 ? (tPart + ' IST') : tPart;
+                scanTimeEl.style.color = '#38bdf8';
+              }
+            } else {
+              scanEl.textContent = rawTs.indexOf('IST') === -1 ? (rawTs + ' IST') : rawTs;
+              scanEl.style.color = '#38bdf8';
+              if (scanTimeEl) scanTimeEl.textContent = '';
+            }
+          }
+          var a20El = document.getElementById('lp-a20-score');
+          var a200El = document.getElementById('lp-a200-score');
+          if (d.sectors.length) {
+            var avg20 = Math.round(d.sectors.reduce(function (a, s) { return a + (Number(s.a20_pct) || 0); }, 0) / d.sectors.length);
             var avg50 = Math.round(d.sectors.reduce(function (a, s) { return a + (Number(s.a50_pct) || 0); }, 0) / d.sectors.length);
-            bEl.textContent = avg50 + '% >50S';
+            var avg200 = Math.round(d.sectors.reduce(function (a, s) { return a + (Number(s.a200_pct) || 0); }, 0) / d.sectors.length);
+            if (a20El) a20El.textContent = avg20 + '%';
+            if (bEl) bEl.textContent = avg50 + '%';
+            if (a200El) a200El.textContent = avg200 + '%';
           }
           var heat = document.getElementById('lp-sector-heat');
           var note = document.getElementById('lp-sector-note');
@@ -620,7 +713,7 @@
               var col = pct >= 60 ? '#4ade80' : (pct >= 40 ? '#fbbf24' : '#f87171');
               return '<div class="lp-heat-tile" title="' + sec.sector + '" onclick="window.location.href=\'sectors.html\'" style="background:' + bg + ';">'
                 + '<div style="font-weight:700;color:#f1f5f9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + sec.sector + '</div>'
-                + '<div style="color:' + col + ';font-weight:800;margin-top:2px;">' + pct + '% &gt;50S</div>'
+                + '<div style="color:' + col + ';font-weight:800;margin-top:2px;">' + pct + '% &gt;50 DMA</div>'
                 + '</div>';
             }).join('');
           }

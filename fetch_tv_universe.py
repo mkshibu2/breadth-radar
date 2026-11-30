@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """
-fetch_tv_universe.py — Fetches the complete 2,300+ NSE stock universe (including newly listed IPOs)
-directly from TradingView's Scanner API and generates screener_stocks.json & screener_stocks.js.
+fetch_tv_universe.py — Fetches NSE stocks from TradingView's Scanner API and
+builds the curated liquid universe + 24-month Mainboard IPO block, generating
+screener_stocks.json & screener_stocks.js.
 """
 
+import csv
+import io
 import sys
 import json
 import urllib.request
 import urllib.error
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timedelta
 
 # Configure UTF-8 encoding for Windows stdout/stderr
 if sys.platform.startswith('win'):
@@ -72,8 +75,72 @@ QUERY_PAYLOAD = {
         "sortBy": "market_cap_basic",
         "sortOrder": "desc"
     },
-    "range": [0, 3000]
+    "range": [0, 3500]
 }
+
+NSE_EQUITY_L_URL = "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv"
+IPO_WINDOW_DAYS = 730  # 24 months
+
+# Core Liquid Universe thresholds
+CORE_MIN_MCAP_CR = 1000.0
+CORE_MIN_AVG_TURNOVER_CR = 2.0
+CORE_MIN_PRICE = 10.0
+
+# Separate 24-month Mainboard IPO Universe thresholds
+IPO_MIN_MCAP_CR = 500.0
+IPO_MIN_AVG_TURNOVER_CR = 1.0
+
+
+def load_nse_mainboard_listings(cache_dir=None):
+    """Load official NSE Mainboard EQUITY_L.csv for verified listing dates."""
+    if cache_dir is None:
+        cache_dir = Path(__file__).resolve().parent
+    cache_file = cache_dir / 'nse_equity_l.csv'
+    csv_text = None
+
+    try:
+        req = urllib.request.Request(
+            NSE_EQUITY_L_URL,
+            headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                "Accept": "text/csv,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            csv_text = resp.read().decode('utf-8', errors='replace')
+        if csv_text and 'DATE OF LISTING' in csv_text:
+            cache_file.write_text(csv_text, encoding='utf-8')
+            print(f"✅ Downloaded NSE EQUITY_L.csv ({len(csv_text.splitlines())} lines)")
+    except Exception as e:
+        print(f"⚠️ Could not fetch NSE EQUITY_L.csv live ({e}); checking local cache...")
+
+    if not csv_text and cache_file.exists():
+        csv_text = cache_file.read_text(encoding='utf-8', errors='replace')
+        print(f"ℹ️ Using cached {cache_file.name}")
+
+    listings = {}
+    if not csv_text:
+        return listings
+
+    reader = csv.DictReader(io.StringIO(csv_text))
+    for row in reader:
+        # Normalize header keys (NSE CSV has leading spaces in column names like ' DATE OF LISTING')
+        norm = {k.strip(): (v.strip() if v else '') for k, v in row.items() if k}
+        sym = norm.get('SYMBOL', '').upper()
+        series = norm.get('SERIES', '').upper()
+        raw_date = norm.get('DATE OF LISTING', '')
+        if not sym or not raw_date:
+            continue
+        try:
+            dt = datetime.strptime(raw_date, '%d-%b-%Y').date()
+            listings[sym] = {
+                'series': series,
+                'listing_date': dt,
+                'listing_date_str': dt.strftime('%Y-%m-%d'),
+            }
+        except ValueError:
+            continue
+    return listings
 
 def map_recommendation(val):
     if val is None:
@@ -135,9 +202,14 @@ def parse_and_save(rows):
     if not rows:
         return False
 
+    out_dir = Path(__file__).resolve().parent
+    nse_listings = load_nse_mainboard_listings(out_dir)
+    today = datetime.now().date()
+    cutoff_24m = today - timedelta(days=IPO_WINDOW_DAYS)
+
     # Load verified exact TradingView quarterly financials cache
     exact_store = {}
-    exact_file = Path(__file__).resolve().parent / 'exact_quarterly_financials.json'
+    exact_file = out_dir / 'exact_quarterly_financials.json'
     if exact_file.exists():
         try:
             with open(exact_file, 'r', encoding='utf-8') as ef:
@@ -146,20 +218,118 @@ def parse_and_save(rows):
             pass
 
     records = []
+    seen_symbols = set()
+    excluded_counts = {
+        'duplicate_symbol': 0,
+        'missing_or_invalid_price': 0,
+        'missing_market_cap': 0,
+        'missing_30d_liquidity': 0,
+        'below_threshold': 0,
+    }
+    excluded_notable = []
+    core_only_count = 0
+    ipo_only_count = 0
+    core_and_ipo_count = 0
+
     for item in rows:
         d = item.get('d', [])
         if len(d) < 30:
             continue
 
         sym = str(d[0]).strip().upper()
+        if not sym or sym in seen_symbols:
+            excluded_counts['duplicate_symbol'] += 1
+            continue
+        seen_symbols.add(sym)
+
         comp = str(d[1]).strip()
-        price = float(d[2]) if d[2] is not None else 0.0
+        raw_price = d[2]
+        raw_vol = d[4]
+        raw_turnover = d[5]
+        raw_avg_vol_30d = d[7]
+        raw_mkt_cap = d[8]
+
+        # Data integrity: do not silently treat missing price or market cap as zero
+        if raw_price is None or float(raw_price) <= 0:
+            excluded_counts['missing_or_invalid_price'] += 1
+            continue
+        price = float(raw_price)
+
+        if raw_mkt_cap is None or float(raw_mkt_cap) <= 0:
+            excluded_counts['missing_market_cap'] += 1
+            continue
+        mkt_cap_inr = float(raw_mkt_cap)
+        mkt_cap_cr = round(mkt_cap_inr / 1.0e7, 2)
+
         chg_pct = float(d[3]) if d[3] is not None else 0.0
-        vol = int(d[4]) if d[4] is not None else 0
-        turnover_inr = float(d[5]) if d[5] is not None else (price * vol)
+        vol = int(raw_vol) if raw_vol is not None else 0
+        turnover_inr = float(raw_turnover) if raw_turnover is not None else (price * vol if raw_vol is not None else None)
+        turnover_cr = round(turnover_inr / 1.0e7, 2) if turnover_inr is not None else None
         rel_vol = round(float(d[6]), 2) if d[6] is not None else 0.0
-        avg_vol_30d = int(d[7]) if d[7] is not None else vol
-        mkt_cap_inr = float(d[8]) if d[8] is not None else 0.0
+
+        avg_vol_30d = int(raw_avg_vol_30d) if (raw_avg_vol_30d is not None and float(raw_avg_vol_30d) > 0) else None
+        avg_turnover_30d_inr = (price * avg_vol_30d) if avg_vol_30d is not None else None
+        avg_turnover_30d_cr = round(avg_turnover_30d_inr / 1.0e7, 2) if avg_turnover_30d_inr is not None else None
+
+        # Mainboard NSE listing metadata (last 24 months = IPO universe)
+        listing_info = nse_listings.get(sym)
+        listing_date_str = listing_info['listing_date_str'] if listing_info else None
+        listing_age_days = (today - listing_info['listing_date']).days if listing_info else None
+        listing_age_months = round(listing_age_days / 30.4375, 1) if listing_age_days is not None else None
+        is_mainboard_24m_ipo = bool(listing_info and listing_info['listing_date'] >= cutoff_24m)
+
+        # For brand-new IPOs (< 30 sessions) where 30D avg vol is not yet populated, fall back to session traded value
+        effective_ipo_turnover_cr = avg_turnover_30d_cr
+        if effective_ipo_turnover_cr is None and is_mainboard_24m_ipo and listing_age_days is not None and listing_age_days <= 45:
+            effective_ipo_turnover_cr = turnover_cr
+
+        if avg_turnover_30d_cr is None and not (is_mainboard_24m_ipo and effective_ipo_turnover_cr is not None):
+            excluded_counts['missing_30d_liquidity'] += 1
+            if mkt_cap_cr >= 1000.0:
+                excluded_notable.append((sym, comp, mkt_cap_cr, 0.0, 'missing_30d_liquidity'))
+            continue
+
+        # Dual-track universe eligibility (no independent 50k volume floor)
+        eligible_core = (
+            price >= CORE_MIN_PRICE
+            and mkt_cap_cr >= CORE_MIN_MCAP_CR
+            and avg_turnover_30d_cr is not None
+            and avg_turnover_30d_cr >= CORE_MIN_AVG_TURNOVER_CR
+        )
+        eligible_ipo = (
+            is_mainboard_24m_ipo
+            and price >= CORE_MIN_PRICE
+            and mkt_cap_cr >= IPO_MIN_MCAP_CR
+            and effective_ipo_turnover_cr is not None
+            and effective_ipo_turnover_cr >= IPO_MIN_AVG_TURNOVER_CR
+        )
+
+        if not (eligible_core or eligible_ipo):
+            excluded_counts['below_threshold'] += 1
+            if mkt_cap_cr >= 1000.0:
+                excluded_notable.append((sym, comp, mkt_cap_cr, avg_turnover_30d_cr or 0.0, 'below_liquidity_or_price'))
+            continue
+
+        if eligible_core and eligible_ipo:
+            universe_tier = 'core_and_ipo'
+            core_and_ipo_count += 1
+        elif eligible_core:
+            universe_tier = 'core'
+            core_only_count += 1
+        else:
+            universe_tier = 'ipo'
+            ipo_only_count += 1
+
+        is_ipo = is_mainboard_24m_ipo
+        # Preserve numeric fields for existing screener filters (only after eligibility passes)
+        if avg_vol_30d is None:
+            avg_vol_30d = vol
+        if turnover_inr is None:
+            turnover_inr = price * vol
+            turnover_cr = round(turnover_inr / 1.0e7, 2)
+        if avg_turnover_30d_inr is None:
+            avg_turnover_30d_inr = turnover_inr
+            avg_turnover_30d_cr = turnover_cr
         
         ema_20 = round(float(d[9]), 2) if d[9] is not None else None
         ema_50 = round(float(d[10]), 2) if d[10] is not None else None
@@ -215,13 +385,6 @@ def parse_and_save(rows):
         
         # Stage 2 trend template alignment
         stage2_trend = (price_gte_ema20 and ema20_gte_ema50 and (ema50_gte_sma200 if sma_200 else True))
-        
-        # IPO Detection: stocks listed recently often have None for SMA200 or 1Y performance
-        is_ipo = (sma_200 is None or perf_1y is None or perf_6m is None)
-        
-        # Turnover in Crores (for Indian market readability)
-        turnover_cr = round(turnover_inr / 1.0e7, 2)
-        mkt_cap_cr = round(mkt_cap_inr / 1.0e7, 2)
 
         # Distances to EMAs
         dist_ema20_pct = round(((price - ema_20) / ema_20) * 100.0, 2) if ema_20 else 0.0
@@ -252,6 +415,8 @@ def parse_and_save(rows):
             'volume': vol,
             'turnover_inr': turnover_inr,
             'turnover_cr': turnover_cr,
+            'avg_turnover_30d_inr': round(avg_turnover_30d_inr, 2),
+            'avg_turnover_30d_cr': avg_turnover_30d_cr,
             'rel_vol': rel_vol,
             'avg_vol_30d': avg_vol_30d,
             'mkt_cap_inr': mkt_cap_inr,
@@ -267,6 +432,10 @@ def parse_and_save(rows):
             'sma50_gte_sma200': sma50_gte_sma200,
             'stage2_trend': stage2_trend,
             'is_ipo': is_ipo,
+            'listing_date': listing_date_str,
+            'listing_age_days': listing_age_days,
+            'listing_age_months': listing_age_months,
+            'universe_tier': universe_tier,
             'perf_1w': perf_1w,
             'perf_1m': perf_1m,
             'perf_3m': perf_3m,
@@ -300,12 +469,27 @@ def parse_and_save(rows):
     out_json = out_dir / 'screener_stocks.json'
     out_js = out_dir / 'screener_stocks.js'
 
+    ipo_total = core_and_ipo_count + ipo_only_count
     payload = {
         'generated_at': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
         'total_stocks': len(records),
         'market': 'NSE India',
+        'universe_summary': {
+            'core_only': core_only_count,
+            'core_and_ipo': core_and_ipo_count,
+            'ipo_only': ipo_only_count,
+            'total_ipos': ipo_total,
+            'raw_fetched': len(rows),
+            'excluded': excluded_counts,
+        },
         'stocks': records
     }
+
+    print(f"📊 Universe breakdown: {len(records)} total | Core-only: {core_only_count} | Core+IPO: {core_and_ipo_count} | IPO-only: {ipo_only_count} (Total 24M IPOs: {ipo_total})")
+    print(f"🚫 Excluded: {excluded_counts}")
+    if excluded_notable:
+        excluded_notable.sort(key=lambda x: x[2], reverse=True)
+        print(f"🔍 Top excluded ≥₹1,000 Cr MCap (by MCap): {[(x[0], x[2], x[3], x[4]) for x in excluded_notable[:15]]}")
 
     with open(out_json, 'w', encoding='utf-8') as jf:
         json.dump(payload, jf, separators=(',', ':'))

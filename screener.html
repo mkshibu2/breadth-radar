@@ -2320,7 +2320,7 @@
 
       <div class="chip chip-fixed" onclick="toggleUniverseSelector()" title="Filter universe group">
         <span style="font-size:12px;">🇮🇳</span>
-        <span id="active-universe-lbl">Watchlist: All (3,000)</span>
+        <span id="active-universe-lbl">Watchlist: All</span>
         <span style="font-size:9px;color:var(--text-muted)">▾</span>
       </div>
 
@@ -2934,8 +2934,18 @@
       updateChartMainWlButton();
       initSyncTimeBadge();
       loadPreset('Momentum-Leaders');
+      var urlSym = new URLSearchParams(window.location.search).get('symbol');
+      if (urlSym) {
+        ACTIVE_STOCK_SYMBOL = urlSym.trim().toUpperCase();
+      }
       if (!SPLIT_VIEW_ACTIVE) {
         toggleSplitView();
+      }
+      if (urlSym) {
+        var cleanSym = urlSym.trim().toUpperCase();
+        var targetRow = document.querySelector('tr[data-sym="' + cleanSym + '"]');
+        selectStockForChart(cleanSym, targetRow);
+        if (targetRow) targetRow.scrollIntoView({ block: 'center' });
       }
 
       // Enable horizontal scrolling (wheel + mouse drag) for favorite presets bar
@@ -3433,14 +3443,14 @@
     function setUniverseAll() {
       ACTIVE_UNIVERSE = 'all';
       var univLbl = document.getElementById('active-universe-lbl');
-      if (univLbl) univLbl.textContent = 'Watchlist: All (3,000)';
+      if (univLbl) univLbl.textContent = 'Watchlist: All (' + STOCKS_DATA.length.toLocaleString('en-IN') + ')';
       applyFiltersAndRender();
     }
 
     function resetFiltersAndShowAll() {
       ACTIVE_UNIVERSE = 'all';
       var univLbl = document.getElementById('active-universe-lbl');
-      if (univLbl) univLbl.textContent = 'Watchlist: All (3,000)';
+      if (univLbl) univLbl.textContent = 'Watchlist: All (' + STOCKS_DATA.length.toLocaleString('en-IN') + ')';
       SEARCH_QUERY = '';
       var sInput = document.getElementById('search-input');
       if (sInput) sInput.value = '';
@@ -5377,12 +5387,13 @@
 
     function toggleUniverseSelector() {
       var universes = ['all', 'shortlist', 'ipos', 'large', 'small'];
+      var ipoCount = STOCKS_DATA.filter(function (s) { return !!s.is_ipo; }).length;
       var labels = {
-        'all': 'Watchlist: All (3,000)',
+        'all': 'Watchlist: All (' + STOCKS_DATA.length.toLocaleString('en-IN') + ')',
         'shortlist': 'Watchlist: ★ My Shortlist (' + _userShortlist.size + ')',
-        'ipos': 'Watchlist: Fresh IPOs & Listings',
+        'ipos': 'Watchlist: Fresh IPOs & Listings (' + ipoCount.toLocaleString('en-IN') + ')',
         'large': 'Watchlist: Large & Midcaps (\u2265 5,000 Cr)',
-        'small': 'Watchlist: Small & Microcaps (< 5,000 Cr)'
+        'small': 'Watchlist: Small Caps (< 5,000 Cr)'
       };
       var currIdx = universes.indexOf(ACTIVE_UNIVERSE);
       var nextIdx = (currIdx + 1) % universes.length;
