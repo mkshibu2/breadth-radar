@@ -581,25 +581,36 @@
       lpRefreshAuthNav();
       var bEl = document.getElementById('lp-breadth-score');
 
+      function applyBreadthStatus(sc, condName) {
+        if (sc != null && !isNaN(sc)) {
+          sc = Number(sc);
+          var zMeta = sc >= 55 ? { name: 'HEALTHY', color: '#4ade80' }
+            : sc >= 45 ? { name: 'EXPANDING', color: '#22c55e' }
+            : sc >= 35 ? { name: 'CAUTION', color: '#facc15' }
+            : sc >= 20 ? { name: 'DEFENSIVE', color: '#fb923c' }
+            : { name: 'CORRECTION', color: '#f87171' };
+          var bsEl = document.getElementById('lp-bs-val');
+          var znEl = document.getElementById('lp-zone-val');
+          if (bsEl) { bsEl.textContent = sc + '/100'; bsEl.style.color = zMeta.color; }
+          if (znEl) { znEl.textContent = zMeta.name; znEl.style.color = zMeta.color; }
+        }
+        if (condName) {
+          var condColor = condName === 'Confirmed Uptrend' ? '#4ade80'
+            : condName === 'Uptrend Under Pressure' ? '#facc15'
+            : condName === 'Rally Attempt' ? '#2dd4bf'
+            : '#f87171';
+          var cdEl = document.getElementById('lp-cond-val');
+          if (cdEl) { cdEl.textContent = condName; cdEl.style.color = condColor; }
+        }
+      }
+
       // Populate Breadth Score, Market Zone & Market Condition from local dashboard state (exact dashboard colors)
+      var hasLocalBreadth = false;
       try {
         var bRecs = JSON.parse(localStorage.getItem('nse_breadth_v3') || '[]');
         if (Array.isArray(bRecs) && bRecs.length) {
           bRecs.sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')); });
           var latestB = bRecs[0];
-          if (latestB && latestB.score != null) {
-            var sc = Number(latestB.score);
-            var zMeta = sc >= 55 ? { name: 'HEALTHY', color: '#4ade80' }
-              : sc >= 45 ? { name: 'EXPANDING', color: '#22c55e' }
-              : sc >= 35 ? { name: 'CAUTION', color: '#facc15' }
-              : sc >= 20 ? { name: 'DEFENSIVE', color: '#fb923c' }
-              : { name: 'CORRECTION', color: '#f87171' };
-            var bsEl = document.getElementById('lp-bs-val');
-            var znEl = document.getElementById('lp-zone-val');
-            if (bsEl) { bsEl.textContent = sc + '/100'; bsEl.style.color = zMeta.color; }
-            if (znEl) { znEl.textContent = zMeta.name; znEl.style.color = zMeta.color; }
-          }
-
           var ftdDays = JSON.parse(localStorage.getItem('ftd_data') || '[]');
           var mpmDays = JSON.parse(localStorage.getItem('nse_mpm_v1') || '[]');
           var voidIdx = ftdDays.findIndex(function (d) { return d.type === 'void'; });
@@ -617,18 +628,27 @@
             return !cancelled;
           }).length;
 
-          var condName = 'Correction', condColor = '#f87171';
+          var condName = 'Correction';
           if (ftds.length > 0) {
-            if (distCount < 3) { condName = 'Confirmed Uptrend'; condColor = '#4ade80'; }
-            else if (distCount <= 4) { condName = 'Uptrend Under Pressure'; condColor = '#facc15'; }
-            else { condName = 'Correction'; condColor = '#f87171'; }
+            condName = distCount < 3 ? 'Confirmed Uptrend' : (distCount <= 4 ? 'Uptrend Under Pressure' : 'Correction');
           } else if (attempts.length > 0) {
-            condName = 'Rally Attempt'; condColor = '#2dd4bf';
+            condName = 'Rally Attempt';
           }
-          var cdEl = document.getElementById('lp-cond-val');
-          if (cdEl) { cdEl.textContent = condName; cdEl.style.color = condColor; }
+          if (latestB && latestB.score != null) {
+            applyBreadthStatus(latestB.score, condName);
+            hasLocalBreadth = true;
+          }
         }
       } catch (e) { }
+
+      if (!hasLocalBreadth && window.location.protocol !== 'file:') {
+        fetch('./eod_breadth_latest.json', { cache: 'no-store' })
+          .then(function (r) { return r.ok ? r.json() : fetch('https://mkshibu2.github.io/breadth-radar/eod_breadth_latest.json').then(function (r2) { return r2.ok ? r2.json() : null; }); })
+          .catch(function () { return null; })
+          .then(function (snap) {
+            if (snap && snap.score != null) applyBreadthStatus(snap.score, snap.market_condition);
+          });
+      }
 
       function renderUniverseAndLeaders(stocks) {
         if (!Array.isArray(stocks) || !stocks.length) return;

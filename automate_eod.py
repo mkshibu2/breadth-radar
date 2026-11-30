@@ -711,6 +711,25 @@ def main():
         "r": r_val
     }
 
+    # Save public latest snapshot for index.html landing page
+    def _write_public_snapshot(cond=None):
+        snap = {
+            "date": target_date_str,
+            "score": score,
+            "zone": zone,
+            "r": r_val,
+            "market_condition": cond,
+            "e20": e20,
+            "s50": s50,
+            "s200": s200,
+            "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        }
+        snap_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "eod_breadth_latest.json")
+        with open(snap_path, "w", encoding="utf-8") as sf:
+            json.dump(snap, sf, indent=2)
+
+    _write_public_snapshot()
+
     # Output JSON directly to stdout
     if not args.push:
         print(json.dumps(record, indent=2))
@@ -839,6 +858,15 @@ def main():
             print(f"⚠️ [FTD Engine] Distribution Day logged on {target_date_str}")
 
         print(f"📊 [FTD Engine] State: {ftd_state['status'].upper()} | Rally Day: {ftd_state['rally_day']} | FTD Confirmed: {ftd_state['ftd_confirmed']} | Dist Days: {ftd_state['dist_count']}")
+
+        if ftd_state.get("ftd_confirmed"):
+            dc = ftd_state.get("dist_count", 0)
+            pub_cond = "Confirmed Uptrend" if dc < 3 else ("Uptrend Under Pressure" if dc <= 4 else "Correction")
+        elif ftd_state.get("status") == "watching":
+            pub_cond = "Rally Attempt"
+        else:
+            pub_cond = "Correction"
+        _write_public_snapshot(pub_cond)
 
     # Update timestamp
     payload["_pushedAt"] = int(datetime.now().timestamp() * 1000)
