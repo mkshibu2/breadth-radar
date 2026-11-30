@@ -45898,5 +45898,95 @@
       "eps_growth": null,
       "sales_growth": null
     }
+  ],
+  "SHUKRAMED": [
+    {
+      "qtr": "Sep-26",
+      "eps_growth": 434,
+      "sales_growth": 652
+    },
+    {
+      "qtr": "Jun-26",
+      "eps_growth": 1154,
+      "sales_growth": 336
+    },
+    {
+      "qtr": "Mar-26",
+      "eps_growth": -132,
+      "sales_growth": -52
+    },
+    {
+      "qtr": "Dec-25",
+      "eps_growth": 543,
+      "sales_growth": 270
+    }
+  ],
+  "RUNWALENTR": [
+    {
+      "qtr": "Sep-26",
+      "eps_growth": null,
+      "sales_growth": null
+    },
+    {
+      "qtr": "Jun-26",
+      "eps_growth": null,
+      "sales_growth": null
+    },
+    {
+      "qtr": "Jun-25",
+      "eps_growth": null,
+      "sales_growth": null
+    }
+  ],
+  "CMLL": [
+    {
+      "qtr": "Sep-26",
+      "eps_growth": null,
+      "sales_growth": null
+    },
+    {
+      "qtr": "Jun-26",
+      "eps_growth": null,
+      "sales_growth": null
+    },
+    {
+      "qtr": "Jun-24",
+      "eps_growth": null,
+      "sales_growth": null
+    }
+  ],
+  "LASERPOWER": [
+    {
+      "qtr": "Sep-26",
+      "eps_growth": null,
+      "sales_growth": null
+    },
+    {
+      "qtr": "Jun-26",
+      "eps_growth": null,
+      "sales_growth": null
+    },
+    {
+      "qtr": "Jun-25",
+      "eps_growth": null,
+      "sales_growth": null
+    }
+  ],
+  "SONA": [
+    {
+      "qtr": "Sep-26",
+      "eps_growth": null,
+      "sales_growth": null
+    },
+    {
+      "qtr": "Jun-26",
+      "eps_growth": null,
+      "sales_growth": null
+    },
+    {
+      "qtr": "Jun-25",
+      "eps_growth": null,
+      "sales_growth": null
+    }
   ]
 }

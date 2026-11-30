@@ -484,140 +484,146 @@
 
         <div id="vcpb-data" style="display:none">
 
-          <div id="vcpb-leader-strip" style="padding:8px 14px 6px;border-bottom:1px solid var(--border)">
-            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-              <span
-                style="font-size:9px;color:var(--lime);text-transform:uppercase;letter-spacing:.5px;white-space:nowrap;font-weight:700;min-width:44px">Leaders</span>
-              <span style="font-size:8px;color:var(--dim);white-space:nowrap">(top 25%)</span>
-              <span id="vcpb-ls-lead" style="font-size:10px;color:var(--dim)">—</span>
+          <div id="vcpb-leader-strip" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;padding:12px 18px;border-bottom:1px solid var(--border);background:transparent;">
+            <div style="min-width:0;">
+              <div style="display:flex;align-items:baseline;gap:6px;margin-bottom:5px;">
+                <span style="font-size:10px;color:var(--lime);text-transform:uppercase;letter-spacing:.7px;font-weight:700;">Leaders</span>
+                <span style="font-size:9px;color:var(--dim);">Top 25%</span>
+              </div>
+              <div id="vcpb-ls-lead" style="display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11px;line-height:1.6;color:var(--dim)">—</div>
             </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px">
-              <span
-                style="font-size:9px;color:var(--yellow);text-transform:uppercase;letter-spacing:.5px;white-space:nowrap;font-weight:700;min-width:44px">Watch</span>
-              <span style="font-size:8px;color:var(--dim);white-space:nowrap">(mid · rising)</span>
-              <span id="vcpb-ls-watch" style="font-size:10px;color:var(--dim)">—</span>
+            <div style="min-width:0;border-left:1px solid rgba(255,255,255,0.06);padding-left:14px;">
+              <div style="display:flex;align-items:baseline;gap:6px;margin-bottom:5px;">
+                <span style="font-size:10px;color:var(--yellow);text-transform:uppercase;letter-spacing:.7px;font-weight:700;">Watch</span>
+                <span style="font-size:9px;color:var(--dim);">Mid 50%</span>
+              </div>
+              <div id="vcpb-ls-watch" style="display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11px;line-height:1.6;color:var(--dim)">—</div>
             </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px">
-              <span
-                style="font-size:9px;color:var(--red);text-transform:uppercase;letter-spacing:.5px;white-space:nowrap;font-weight:700;min-width:44px">Avoid</span>
-              <span style="font-size:8px;color:var(--dim);white-space:nowrap">(bottom 25%)</span>
-              <span id="vcpb-ls-avoid" style="font-size:10px;color:var(--dim)">—</span>
+            <div style="min-width:0;border-left:1px solid rgba(255,255,255,0.06);padding-left:14px;">
+              <div style="display:flex;align-items:baseline;gap:6px;margin-bottom:5px;">
+                <span style="font-size:10px;color:var(--red);text-transform:uppercase;letter-spacing:.7px;font-weight:700;">Laggards</span>
+                <span style="font-size:9px;color:var(--dim);">Bottom 25%</span>
+              </div>
+              <div id="vcpb-ls-avoid" style="display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11px;line-height:1.6;color:var(--dim)">—</div>
             </div>
           </div>
 
-          <div
-            style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 14px;background:var(--bg2);border-bottom:1px solid var(--border);flex-wrap:wrap;font-size:11px">
-
-            <div style="display:flex;align-items:center;gap:6px">
-              <span
-                style="color:var(--dim);font-weight:600;text-transform:uppercase;letter-spacing:.5px;font-size:9px">View:</span>
-              <div
-                style="display:flex;background:var(--bg4);border:1px solid var(--border);border-radius:4px;overflow:hidden">
+          <!-- Unified Modern Primary Toolbar -->
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px;background:var(--bg2);border-bottom:1px solid var(--border);flex-wrap:wrap;font-size:11px">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div style="display:flex;background:var(--bg4);border:1px solid var(--border);border-radius:5px;overflow:hidden">
                 <button id="vcpb-view-sector" onclick="vcpbSetViewMode('sector')"
-                  style="background:var(--accent);color:#050508;border:none;font-size:10px;font-weight:700;padding:4px 10px;cursor:pointer;transition:all .15s">Sector</button>
+                  style="background:var(--accent);color:#050508;border:none;font-size:10.5px;font-weight:700;padding:5px 11px;cursor:pointer;transition:all .15s">Sector</button>
                 <button id="vcpb-view-industry" onclick="vcpbSetViewMode('industry')"
-                  style="background:transparent;color:var(--sub);border:none;font-size:10px;font-weight:600;padding:4px 10px;cursor:pointer;transition:all .15s">Industry</button>
+                  style="background:transparent;color:var(--sub);border:none;font-size:10.5px;font-weight:600;padding:5px 11px;cursor:pointer;transition:all .15s">Industry</button>
+              </div>
+
+              <div style="display:flex;align-items:center;gap:4px;">
+                <button class="vcpb-filter-btn active" onclick="vcpbSetFilter('all')" data-filter="all"
+                  style="background:var(--border);border:1px solid var(--border);color:var(--text);padding:4px 9px;border-radius:4px;cursor:pointer;font-size:10px;font-weight:600;transition:all .15s">All</button>
+                <button class="vcpb-filter-btn" onclick="vcpbSetFilter('strong')" data-filter="strong"
+                  style="background:transparent;border:1px solid var(--border);color:var(--dim);padding:4px 9px;border-radius:4px;cursor:pointer;font-size:10px;font-weight:600;transition:all .15s"
+                  title="Score >= 60%">Strong</button>
+                <button class="vcpb-filter-btn" onclick="vcpbSetFilter('weak')" data-filter="weak"
+                  style="background:transparent;border:1px solid var(--border);color:var(--dim);padding:4px 9px;border-radius:4px;cursor:pointer;font-size:10px;font-weight:600;transition:all .15s"
+                  title="Score < 40%">Weak</button>
+                <button class="vcpb-filter-btn" onclick="vcpbSetFilter('top10')" data-filter="top10"
+                  style="background:transparent;border:1px solid var(--border);color:var(--dim);padding:4px 9px;border-radius:4px;cursor:pointer;font-size:10px;font-weight:600;transition:all .15s">Top 10</button>
               </div>
             </div>
 
-            <div
-              style="display:flex;align-items:center;gap:6px;position:relative;flex:1;min-width:180px;max-width:300px">
+            <div style="display:flex;align-items:center;gap:6px;position:relative;flex:1;min-width:190px;max-width:280px">
               <input id="vcpb-search" type="text" oninput="vcpbApplySearch(this.value)"
-                placeholder="🔍 Search Copper, Cables, Banks..."
-                style="width:100%;background:var(--bg4);border:1px solid var(--border);color:var(--text);border-radius:4px;padding:4px 8px 4px 24px;font-size:11px;outline:none;transition:border-color .15s">
+                placeholder="🔍 Search sectors..."
+                style="width:100%;background:var(--bg4);border:1px solid var(--border);color:var(--text);border-radius:5px;padding:5px 10px;font-size:11px;outline:none;transition:border-color .15s">
               <span id="vcpb-search-clear" onclick="vcpbClearSearch()"
                 style="display:none;position:absolute;right:8px;top:50%;transform:translateY(-50%);color:var(--dim);cursor:pointer;font-size:12px">×</span>
             </div>
 
-            <div style="display:flex;align-items:center;gap:6px">
-              <input id="vcpb-show-confidence" type="checkbox" onchange="vcpbToggleConfidenceCol(this.checked)" checked
-                style="accent-color:var(--purple);cursor:pointer">
-              <label for="vcpb-show-confidence"
-                style="color:var(--sub);cursor:pointer;font-size:10px;user-select:none">Confidence Col</label>
-            </div>
-          </div>
-
-          <div class="vcpb-filters-row"
-            style="display:flex;align-items:center;gap:6px;padding:6px 14px;background:var(--bg3);border-bottom:1px solid var(--border);flex-wrap:wrap;font-size:10px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;">
-            <span
-              style="color:var(--dim);text-transform:uppercase;font-weight:600;letter-spacing:.5px;font-size:9px">Filter:</span>
-            <button class="vcpb-filter-btn active" onclick="vcpbSetFilter('all')" data-filter="all"
-              style="background:var(--border);border:1px solid var(--border);color:var(--text);padding:2px 8px;border-radius:3px;cursor:pointer;font-size:9px;font-weight:600;transition:all .15s">All</button>
-            <button class="vcpb-filter-btn" onclick="vcpbSetFilter('strong')" data-filter="strong"
-              style="background:transparent;border:1px solid var(--border);color:var(--dim);padding:2px 8px;border-radius:3px;cursor:pointer;font-size:9px;font-weight:600;transition:all .15s"
-              title="Score >= 60%">Strong</button>
-            <button class="vcpb-filter-btn" onclick="vcpbSetFilter('neutral')" data-filter="neutral"
-              style="background:transparent;border:1px solid var(--border);color:var(--dim);padding:2px 8px;border-radius:3px;cursor:pointer;font-size:9px;font-weight:600;transition:all .15s"
-              title="Score 40-59%">Neutral</button>
-            <button class="vcpb-filter-btn" onclick="vcpbSetFilter('weak')" data-filter="weak"
-              style="background:transparent;border:1px solid var(--border);color:var(--dim);padding:2px 8px;border-radius:3px;cursor:pointer;font-size:9px;font-weight:600;transition:all .15s"
-              title="Score < 40%">Weak</button>
-            <button class="vcpb-filter-btn" onclick="vcpbSetFilter('stage2')" data-filter="stage2"
-              style="background:transparent;border:1px solid var(--border);color:var(--dim);padding:2px 8px;border-radius:3px;cursor:pointer;font-size:9px;font-weight:600;transition:all .15s"
-              title="Stage is S2">Stage 2</button>
-            <button class="vcpb-filter-btn" onclick="vcpbSetFilter('high_conf')" data-filter="high_conf"
-              style="background:transparent;border:1px solid var(--border);color:var(--dim);padding:2px 8px;border-radius:3px;cursor:pointer;font-size:9px;font-weight:600;transition:all .15s"
-              title="High Confidence">High Conf</button>
-            <button class="vcpb-filter-btn" onclick="vcpbSetFilter('emerging')" data-filter="emerging"
-              style="background:transparent;border:1px solid var(--border);color:var(--dim);padding:2px 8px;border-radius:3px;cursor:pointer;font-size:9px;font-weight:600;transition:all .15s"
-              title="Emerging parent sector themes">Emerging Themes</button>
-            <button class="vcpb-filter-btn" onclick="vcpbSetFilter('top10')" data-filter="top10"
-              style="background:transparent;border:1px solid var(--border);color:var(--dim);padding:2px 8px;border-radius:3px;cursor:pointer;font-size:9px;font-weight:600;transition:all .15s">Top
-              10</button>
-            <button class="vcpb-filter-btn" onclick="vcpbSetFilter('top25')" data-filter="top25"
-              style="background:transparent;border:1px solid var(--border);color:var(--dim);padding:2px 8px;border-radius:3px;cursor:pointer;font-size:9px;font-weight:600;transition:all .15s">Top
-              25</button>
-          </div>
-
-          <div class="vcpb-sort-row"
-            style="display:flex;align-items:center;gap:4px;padding:6px 14px;background:var(--bg3);border-bottom:1px solid var(--border);flex-wrap:wrap;font-size:11px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;">
-            <span
-              style="color:var(--dim);font-weight:600;text-transform:uppercase;letter-spacing:.5px;font-size:9px">Multi-Sort:</span>
-            <select id="vcpb-sort-1" onchange="vcpbApplyMultiSort()"
-              style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:3px;font-size:10px;padding:2px 3px;font-family:var(--body);outline:none;cursor:pointer;width:64px"></select>
-            <span style="color:var(--dim);font-size:9px;margin:0 1px">&gt;</span>
-            <select id="vcpb-sort-2" onchange="vcpbApplyMultiSort()"
-              style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:3px;font-size:10px;padding:2px 3px;font-family:var(--body);outline:none;cursor:pointer;width:64px"></select>
-            <span style="color:var(--dim);font-size:9px;margin:0 1px">&gt;</span>
-            <select id="vcpb-sort-3" onchange="vcpbApplyMultiSort()"
-              style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:3px;font-size:10px;padding:2px 3px;font-family:var(--body);outline:none;cursor:pointer;width:64px"></select>
-            <span style="color:var(--dim);font-size:9px;margin:0 1px">&gt;</span>
-            <select id="vcpb-sort-4" onchange="vcpbApplyMultiSort()"
-              style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:3px;font-size:10px;padding:2px 3px;font-family:var(--body);outline:none;cursor:pointer;width:64px"></select>
-            <span style="color:var(--dim);font-size:9px;margin:0 1px">&gt;</span>
-            <select id="vcpb-sort-5" onchange="vcpbApplyMultiSort()"
-              style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:3px;font-size:10px;padding:2px 3px;font-family:var(--body);outline:none;cursor:pointer;width:64px"></select>
-            <span style="color:var(--dim);font-size:9px;margin:0 1px">&gt;</span>
-            <select id="vcpb-sort-6" onchange="vcpbApplyMultiSort()"
-              style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:3px;font-size:10px;padding:2px 3px;font-family:var(--body);outline:none;cursor:pointer;width:64px"></select>
-
-            <div style="margin-left:auto;display:flex;gap:5px">
+            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
               <button onclick="vcpbSetPreset('minervini')"
-                style="font-size:9px;padding:2px 6px;border-radius:3px;border:1px solid rgba(167,139,250,.3);background:rgba(167,139,250,.05);color:var(--purple);cursor:pointer;font-weight:600"
-                title="Load Mark Minervini's preset: Stage > RS wk > Score > Accel > @Top > Med90%">⚡
-                Minervini</button>
+                style="font-size:10px;padding:4px 8px;border-radius:4px;border:1px solid rgba(167,139,250,.3);background:rgba(167,139,250,.06);color:var(--purple);cursor:pointer;font-weight:600"
+                title="Minervini preset: Stage > RS wk > Score > Accel > @Top > Med90%">⚡ Minervini</button>
               <button onclick="vcpbSetPreset('oneil')"
-                style="font-size:9px;padding:2px 6px;border-radius:3px;border:1px solid rgba(45,212,191,.3);background:rgba(45,212,191,.05);color:var(--teal);cursor:pointer;font-weight:600"
-                title="Load William O'Neil's preset: RS wk > A/D > Score > @Top > Accel > Med90%">📈 O'Neil</button>
+                style="font-size:10px;padding:4px 8px;border-radius:4px;border:1px solid rgba(45,212,191,.3);background:rgba(45,212,191,.06);color:var(--teal);cursor:pointer;font-weight:600"
+                title="O'Neil preset: RS wk > Breadth A/D > Score > @Top > Accel > Med90%">📈 O'Neil</button>
               <button onclick="vcpbSetPreset('zanger')"
-                style="font-size:9px;padding:2px 6px;border-radius:3px;border:1px solid rgba(251,146,60,.3);background:rgba(251,146,60,.05);color:var(--orange);cursor:pointer;font-weight:600"
-                title="Load Dan Zanger's preset: Med90% > Accel > RS wk > Stage > Score > @Top">🔥 Zanger</button>
+                style="font-size:10px;padding:4px 8px;border-radius:4px;border:1px solid rgba(251,146,60,.3);background:rgba(251,146,60,.06);color:var(--orange);cursor:pointer;font-weight:600"
+                title="Zanger preset: Med90% > Accel > RS wk > Stage > Score > @Top">🔥 Zanger</button>
               <button onclick="vcpbResetSort()"
-                style="font-size:10px;padding:2px 6px;border-radius:3px;border:1px solid rgba(248,113,113,.3);background:rgba(248,113,113,.05);color:var(--red);cursor:pointer;font-weight:600"
+                style="font-size:10px;padding:4px 7px;border-radius:4px;border:1px solid rgba(248,113,113,.3);background:rgba(248,113,113,.06);color:var(--red);cursor:pointer;font-weight:600"
                 title="Reset sort to default">↺</button>
+              <button id="vcpb-adv-toggle-btn" onclick="var el=document.getElementById('vcpb-advanced-bar');var show=el.style.display==='none';el.style.display=show?'flex':'none';this.style.borderColor=show?'var(--teal)':'var(--border)';this.style.color=show?'var(--teal)':'var(--sub)';"
+                style="font-size:10px;padding:4px 9px;border-radius:4px;border:1px solid var(--border);background:var(--bg4);color:var(--sub);cursor:pointer;font-weight:600"
+                title="Toggle 6-level Multi-Sort &amp; extra filters">⚙ Multi-Sort &amp; Filters</button>
             </div>
           </div>
 
-          <div class="scc-table-container" style="padding:0 14px 4px">
+          <!-- Collapsible Advanced Filters & 6-Level Multi-Sort Drawer -->
+          <div id="vcpb-advanced-bar" style="display:none;flex-direction:column;background:var(--bg3);border-bottom:1px solid var(--border);">
+            <div class="vcpb-filters-row"
+              style="display:flex;align-items:center;gap:6px;padding:8px 16px;border-bottom:1px solid rgba(255,255,255,0.04);flex-wrap:wrap;font-size:10px;">
+              <span style="color:var(--dim);text-transform:uppercase;font-weight:600;letter-spacing:.5px;font-size:9px">More Filters:</span>
+              <button class="vcpb-filter-btn" onclick="vcpbSetFilter('neutral')" data-filter="neutral"
+                style="background:transparent;border:1px solid var(--border);color:var(--dim);padding:3px 8px;border-radius:4px;cursor:pointer;font-size:9.5px;font-weight:600"
+                title="Score 40-59%">Neutral</button>
+              <button class="vcpb-filter-btn" onclick="vcpbSetFilter('stage2')" data-filter="stage2"
+                style="background:transparent;border:1px solid var(--border);color:var(--dim);padding:3px 8px;border-radius:4px;cursor:pointer;font-size:9.5px;font-weight:600"
+                title="Stage is S2">Stage 2</button>
+              <button class="vcpb-filter-btn" onclick="vcpbSetFilter('high_conf')" data-filter="high_conf"
+                style="background:transparent;border:1px solid var(--border);color:var(--dim);padding:3px 8px;border-radius:4px;cursor:pointer;font-size:9.5px;font-weight:600"
+                title="High Confidence">High Conf</button>
+              <button class="vcpb-filter-btn" onclick="vcpbSetFilter('emerging')" data-filter="emerging"
+                style="background:transparent;border:1px solid var(--border);color:var(--dim);padding:3px 8px;border-radius:4px;cursor:pointer;font-size:9.5px;font-weight:600"
+                title="Emerging parent sector themes">Emerging Themes</button>
+              <button class="vcpb-filter-btn" onclick="vcpbSetFilter('top25')" data-filter="top25"
+                style="background:transparent;border:1px solid var(--border);color:var(--dim);padding:3px 8px;border-radius:4px;cursor:pointer;font-size:9.5px;font-weight:600">Top 25</button>
+              <div style="margin-left:auto;display:flex;align-items:center;gap:6px">
+                <input id="vcpb-show-confidence" type="checkbox" onchange="vcpbToggleConfidenceCol(this.checked)" checked
+                  style="accent-color:var(--purple);cursor:pointer">
+                <label for="vcpb-show-confidence" style="color:var(--sub);cursor:pointer;font-size:10px;user-select:none">Confidence Col</label>
+              </div>
+            </div>
+
+            <div class="vcpb-sort-row"
+              style="display:flex;align-items:center;gap:5px;padding:8px 16px;flex-wrap:wrap;font-size:11px;">
+              <span style="color:var(--dim);font-weight:600;text-transform:uppercase;letter-spacing:.5px;font-size:9px">Multi-Sort:</span>
+              <select id="vcpb-sort-1" onchange="vcpbApplyMultiSort()"
+                style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:4px;font-size:10px;padding:3px 5px;font-family:var(--body);outline:none;cursor:pointer;width:78px"></select>
+              <span style="color:var(--dim);font-size:9px">&gt;</span>
+              <select id="vcpb-sort-2" onchange="vcpbApplyMultiSort()"
+                style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:4px;font-size:10px;padding:3px 5px;font-family:var(--body);outline:none;cursor:pointer;width:78px"></select>
+              <span style="color:var(--dim);font-size:9px">&gt;</span>
+              <select id="vcpb-sort-3" onchange="vcpbApplyMultiSort()"
+                style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:4px;font-size:10px;padding:3px 5px;font-family:var(--body);outline:none;cursor:pointer;width:78px"></select>
+              <span style="color:var(--dim);font-size:9px">&gt;</span>
+              <select id="vcpb-sort-4" onchange="vcpbApplyMultiSort()"
+                style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:4px;font-size:10px;padding:3px 5px;font-family:var(--body);outline:none;cursor:pointer;width:78px"></select>
+              <span style="color:var(--dim);font-size:9px">&gt;</span>
+              <select id="vcpb-sort-5" onchange="vcpbApplyMultiSort()"
+                style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:4px;font-size:10px;padding:3px 5px;font-family:var(--body);outline:none;cursor:pointer;width:78px"></select>
+              <span style="color:var(--dim);font-size:9px">&gt;</span>
+              <select id="vcpb-sort-6" onchange="vcpbApplyMultiSort()"
+                style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:4px;font-size:10px;padding:3px 5px;font-family:var(--body);outline:none;cursor:pointer;width:78px"></select>
+            </div>
+          </div>
+
+          <div class="scc-table-container" style="padding:4px 16px 8px">
             <table style="width:100%;border-collapse:collapse">
               <thead>
-                <tr style="border-bottom:1px solid var(--border)">
+                <tr style="border-bottom:1px solid var(--border);background:rgba(255,255,255,0.015)">
                   <th
                     style="text-align:left;padding:5px 4px;color:var(--sub);font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.5px"
                     title="Row number">#</th>
                   <th id="vcpb-h-sector" onclick="vcpbSetSort('sector')"
                     style="text-align:left;padding:5px 4px;color:var(--sub);font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.5px"
                     title="Sector or Theme name.">Sector / Theme</th>
+                  <th
+                    style="text-align:center;padding:5px 4px;color:var(--sub);font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.5px"
+                    title="Percentile Ranking Tier (Top 25% Leader, Mid 50% Watch, Bottom 25% Laggard).">Rank</th>
+                  <th
+                    style="text-align:center;padding:5px 4px;color:var(--teal);font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.5px"
+                    title="Independent Sector Market Phase (Strong / Expanding, Consolidating, Recovering / Improving, Weakening, Weak / Lagging).">Phase</th>
                   <th id="vcpb-h-universe" onclick="vcpbSetSort('universe')"
                     style="text-align:center;padding:5px 4px;color:var(--sub);font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.5px"
                     title="Number of VCP candidate stocks / total universe stocks in this sector/theme.">VCP(Univ)
@@ -635,35 +641,9 @@
                     title="Percentage of sector stocks trading above their 50-day Simple Moving Average (SMA).">
                     >50SMA</th>
                   <th id="vcpb-h-a200_pct" onclick="vcpbSetSort('a200_pct')"
-                    style="text-align:right;padding:5px 4px;color:var(--sub);font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.5px"
+                    style="text-align:right;padding:8px 6px;color:var(--sub);font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.5px"
                     title="Percentage of sector stocks trading above their 200-day Simple Moving Average (SMA).">
                     >200SMA</th>
-                  <th id="vcpb-h-_trend" onclick="vcpbSetSort('_trend')"
-                    style="text-align:center;padding:5px 4px;color:var(--sub);font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.5px"
-                    title="5-day breadth score trend direction (↑ improving, ↓ deteriorating, → flat).">Trend</th>
-                  <th id="vcpb-h-_med90" onclick="vcpbSetSort('_med90')"
-                    style="text-align:right;padding:5px 4px;color:var(--orange,#fb923c);font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.5px"
-                    title="Median 90-day price change of VCP stocks in sector — price momentum.">Med90%</th>
-                  <th id="vcpb-h-_accel" onclick="vcpbSetSort('_accel')"
-                    style="text-align:center;padding:5px 4px;color:var(--yellow);font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.5px"
-                    title="Breadth acceleration: score gain last 5d vs prior 5d. Rising = breadth expanding faster.">
-                    Accel</th>
-                  <th id="vcpb-h-_adScore" onclick="vcpbSetSort('_adScore')"
-                    style="text-align:center;padding:5px 4px;color:var(--lime);font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.5px"
-                    title="Breadth Accumulation vs. Distribution: Net daily score increases vs decreases (>=2.5 pts) over rolling 20 days.">
-                    A/D</th>
-                  <th id="vcpb-h-_rs" onclick="vcpbSetSort('_rs')"
-                    style="text-align:center;padding:5px 4px;color:var(--sub);font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.5px;opacity:.5"
-                    title="Weekly relative strength rating compared to Nifty 50.">RS wk</th>
-                  <th id="vcpb-h-_stageScore" onclick="vcpbSetSort('_stageScore')"
-                    style="text-align:center;padding:5px 4px;color:var(--sub);font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.5px;opacity:.5"
-                    title="Current stage of the sector.">Stage</th>
-                  <th id="vcpb-h-_daysAtTop" onclick="vcpbSetSort('_daysAtTop')"
-                    style="text-align:center;padding:5px 4px;color:var(--purple);font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.5px"
-                    title="Consecutive trading days in top half of breadth scores.">@Top</th>
-                  <th id="vcpb-h-_confidence" onclick="vcpbSetSort('_confidence')"
-                    style="text-align:center;padding:5px 4px;color:var(--teal);font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.5px"
-                    title="Confidence Level based on universe size, persistence, and RS stability.">Conf</th>
                 </tr>
               </thead>
               <tbody id="vcpb-tbody"></tbody>
@@ -671,15 +651,9 @@
           </div>
 
           <div
-            style="display:flex;gap:10px;flex-wrap:wrap;padding:6px 14px 10px;border-top:1px solid var(--border);font-size:9px;color:var(--dim)">
-            <span><b style="color:var(--teal)">Score</b> = 20EMA×50%+50SMA×30%+200SMA×20% · auto-daily</span>
-            <span style="color:#fb923c;opacity:.9"><b>Med90%</b> = median 90d price return of VCP stocks · price
-              momentum</span>
-            <span style="color:var(--yellow);opacity:.9"><b>Accel</b> = score gain last 5d vs prior 5d · ↑ =
-              accelerating</span>
-            <span style="color:var(--lime);opacity:.9"><b>A/D</b> = Net daily score increases vs decreases (&ge;2.5
-              pts) over rolling 20 days</span>
-            <span style="opacity:.6">RS wk &amp; Stage = manual overlay from Sectors tab</span>
+            style="display:flex;gap:12px;flex-wrap:wrap;padding:8px 16px 12px;border-top:1px solid var(--border);font-size:9.5px;color:var(--dim)">
+            <span><b style="color:var(--teal)">Score</b> = 20EMA×50% + 50SMA×30% + 200SMA×20% · auto-daily</span>
+            <span>Hover <b>Phase</b> for weekly 20E/50S/200S deltas &amp; Breadth A/D</span>
             <span style="margin-left:auto"><span style="color:var(--lime)">■</span> ≥60% &nbsp;<span
                 style="color:var(--yellow)">■</span> 40–59% &nbsp;<span style="color:var(--red)">■</span>
               &lt;40%</span>
@@ -1000,44 +974,47 @@
           </div>
 
           <div class="cluster-ctrl-group">
-            <span class="cluster-ctrl-label">Min Stocks:</span>
+            <span class="cluster-ctrl-label">Min:</span>
             <select id="cluster-min-size" onchange="sccRenderClusters()" class="cluster-select">
-              <option value="3" selected>≥ 3 Stocks</option>
-              <option value="5">≥ 5 Stocks</option>
-              <option value="10">≥ 10 Stocks</option>
-              <option value="1">All (≥ 1 Stock)</option>
+              <option value="3" selected>≥ 3</option>
+              <option value="5">≥ 5</option>
+              <option value="10">≥ 10</option>
+              <option value="1">≥ 1</option>
             </select>
           </div>
 
           <div class="cluster-ctrl-group">
-            <span class="cluster-ctrl-label">Density Filter:</span>
+            <span class="cluster-ctrl-label">Phase:</span>
             <select id="cluster-density-filter" onchange="sccRenderClusters()" class="cluster-select">
-              <option value="all" selected>All Themes</option>
-              <option value="dense">High Density (≥35% at 1M High)</option>
-              <option value="super">Super Themes (≥50% at 1M High)</option>
-              <option value="lead52">52W High Leaders (≥15%)</option>
+              <option value="all" selected>All Phases</option>
+              <option value="leading_strong">👑 LEADING – STRONG</option>
+              <option value="leading_consolidating">⏸ LEADING – CONSOLIDATING</option>
+              <option value="emerging">🌱 EMERGING</option>
+              <option value="weakening">📉 WEAKENING</option>
+              <option value="leading">All Leading</option>
+              <option value="dense">≥35% at 1M High</option>
+              <option value="super">≥50% at 1M High</option>
+              <option value="lead52">≥15% at 52W High</option>
             </select>
           </div>
 
           <div class="cluster-ctrl-group">
-            <span class="cluster-ctrl-label">Sort By:</span>
+            <span class="cluster-ctrl-label">Sort:</span>
             <select id="cluster-sort-by" onchange="sccRenderClusters()" class="cluster-select">
-              <option value="pct1m" selected>% at 1-Month High</option>
-              <option value="pct52w">% at 52-Week High</option>
-              <option value="count1m">Count of 1M Highs</option>
-              <option value="total">Theme Size (Constituents)</option>
-              <option value="alpha">Theme Name (A–Z)</option>
+              <option value="score" selected>Strength Score</option>
+              <option value="accel">Momentum Accel</option>
+              <option value="pct1m">% at 1M High</option>
+              <option value="pct52w">% at 52W High</option>
+              <option value="count1m">1M High Count</option>
+              <option value="total">Theme Size</option>
+              <option value="alpha">Name (A–Z)</option>
             </select>
           </div>
 
           <div class="cluster-ctrl-group" style="margin-left:auto; display:flex; gap:6px;">
             <button onclick="sccCopyTopClustersTv(5)" class="cluster-btn-action"
               title="Copy TradingView Watchlist for Top 5 Themes">
-              📋 Copy Top 5 Themes
-            </button>
-            <button onclick="sccCopyAllFreshHighsTv()" class="cluster-btn-action highlight"
-              title="Copy TradingView Watchlist for ALL stocks within 2% of 1M High">
-              🚀 Copy All Fresh Highs (<span id="cluster-all-highs-count">0</span>)
+              📋 Copy Top 5
             </button>
           </div>
         </div>

@@ -7445,6 +7445,52 @@ thead th[onclick]:hover {
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
+.cluster-tier-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 10px;
+  letter-spacing: 0.2px;
+}
+
+.cluster-score-pill {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+}
+
+.cluster-chip-rs {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+.cluster-chip-dma {
+  font-size: 9.5px;
+  font-weight: 600;
+}
+
+.cluster-chip-setup {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--teal);
+  background: rgba(45, 212, 191, 0.1);
+  border: 1px solid rgba(45, 212, 191, 0.25);
+  padding: 0 5px;
+  border-radius: 3px;
+}
+
+.cluster-chip-pivot {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--yellow);
+}
+
 .cluster-meta-sub {
   display: flex;
   align-items: center;
@@ -7552,27 +7598,100 @@ thead th[onclick]:hover {
   transition: width 0.3s ease;
 }
 
-/* Constituent Chips Panel */
+/* Clean 5-Column Theme KPI Strip */
+.cluster-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  padding: 8px 14px;
+  background: rgba(255, 255, 255, 0.015);
+  border-top: 1px solid rgba(255, 255, 255, 0.04);
+}
+@media (max-width: 1050px) {
+  .cluster-kpi-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .cluster-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.cluster-kpi-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.cluster-kpi-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+.cluster-kpi-lbl {
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--dim);
+}
+.cluster-kpi-pts {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text);
+}
+.cluster-kpi-pts em {
+  font-style: normal;
+  font-size: 9px;
+  font-weight: 500;
+  color: var(--dim);
+}
+.cluster-kpi-sub {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Constituent Grid (Aligned 2-line Tiles) */
 .cluster-chips-panel {
   padding: 10px 14px;
   background: var(--bg2);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
+  gap: 7px;
 }
 
 .cluster-stock-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
-  border-radius: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 10px;
+  border-radius: 6px;
   background: var(--bg);
   border: 1px solid var(--border);
   font-size: 11px;
   cursor: pointer;
   transition: all 0.15s ease;
   user-select: none;
+  min-width: 0;
+}
+.cluster-chip-row1,
+.cluster-chip-row2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.cluster-chip-left {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
 }
 .cluster-stock-chip:hover {
   transform: translateY(-1px);

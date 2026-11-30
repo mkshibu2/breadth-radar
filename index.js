@@ -424,19 +424,15 @@ window.saveUserChartZoomPreference = saveUserChartZoomPreference;
 
 async function initExactQuarterlyFinancials() {
   if (window.EXACT_QUARTERLY_DATA && Object.keys(window.EXACT_QUARTERLY_DATA).length > 0) return;
+  const url = (window.location.protocol === 'file:')
+    ? 'http://localhost:9090/exact_quarterly_financials.json?t=' + Date.now()
+    : 'exact_quarterly_financials.json?t=' + Date.now();
   try {
-    const resp = await fetch('exact_quarterly_financials.json?t=' + Date.now());
+    const resp = await fetch(url);
     if (resp.ok) {
       window.EXACT_QUARTERLY_DATA = await resp.json();
     }
-  } catch (e) {
-    try {
-      const resp2 = await fetch('http://localhost:9090/exact_quarterly_financials.json?t=' + Date.now());
-      if (resp2.ok) {
-        window.EXACT_QUARTERLY_DATA = await resp2.json();
-      }
-    } catch (err) { }
-  }
+  } catch (e) { }
 }
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', initExactQuarterlyFinancials);
@@ -3117,9 +3113,9 @@ function sccGetClustersWatchlistItems() {
     qualClusters = _sccFilteredClusters;
   } else {
     // If Themes tab hasn't rendered yet, compute the exact same filtered & ranked themes as sectors.html
-    const clusters = _sccClustersCache || [];
-    qualClusters = clusters.filter(c => c.total >= 3 && (c.h1m > 0 || c.h52w > 0)).sort((a, b) => {
-      return (b.pct1m - a.pct1m) || (b.pct52w - a.pct52w) || (b.h1m - a.h1m) || (b.total - a.total);
+    const clusters = (_sccClustersCache || []).filter(c => !c.isGeneric);
+    qualClusters = clusters.filter(c => c.total >= 3).sort((a, b) => {
+      return ((b.themeScore || 0) - (a.themeScore || 0)) || (b.pct1m - a.pct1m) || (b.total - a.total);
     });
     if (!qualClusters.length) {
       qualClusters = clusters.slice(0, 30);
@@ -3137,7 +3133,9 @@ function sccGetClustersWatchlistItems() {
     const c = displayClusters[ci];
     const rank = ci + 1;
     const isCollapsed = _sccWlCollapsedClusters.has(c.name);
-    const subLabel = `${c.pct1m}% 1M (${c.h1m}/${c.total})`;
+    const subLabel = c.themeScore != null
+      ? `${c.themeScore.toFixed(0)} pts · ${c.tier || 'Developing'} (${c.total})`
+      : `${c.pct1m}% 1M (${c.h1m}/${c.total})`;
 
     watchlistItems.push({
       type: 'header',
@@ -3152,10 +3150,6 @@ function sccGetClustersWatchlistItems() {
     if (Array.isArray(c.stocks)) {
       for (let si = 0; si < c.stocks.length; si++) {
         const s = c.stocks[si];
-        const has200Ma = (s.sma_200 != null && !isNaN(s.sma_200) && s.sma_200 > 0 && !s.is_ipo);
-        if (has200Ma && s.price != null && s.price < s.sma_200) {
-          continue; // Skip downtrend stocks trading below their 200 MA
-        }
         const sUpper = s.symbol.toUpperCase();
         if (/\.(E1|RR|IV|BZ|GB)$/i.test(sUpper) || /-RE$/i.test(sUpper) || _hiddenUnchartableSymbols.has(sUpper)) {
           continue; // Skip non-equity special series & hidden unchartable symbols
@@ -4347,7 +4341,7 @@ function vcpbSetSort(key) {
   const s1 = document.getElementById('vcpb-sort-1'); if (_vcpbSort === key) { _vcpbSortAsc = !_vcpbSortAsc; } else { _vcpbSort = key; _vcpbSortAsc = (key === 'sector'); if (s1) s1.value = key; }
   const card = document.getElementById('srt-home-card'); if (card && card._vcpbData) vcpbRenderTable(_vcpbViewMode === 'sector' ? card._vcpbData.sectors : (card._vcpbData.industries || []));
 }
-function vcpbPopulateSortDropdowns() { const options = [{ value: 'none', text: 'None' }, { value: 'composite', text: 'Score' }, { value: 'universe', text: 'VCP(Univ)' }, { value: 'a20_pct', text: '>20EMA' }, { value: 'a50_pct', text: '>50SMA' }, { value: 'a200_pct', text: '>200SMA' }, { value: '_trend', text: 'Trend' }, { value: '_med90', text: 'Med90%' }, { value: '_accel', text: 'Accel' }, { value: '_adScore', text: 'A/D' }, { value: '_rs', text: 'RS wk' }, { value: '_stageScore', text: 'Stage' }, { value: '_daysAtTop', text: '@Top' }, { value: '_confidence', text: 'Conf' }, { value: 'sector', text: 'Sector' }];['vcpb-sort-1', 'vcpb-sort-2', 'vcpb-sort-3', 'vcpb-sort-4', 'vcpb-sort-5', 'vcpb-sort-6'].forEach(id => { const el = document.getElementById(id); if (!el) return; el.innerHTML = options.map(opt => { if (id === 'vcpb-sort-1' && opt.value === 'none') return ''; return `<option value="${opt.value}">${opt.text}</option>`; }).join(''); }); const s1 = document.getElementById('vcpb-sort-1'); const s2 = document.getElementById('vcpb-sort-2'); const s3 = document.getElementById('vcpb-sort-3'); const s4 = document.getElementById('vcpb-sort-4'); const s5 = document.getElementById('vcpb-sort-5'); const s6 = document.getElementById('vcpb-sort-6'); if (s1) s1.value = 'composite'; if (s2) s2.value = '_med90'; if (s3) s3.value = '_accel'; if (s4) s4.value = '_adScore'; if (s5) s5.value = '_rs'; if (s6) s6.value = 'none'; }
+function vcpbPopulateSortDropdowns() { const options = [{ value: 'none', text: 'None' }, { value: 'composite', text: 'Score' }, { value: 'universe', text: 'VCP(Univ)' }, { value: 'a20_pct', text: '>20EMA' }, { value: 'a50_pct', text: '>50SMA' }, { value: 'a200_pct', text: '>200SMA' }, { value: '_trend', text: 'Trend' }, { value: '_med90', text: 'Med90%' }, { value: '_accel', text: 'Accel' }, { value: '_adScore', text: 'Breadth A/D' }, { value: '_rs', text: 'RS wk' }, { value: '_stageScore', text: 'Stage' }, { value: '_daysAtTop', text: '@Top' }, { value: '_confidence', text: 'Conf' }, { value: 'sector', text: 'Sector' }];['vcpb-sort-1', 'vcpb-sort-2', 'vcpb-sort-3', 'vcpb-sort-4', 'vcpb-sort-5', 'vcpb-sort-6'].forEach(id => { const el = document.getElementById(id); if (!el) return; el.innerHTML = options.map(opt => { if (id === 'vcpb-sort-1' && opt.value === 'none') return ''; return `<option value="${opt.value}">${opt.text}</option>`; }).join(''); }); const s1 = document.getElementById('vcpb-sort-1'); const s2 = document.getElementById('vcpb-sort-2'); const s3 = document.getElementById('vcpb-sort-3'); const s4 = document.getElementById('vcpb-sort-4'); const s5 = document.getElementById('vcpb-sort-5'); const s6 = document.getElementById('vcpb-sort-6'); if (s1) s1.value = 'composite'; if (s2) s2.value = '_med90'; if (s3) s3.value = '_accel'; if (s4) s4.value = '_adScore'; if (s5) s5.value = '_rs'; if (s6) s6.value = 'none'; }
 function vcpbApplyMultiSort() {
   const s1 = document.getElementById('vcpb-sort-1'); if (s1) { const key = s1.value; if (_vcpbSort !== key) { _vcpbSort = key; _vcpbSortAsc = (key === 'sector'); } }
   const card = document.getElementById('srt-home-card'); if (card && card._vcpbData) vcpbRenderTable(_vcpbViewMode === 'sector' ? card._vcpbData.sectors : (card._vcpbData.industries || []));
@@ -4369,15 +4363,167 @@ function vcpbScoreTrend(sectorName) { const hist = vcpbGetHist(); const raw = hi
 function vcpbGetSrtOverlay() { try { const secs = srtLoad ? srtLoad() : []; const map = {}; secs.forEach(s => { if (s.id === 'NIFTY50') return; map[s.name] = { rs: s.rs, stage: s.stage, vs20: s.vs20, isMinervini: srtCheckMinerviniTrend(s), isBlueSky: srtIsBlueSkyRS(s) }; }); return map; } catch (e) { return {}; } }
 function stageToScore(stage) { return { S2: 4, S1: 3, S3: 2, S4: 1 }[stage] || 0; }
 function updateTableHeaderSortIndicators() {
-  const headers = { 'sector': { text: 'Sector / Theme' }, 'universe': { text: 'VCP(Univ)' }, 'composite': { text: 'Score' }, 'a20_pct': { text: '>20EMA' }, 'a50_pct': { text: '>50SMA' }, 'a200_pct': { text: '>200SMA' }, '_trend': { text: 'Trend' }, '_med90': { text: 'Med90%' }, '_accel': { text: 'Accel' }, '_adScore': { text: 'A/D' }, '_rs': { text: 'RS wk' }, '_stageScore': { text: 'Stage' }, '_daysAtTop': { text: '@Top' }, '_confidence': { text: 'Conf' } }; Object.keys(headers).forEach(k => {
+  const headers = { 'sector': { text: 'Sector / Theme' }, 'universe': { text: 'VCP(Univ)' }, 'composite': { text: 'Score' }, 'a20_pct': { text: '>20EMA' }, 'a50_pct': { text: '>50SMA' }, 'a200_pct': { text: '>200SMA' }, '_trend': { text: 'Trend' }, '_med90': { text: 'Med90%' }, '_accel': { text: 'Accel' }, '_adScore': { text: 'Breadth A/D' }, '_rs': { text: 'RS wk' }, '_stageScore': { text: 'Stage' }, '_daysAtTop': { text: '@Top' }, '_confidence': { text: 'Conf' } }; Object.keys(headers).forEach(k => {
     const el = document.getElementById('vcpb-h-' + k); if (!el) return; let displayName = headers[k].text; if (k === _vcpbSort) { displayName += _vcpbSortAsc ? ' ▲' : ' ▼'; el.style.textDecoration = 'underline'; el.style.opacity = '1'; } else { el.style.textDecoration = 'none'; if (k === '_rs' || k === '_stageScore') { el.style.opacity = '0.5'; } else { el.style.opacity = '0.85'; } }
     el.innerHTML = displayName;
   });
 }
+const _VCPB_PHASE_META = {
+  'STRONG_EXPANDING': { key: 'STRONG_EXPANDING', label: 'Strong / Expanding', short: 'Strong', color: '#4ade80', bg: 'rgba(74,222,128,0.14)', border: 'rgba(74,222,128,0.38)' },
+  'CONSOLIDATING': { key: 'CONSOLIDATING', label: 'Consolidating', short: 'Consol', color: '#2dd4bf', bg: 'rgba(45,212,191,0.13)', border: 'rgba(45,212,191,0.36)' },
+  'RECOVERING_IMPROVING': { key: 'RECOVERING_IMPROVING', label: 'Recovering / Improving', short: 'Recover', color: '#38bdf8', bg: 'rgba(56,189,248,0.14)', border: 'rgba(56,189,248,0.38)' },
+  'WEAKENING': { key: 'WEAKENING', label: 'Weakening', short: 'Weakening', color: '#fb923c', bg: 'rgba(251,146,60,0.14)', border: 'rgba(251,146,60,0.38)' },
+  'WEAK_LAGGING': { key: 'WEAK_LAGGING', label: 'Weak / Lagging', short: 'Weak', color: '#f87171', bg: 'rgba(248,113,113,0.14)', border: 'rgba(248,113,113,0.36)' }
+};
+
+function _vcpbLoadPhaseHist() {
+  try { return JSON.parse(localStorage.getItem('_sccSectorPhaseHistory_v1') || '{}') || {}; } catch (e) { return {}; }
+}
+function _vcpbSavePhaseHist(m) {
+  try { localStorage.setItem('_sccSectorPhaseHistory_v1', JSON.stringify(m)); } catch (e) {}
+}
+
+function _vcpbEvalRawPhase(cur, w1, w2, adNet, accel, rs, med90) {
+  const score = Math.round(cur.a20 * 0.50 + cur.a50 * 0.30 + cur.a200 * 0.20);
+  const d20_1w = w1 ? (cur.a20 - w1.a20) : 0;
+  const d50_2w = w2 ? (cur.a50 - w2.a50) : 0;
+  const d200_2w = w2 ? (cur.a200 - w2.a200) : 0;
+  const st5d = w1 ? (score - w1.score) : 0;
+
+  // Independent deterioration signals (never count 5d and 10d score trends as 2 signals)
+  const sig50Drop = (d50_2w <= -6) || (cur.a50 < 45 && d50_2w < 0);
+  const sig200Drop = (d200_2w <= -4) || (cur.a200 < 45 && d200_2w < 0);
+  const sigAD = (adNet < 0);
+  const sigRel = (rs != null && rs < 0 && med90 != null && med90 < 0) || (d50_2w <= -4 && d200_2w <= -4);
+  const weakSignals = (sig50Drop ? 1 : 0) + (sig200Drop ? 1 : 0) + (sigAD ? 1 : 0) + (sigRel ? 1 : 0);
+
+  const healthyConsolBase = (cur.a50 >= 50 && (cur.a200 >= 45 || score >= 44));
+  let rawPhase = 'CONSOLIDATING';
+
+  if (score >= 60 && cur.a50 >= 60 && cur.a200 >= 40 && (d20_1w >= 0 || st5d >= 0) && weakSignals < 2) {
+    rawPhase = 'STRONG_EXPANDING';
+  } else if (healthyConsolBase && weakSignals < 2 && (d20_1w < 0 || st5d < 0 || (accel != null && accel < 0))) {
+    rawPhase = 'CONSOLIDATING';
+  } else if (score < 35 && cur.a50 < 40 && cur.a200 < 40 && st5d <= 2 && d20_1w <= 0 && d50_2w <= 0) {
+    rawPhase = 'WEAK_LAGGING';
+  } else if (weakSignals >= 2 || (d50_2w <= -15 && d20_1w <= -15 && cur.a50 < 50)) {
+    rawPhase = 'WEAKENING';
+  } else if ((d20_1w > 0 || d50_2w > 0 || st5d >= 3) && (st5d > 0 || (accel != null && accel > 0)) && adNet >= 0) {
+    rawPhase = 'RECOVERING_IMPROVING';
+  } else if (healthyConsolBase) {
+    rawPhase = 'CONSOLIDATING';
+  } else if (score <= 42 && cur.a50 < 45 && d20_1w <= 0) {
+    rawPhase = 'WEAK_LAGGING';
+  } else {
+    rawPhase = (d20_1w >= 0 && st5d >= 0) ? 'RECOVERING_IMPROVING' : 'CONSOLIDATING';
+  }
+
+  return { rawPhase, weakSignals, d20_1w, d50_2w, d200_2w, st5d };
+}
+
+function _vcpbBuildRankAndPhaseMap(sectors, overlay) {
+  const histMap = vcpbGetHist();
+  const phaseStore = _vcpbLoadPhaseHist();
+  let storeDirty = false;
+  const card = document.getElementById('srt-home-card');
+  const dataDate = (card && card._vcpbData && card._vcpbData.scan_date) || new Date().toISOString().slice(0, 10);
+
+  const ranked = [...(sectors || [])].map(s => ({
+    s,
+    score: vcpbScore(s)
+  })).sort((a, b) => b.score - a.score);
+
+  const n = ranked.length;
+  const topCut = Math.ceil(n * 0.25);
+  const botCut = Math.floor(n * 0.75);
+  const out = {};
+
+  ranked.forEach((item, idx) => {
+    const s = item.s;
+    const rankTier = idx < topCut ? 'Leader' : (idx < botCut ? 'Watch' : 'Laggard');
+    const over = overlay[s.sector] || Object.entries(overlay).find(([k]) => k.toLowerCase().includes(s.sector.toLowerCase().split(' ')[0]) || s.sector.toLowerCase().includes(k.toLowerCase().split(' ')[0]))?.[1] || null;
+    const rs = (over && over.rs != null) ? over.rs : null;
+    const med90 = vcpbMedianR90(s.sector);
+    const accel = vcpbAcceleration(s.sector);
+    const adInfo = vcpbCalculateADScore(s.sector);
+
+    const rawH = histMap[s.sector] || [];
+    const h = [...rawH].sort((a, b) => a.date.localeCompare(b.date));
+    const hn = h.length;
+    const curSnap = { a20: s.a20_pct, a50: s.a50_pct, a200: s.a200_pct };
+    const w1Snap = hn >= 6 ? h[hn - 6] : (hn >= 2 ? h[0] : null);
+    const w2Snap = hn >= 11 ? h[hn - 11] : w1Snap;
+
+    const curEval = _vcpbEvalRawPhase(curSnap, w1Snap, w2Snap, adInfo.net, accel, rs, med90);
+
+    // Weekly confirmation check at t-5 (1 week ago) for transitions into WEAKENING
+    let prevWeekEval = null;
+    if (hn >= 11) {
+      const pwCur = h[hn - 6];
+      const pwW1 = h[Math.max(0, hn - 11)];
+      const pwW2 = h[Math.max(0, hn - 16)];
+      prevWeekEval = _vcpbEvalRawPhase(pwCur, pwW1, pwW2, adInfo.net, accel, rs, med90);
+    }
+
+    const saved = phaseStore[s.sector] || null;
+    let activeKey = curEval.rawPhase;
+    let sinceDate = dataDate;
+    let prevPhaseLabel = null;
+    let prevPhaseDate = null;
+
+    if (!saved) {
+      phaseStore[s.sector] = { phase: activeKey, sinceDate: dataDate, prevPhase: null, prevDate: null, pendingPhase: null, pendingCount: 0 };
+      storeDirty = true;
+    } else if (saved.phase === activeKey) {
+      sinceDate = saved.sinceDate || dataDate;
+      prevPhaseLabel = saved.prevPhase ? (_VCPB_PHASE_META[saved.prevPhase]?.label || saved.prevPhase) : null;
+      prevPhaseDate = saved.prevDate || null;
+      if (saved.pendingPhase) { saved.pendingPhase = null; saved.pendingCount = 0; storeDirty = true; }
+    } else {
+      const fromLead = (saved.phase === 'STRONG_EXPANDING' || saved.phase === 'CONSOLIDATING');
+      const weeklyConfirmed = (prevWeekEval && prevWeekEval.rawPhase === activeKey);
+      const nextCount = (saved.pendingPhase === activeKey) ? ((saved.pendingCount || 0) + 1) : 1;
+      if (!fromLead || activeKey !== 'WEAKENING' || weeklyConfirmed || nextCount >= 2) {
+        prevPhaseLabel = _VCPB_PHASE_META[saved.phase]?.label || saved.phase;
+        prevPhaseDate = saved.sinceDate || dataDate;
+        sinceDate = dataDate;
+        phaseStore[s.sector] = { phase: activeKey, sinceDate: dataDate, prevPhase: saved.phase, prevDate: prevPhaseDate, pendingPhase: null, pendingCount: 0 };
+        storeDirty = true;
+      } else {
+        activeKey = saved.phase;
+        sinceDate = saved.sinceDate || dataDate;
+        prevPhaseLabel = saved.prevPhase ? (_VCPB_PHASE_META[saved.prevPhase]?.label || saved.prevPhase) : null;
+        prevPhaseDate = saved.prevDate || null;
+        saved.pendingPhase = curEval.rawPhase;
+        saved.pendingCount = nextCount;
+        storeDirty = true;
+      }
+    }
+
+    const meta = _VCPB_PHASE_META[activeKey] || _VCPB_PHASE_META.CONSOLIDATING;
+    out[s.sector] = {
+      rankTier,
+      rankIdx: idx + 1,
+      phaseKey: activeKey,
+      phaseMeta: meta,
+      sinceDate,
+      prevPhaseLabel,
+      prevPhaseDate,
+      weakSignals: curEval.weakSignals,
+      d20_1w: curEval.d20_1w,
+      d50_2w: curEval.d50_2w,
+      d200_2w: curEval.d200_2w
+    };
+  });
+
+  if (storeDirty) _vcpbSavePhaseHist(phaseStore);
+  return out;
+}
+
 function vcpbRenderTable(sectors) {
-  const tbody = document.getElementById('vcpb-tbody'); if (!tbody) return; if (!sectors || !Array.isArray(sectors)) return; updateTableHeaderSortIndicators(); const overlay = vcpbGetSrtOverlay(); const enriched = sectors.map(s => {
+  const tbody = document.getElementById('vcpb-tbody'); if (!tbody) return; if (!sectors || !Array.isArray(sectors)) return; updateTableHeaderSortIndicators(); const overlay = vcpbGetSrtOverlay(); const rpMap = _vcpbBuildRankAndPhaseMap(sectors, overlay); const enriched = sectors.map(s => {
     const over = overlay[s.sector] || Object.entries(overlay).find(([k]) => k.toLowerCase().includes(s.sector.toLowerCase().split(' ')[0]) || s.sector.toLowerCase().includes(k.toLowerCase().split(' ')[0]))?.[1] || null; const med90 = vcpbMedianR90(s.sector); const accel = vcpbAcceleration(s.sector); const adInfo = vcpbCalculateADScore(s.sector); const universe = s.universe || 0; const daysAtTop = vcpbDaysAtTop(s.sector); const stage = (over && over.stage) ? over.stage : ''; const rs = (over && over.rs != null) ? over.rs : -9999; let confidence = 'Medium'; if (universe >= 5 && daysAtTop >= 10 && (stage === 'S2' || rs >= 0)) { confidence = 'High'; } else if (universe <= 2 || vcpbScore(s) < 40) { confidence = 'Low'; }
-    const confScore = confidence === 'High' ? 3 : confidence === 'Medium' ? 2 : 1; return { ...s, composite: vcpbScore(s), _over: over, _rs: (over && over.rs != null) ? over.rs : -9999, _stageScore: (over && over.stage) ? stageToScore(over.stage) : -1, _isMinervini: (over && over.isMinervini) ? 1 : 0, _isBlueSky: (over && over.isBlueSky) ? 1 : 0, _daysAtTop: vcpbDaysAtTop(s.sector), _trend: vcpbScoreTrend(s.sector), _med90: med90 !== null ? med90 : -9999, _accel: accel !== null ? accel : -9999, _adScore: adInfo.net, _adAcc: adInfo.acc, _adDist: adInfo.dist, _confidence: confidence, _confidenceScore: confScore };
+    const confScore = confidence === 'High' ? 3 : confidence === 'Medium' ? 2 : 1; const rp = rpMap[s.sector] || { rankTier: 'Watch', phaseMeta: _VCPB_PHASE_META.CONSOLIDATING }; return { ...s, composite: vcpbScore(s), _rp: rp, _over: over, _rs: (over && over.rs != null) ? over.rs : -9999, _stageScore: (over && over.stage) ? stageToScore(over.stage) : -1, _isMinervini: (over && over.isMinervini) ? 1 : 0, _isBlueSky: (over && over.isBlueSky) ? 1 : 0, _daysAtTop: vcpbDaysAtTop(s.sector), _trend: vcpbScoreTrend(s.sector), _med90: med90 !== null ? med90 : -9999, _accel: accel !== null ? accel : -9999, _adScore: adInfo.net, _adAcc: adInfo.acc, _adDist: adInfo.dist, _confidence: confidence, _confidenceScore: confScore };
   }); let filtered = [...enriched]; if (_vcpbSearchQuery) { const q = _vcpbSearchQuery.toLowerCase(); filtered = filtered.filter(s => s.sector.toLowerCase().includes(q)); }
   if (_vcpbFilter !== 'all') { if (_vcpbFilter === 'strong') { filtered = filtered.filter(s => s.composite >= 60); } else if (_vcpbFilter === 'neutral') { filtered = filtered.filter(s => s.composite >= 40 && s.composite < 60); } else if (_vcpbFilter === 'weak') { filtered = filtered.filter(s => s.composite < 40); } else if (_vcpbFilter === 'stage2') { filtered = filtered.filter(s => s._stageScore === 4); } else if (_vcpbFilter === 'high_conf') { filtered = filtered.filter(s => s._confidence === 'High'); } else if (_vcpbFilter === 'emerging') { filtered = filtered.filter(s => { if (_vcpbViewMode === 'industry') { return s.parent_sector === 'Emerging'; } else { const name = s.sector.toLowerCase(); return name.includes('defen') || name.includes('aero') || name.includes('ship') || name.includes('drone'); } }); } }
   const compareFields = (a, b, key, asc) => {
@@ -4405,30 +4551,65 @@ function vcpbRenderTable(sectors) {
            onclick="event.stopPropagation()"
            style="display:inline-block;margin-left:5px;font-size:9px;color:var(--teal);opacity:.7;text-decoration:none;background:rgba(45,212,191,.1);padding:0 4px;border-radius:2px;border:1px solid rgba(45,212,191,.2);vertical-align:middle">NSE↗</a>
       </td>
-      <td style="padding:5px 4px;text-align:center;color:var(--sub);font-size:11px;font-family:var(--mono)">${s.vcp_count !== undefined ? s.vcp_count : 0}(${s.universe !== undefined ? s.universe : 0})</td>
-      <td style="padding:5px 4px;text-align:center;font-family:var(--disp);font-size:16px;font-weight:800;color:${scoreC}">${s.composite}${trendArrow}</td>
-      <td style="padding:5px 4px;text-align:right;font-size:11px;font-family:var(--mono);color:${a20C}">${s.a20_pct}%</td>
-      <td style="padding:5px 4px;text-align:right;font-size:11px;font-family:var(--mono);color:${a50C}">${s.a50_pct}%</td>
-      <td style="padding:5px 4px;text-align:right;font-size:11px;font-family:var(--mono);color:${a200C}">${s.a200_pct}%</td>
-      <td style="padding:5px 4px;text-align:center">${vcpbTrendBar(s.a20_pct, s.a50_pct, s.a200_pct)}</td>
-      <td style="padding:5px 4px;text-align:right">${m90Cell}</td>
-      <td style="padding:5px 4px;text-align:center;white-space:nowrap">${accCell}</td>
-      <td style="padding:5px 4px;text-align:center;white-space:nowrap">${adCell}</td>
-      <td style="padding:5px 4px;text-align:center;font-size:11px;font-family:var(--mono);opacity:.7">${rsCell}</td>
-      <td style="padding:5px 4px;text-align:center;opacity:.7">${stageCell}</td>
-      <td style="padding:5px 4px;text-align:center">${dTopCell}</td>
-      ${confCell}
+      <td style="padding:8px 6px;text-align:center;white-space:nowrap">
+        <span style="font-size:10.5px;font-weight:700;color:${s._rp.rankTier === 'Leader' ? 'var(--lime)' : (s._rp.rankTier === 'Watch' ? 'var(--yellow)' : 'var(--red)')};">${s._rp.rankTier}</span>
+      </td>
+      <td style="padding:8px 6px;text-align:center;white-space:nowrap">
+        <span style="font-size:10.5px;font-weight:600;color:${s._rp.phaseMeta.color};" title="20E 1W: ${s._rp.d20_1w >= 0 ? '+' : ''}${s._rp.d20_1w}% · 50S 2W: ${s._rp.d50_2w >= 0 ? '+' : ''}${s._rp.d50_2w}% · 200S 2W: ${s._rp.d200_2w >= 0 ? '+' : ''}${s._rp.d200_2w}% · Breadth A/D: ${adText}${s._rp.prevPhaseLabel ? ' · Prev: ' + s._rp.prevPhaseLabel + ' (' + s._rp.prevPhaseDate + ')' : ''}">${s._rp.phaseMeta.label}</span>
+      </td>
+      <td style="padding:8px 6px;text-align:center;color:var(--sub);font-size:11px;font-family:var(--mono)">${s.vcp_count !== undefined ? s.vcp_count : 0}(${s.universe !== undefined ? s.universe : 0})</td>
+      <td style="padding:8px 6px;text-align:center;font-family:var(--disp);font-size:15px;font-weight:800;color:${scoreC}">${s.composite}${trendArrow}</td>
+      <td style="padding:8px 6px;text-align:right;font-size:11px;font-family:var(--mono);color:${a20C}">${s.a20_pct}%</td>
+      <td style="padding:8px 6px;text-align:right;font-size:11px;font-family:var(--mono);color:${a50C}">${s.a50_pct}%</td>
+      <td style="padding:8px 6px;text-align:right;font-size:11px;font-family:var(--mono);color:${a200C}">${s.a200_pct}%</td>
     </tr>`;
   }).join('');
 }
 function vcpbRender(data) {
   const card = document.getElementById('srt-home-card'); if (card) card._vcpbData = data; vcpbShowState('vcpb-data'); const srcRow = document.getElementById('vcpb-source-row'); const timeEl = document.getElementById('vcpb-scan-time'); const qualEl = document.getElementById('vcpb-qualified'); const badgeEl = document.getElementById('vcpb-scan-badge'); if (srcRow) srcRow.style.display = 'flex'; vcpbUpdateToggleBtn(); if (timeEl) timeEl.textContent = data.scan_time || data.scan_date || '—'; if (qualEl) qualEl.textContent = data.total_scanned || '?'; if (badgeEl) { badgeEl.textContent = data.scan_date || ''; badgeEl.style.display = 'inline'; }
-  const activeList = _vcpbViewMode === 'sector' ? data.sectors : (data.industries || []); const enrichedStrip = activeList.map(s => ({ name: s.sector, score: vcpbScore(s), trend: vcpbScoreTrend(s.sector), accel: vcpbAcceleration(s.sector), med90: vcpbMedianR90(s.sector), vcp_count: s.vcp_count !== undefined ? s.vcp_count : 0, universe: s.universe !== undefined ? s.universe : 0, })).sort((a, b) => b.score - a.score); const n = enrichedStrip.length; const topCut = Math.ceil(n * 0.25); const botCut = Math.floor(n * 0.75); const leaders = enrichedStrip.slice(0, topCut); const watching = enrichedStrip.slice(topCut, botCut).filter(s => s.trend === null || s.trend >= 0); const avoid = enrichedStrip.slice(botCut); const pill = (s, c, bg) => {
-    const label = SRT_SHORT[s.name] || s.name.split(' ')[0]; const esc = s.name.replace(/'/g, "\\'"); const accelTip = s.accel !== null ? ` · Accel: ${s.accel > 0 ? '+' : ''}${s.accel}` : ''; const med90Tip = s.med90 !== null ? ` · Med90: ${s.med90 > 0 ? '+' : ''}${s.med90}%` : ''; return `<span onclick="sectorDrillOpen('${esc}')"
-      style="display:inline-block;margin:1px 3px 1px 0;padding:2px 8px;border-radius:3px;background:${bg};color:${c};font-size:10px;font-weight:700;font-family:var(--mono);cursor:pointer;transition:opacity .15s"
-      onmouseenter="this.style.opacity='.75'" onmouseleave="this.style.opacity='1'"
-      title="${s.name} · Score: ${s.score}${accelTip}${med90Tip} · Click for stocks">${label} <span style="font-weight:400;opacity:.75">${s.vcp_count}(${s.universe})</span></span>`;
-  }; const leadEl = document.getElementById('vcpb-ls-lead'); const watchEl = document.getElementById('vcpb-ls-watch'); const avoidEl = document.getElementById('vcpb-ls-avoid'); if (leadEl) leadEl.innerHTML = leaders.map(s => pill(s, '#0e1420', 'var(--lime)')).join(''); if (watchEl) watchEl.innerHTML = watching.length ? watching.map(s => pill(s, '#0e1420', 'var(--yellow)')).join('') : '<span style="color:var(--dim);font-size:10px">—</span>'; if (avoidEl) avoidEl.innerHTML = avoid.map(s => pill(s, '#fff', 'rgba(248,113,113,.2)')).join(''); vcpbRenderTable(activeList); const rrgPane = document.getElementById('scc-pane-rrg'); if (rrgPane && rrgPane.style.display !== 'none') { brrgRebuildChips(); brrgDraw(); } if (typeof sccComputeClusters === 'function') { sccComputeClusters(); const clPane = document.getElementById('scc-pane-clusters'); if (clPane && clPane.style.display !== 'none' && typeof sccRenderClusters === 'function') sccRenderClusters(); }
+  const activeList = _vcpbViewMode === 'sector' ? data.sectors : (data.industries || []);
+  const overlay = vcpbGetSrtOverlay();
+  const rpMap = _vcpbBuildRankAndPhaseMap(activeList, overlay);
+  const enrichedStrip = activeList.map(s => {
+    const rp = rpMap[s.sector] || { rankTier: 'Watch', phaseMeta: _VCPB_PHASE_META.CONSOLIDATING };
+    return {
+      name: s.sector,
+      score: vcpbScore(s),
+      rp,
+      accel: vcpbAcceleration(s.sector),
+      med90: vcpbMedianR90(s.sector),
+      vcp_count: s.vcp_count !== undefined ? s.vcp_count : 0,
+      universe: s.universe !== undefined ? s.universe : 0,
+    };
+  }).sort((a, b) => b.score - a.score);
+
+  const leaders = enrichedStrip.filter(s => s.rp.rankTier === 'Leader');
+  const watching = enrichedStrip.filter(s => s.rp.rankTier === 'Watch');
+  const laggards = enrichedStrip.filter(s => s.rp.rankTier === 'Laggard');
+
+  const pill = (s) => {
+    const label = SRT_SHORT[s.name] || s.name.split(' ')[0];
+    const esc = s.name.replace(/'/g, "\\'");
+    const pm = s.rp.phaseMeta;
+    const accelTip = s.accel !== null ? ` · Accel: ${s.accel > 0 ? '+' : ''}${s.accel}` : '';
+    const med90Tip = s.med90 !== null ? ` · Med90: ${s.med90 > 0 ? '+' : ''}${s.med90}%` : '';
+    const prevTip = s.rp.prevPhaseLabel ? ` · Prev: ${s.rp.prevPhaseLabel} (${s.rp.prevPhaseDate})` : '';
+    return `<span onclick="sectorDrillOpen('${esc}')"
+      style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;font-size:11px;font-family:var(--mono);transition:opacity .15s"
+      onmouseenter="this.style.textDecoration='underline'" onmouseleave="this.style.textDecoration='none'"
+      title="${s.name} · ${s.rp.rankTier} · Phase: ${pm.label} · Score: ${s.score}${accelTip}${med90Tip}${prevTip} · Click for stocks">
+      <span style="color:${pm.color};font-size:8px;">●</span>
+      <span style="color:var(--text);font-weight:600;">${label}</span>
+      <span style="color:var(--dim);font-size:9.5px;font-weight:400;">${pm.short}</span>
+    </span>`;
+  };
+  const leadEl = document.getElementById('vcpb-ls-lead');
+  const watchEl = document.getElementById('vcpb-ls-watch');
+  const avoidEl = document.getElementById('vcpb-ls-avoid');
+  if (leadEl) leadEl.innerHTML = leaders.length ? leaders.map(s => pill(s)).join('') : '<span style="color:var(--dim);font-size:10px">—</span>';
+  if (watchEl) watchEl.innerHTML = watching.length ? watching.map(s => pill(s)).join('') : '<span style="color:var(--dim);font-size:10px">—</span>';
+  if (avoidEl) avoidEl.innerHTML = laggards.length ? laggards.map(s => pill(s)).join('') : '<span style="color:var(--dim);font-size:10px">—</span>';
+  vcpbRenderTable(activeList); const rrgPane = document.getElementById('scc-pane-rrg'); if (rrgPane && rrgPane.style.display !== 'none') { brrgRebuildChips(); brrgDraw(); } if (typeof sccComputeClusters === 'function') { sccComputeClusters(); const clPane = document.getElementById('scc-pane-clusters'); if (clPane && clPane.style.display !== 'none' && typeof sccRenderClusters === 'function') sccRenderClusters(); }
   if (typeof sccRenderDashboardWidget === 'function') sccRenderDashboardWidget(data);
 }
 function vcpbInit() { vcpbPopulateSortDropdowns(); const saved = vcpbGetUrl(); const inp = document.getElementById('vcpb-url-input'); if (inp && saved) inp.value = saved; vcpbUpdateToggleBtn(); vcpbFetch(false); sdFetchSectorStocksBackground(); }
@@ -4465,7 +4646,7 @@ function brrgDraw(animUpTo) {
     return;
   }
   canvas.style.display = 'block'; if (notice) notice.style.display = 'none'; const { series } = computed; const maxDays = Math.max(...Object.keys(series).map(k => series[k].length)); if (histInfo) histInfo.textContent = `${maxDays} trading days accumulated`; let displayed = Object.keys(series).filter(s => series[s].length >= 3); if (_brrgTopN > 0) { displayed = displayed.sort((a, b) => series[b].at(-1).score - series[a].at(-1).score).slice(0, _brrgTopN); }
-  if (!displayed.length) return; const tailed = displayed.map((sec, idx) => { const pts = animUpTo ? series[sec].slice(0, animUpTo) : series[sec]; const tail = pts.slice(-(_brrgTailDays + 1)); return { name: sec, color: RRG_COLORS[idx % RRG_COLORS.length], points: tail }; }); const allX = tailed.flatMap(s => s.points.map(p => p.x)); const allY = tailed.flatMap(s => s.points.map(p => p.y)); const padX = Math.max(3, Math.max(...allX.map(x => Math.abs(x - 100))) + 2); const padY = Math.max(1.5, Math.max(...allY.map(y => Math.abs(y - 100))) + 1); const xMin = 100 - padX, xMax = 100 + padX; const yMin = 100 - padY, yMax = 100 + padY; const isMaximized = document.getElementById('srt-home-card')?.classList.contains('maximized'); const parentWidth = canvas.parentElement.offsetWidth || 360; let W = parentWidth; let H = Math.round(W * 0.82); if (isMaximized) { const maxH = Math.max(300, window.innerHeight - 280); if (H > maxH) { H = maxH; W = Math.round(H / 0.82); } }
+  if (!displayed.length) return; const tailed = displayed.map((sec, idx) => { const pts = animUpTo ? series[sec].slice(0, animUpTo) : series[sec]; const tail = pts.slice(-(_brrgTailDays + 1)); return { name: sec, color: RRG_COLORS[idx % RRG_COLORS.length], points: tail }; }); const allX = tailed.flatMap(s => s.points.map(p => p.x)); const allY = tailed.flatMap(s => s.points.map(p => p.y)); const padX = Math.max(3, Math.max(...allX.map(x => Math.abs(x - 100))) + 2); const padY = Math.max(1.5, Math.max(...allY.map(y => Math.abs(y - 100))) + 1); const xMin = 100 - padX, xMax = 100 + padX; const yMin = 100 - padY, yMax = 100 + padY; const parentWidth = canvas.parentElement.offsetWidth || 360; const topOffset = Math.max(160, canvas.getBoundingClientRect().top || 220); const maxH = Math.max(260, window.innerHeight - topOffset - 44); let W = parentWidth; let H = Math.min(Math.round(W * 0.62), maxH);
   canvas.width = W * devicePixelRatio; canvas.height = H * devicePixelRatio; canvas.style.width = W + 'px'; canvas.style.height = H + 'px'; const ctx = canvas.getContext('2d'); ctx.scale(devicePixelRatio, devicePixelRatio); const PAD = { l: 34, r: 14, t: 14, b: 26 }; const toX = v => PAD.l + ((v - xMin) / (xMax - xMin)) * (W - PAD.l - PAD.r); const toY = v => PAD.t + ((yMax - v) / (yMax - yMin)) * (H - PAD.t - PAD.b); const ox = toX(100), oy = toY(100); const Q = [{ x: PAD.l, y: PAD.t, w: ox - PAD.l, h: oy - PAD.t, bg: 'rgba(91,163,245,.07)', lbl: 'Improving', lx: PAD.l + 6, ly: PAD.t + 13, lc: '#5ba3f5' }, { x: ox, y: PAD.t, w: W - PAD.r - ox, h: oy - PAD.t, bg: 'rgba(74,222,128,.07)', lbl: 'Leading', lx: ox + 6, ly: PAD.t + 13, lc: '#4ade80' }, { x: PAD.l, y: oy, w: ox - PAD.l, h: H - PAD.b - oy, bg: 'rgba(248,113,113,.07)', lbl: 'Lagging', lx: PAD.l + 6, ly: oy + 13, lc: '#f87171' }, { x: ox, y: oy, w: W - PAD.r - ox, h: H - PAD.b - oy, bg: 'rgba(251,191,36,.07)', lbl: 'Weakening', lx: ox + 6, ly: oy + 13, lc: '#fbbf24' },]; Q.forEach(q => { ctx.fillStyle = q.bg; ctx.fillRect(q.x, q.y, q.w, q.h); ctx.font = 'bold 9px sans-serif'; ctx.fillStyle = q.lc; ctx.globalAlpha = 0.65; ctx.textAlign = 'left'; ctx.fillText(q.lbl, q.lx, q.ly); ctx.globalAlpha = 1; }); ctx.strokeStyle = 'rgba(255,255,255,.04)'; ctx.lineWidth = 1;[xMin, xMax].forEach(v => { const x = toX(v); ctx.beginPath(); ctx.moveTo(x, PAD.t); ctx.lineTo(x, H - PAD.b); ctx.stroke(); }); ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 1; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.moveTo(ox, PAD.t); ctx.lineTo(ox, H - PAD.b); ctx.stroke(); ctx.beginPath(); ctx.moveTo(PAD.l, oy); ctx.lineTo(W - PAD.r, oy); ctx.stroke(); ctx.setLineDash([]); ctx.font = '8px sans-serif'; ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.textAlign = 'center'; ctx.fillText('Breadth Strength (vs market avg) →', W / 2, H - 6); ctx.save(); ctx.translate(11, H / 2); ctx.rotate(-Math.PI / 2); ctx.fillText('Breadth Momentum ↑', 0, 0); ctx.restore(); const anyHighlighted = _brrgHighlight.size > 0; tailed.forEach(({ name, color, points }) => {
     if (points.length < 2) return; const highlighted = _brrgHighlight.size === 0 || _brrgHighlight.has(name); const opacity = anyHighlighted && !highlighted ? 0.15 : 1; for (let i = 1; i < points.length; i++) { const p0 = points[i - 1], p1 = points[i]; const a = (0.12 + (i / points.length) * 0.6) * opacity; ctx.beginPath(); ctx.moveTo(toX(p0.x), toY(p0.y)); ctx.lineTo(toX(p1.x), toY(p1.y)); ctx.strokeStyle = color; ctx.lineWidth = highlighted ? 2 : 1.5; ctx.globalAlpha = a; ctx.stroke(); ctx.globalAlpha = 1; }
     points.slice(0, -1).forEach((p, i) => { const a = (0.08 + (i / points.length) * 0.3) * opacity; ctx.beginPath(); ctx.arc(toX(p.x), toY(p.y), 2, 0, Math.PI * 2); ctx.fillStyle = color; ctx.globalAlpha = a; ctx.fill(); ctx.globalAlpha = 1; }); const cur = points.at(-1); const cx2 = toX(cur.x), cy2 = toY(cur.y); ctx.globalAlpha = opacity; ctx.beginPath(); ctx.arc(cx2, cy2, highlighted ? 6 : 5, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill(); ctx.strokeStyle = '#0d1520'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.globalAlpha = 1; if (points.length >= 2) { const pp = points.at(-2); const dx = cur.x - pp.x, dy = -(cur.y - pp.y); const len = Math.sqrt(dx * dx + dy * dy); if (len > 0.03) { const nx = dx / len * 6, ny = dy / len * 6; ctx.globalAlpha = 0.8 * opacity; ctx.beginPath(); ctx.moveTo(cx2 - ny * 0.5, cy2 - nx * 0.5); ctx.lineTo(cx2 + nx, cy2 + ny); ctx.lineTo(cx2 + ny * 0.5, cy2 + nx * 0.5); ctx.fillStyle = color; ctx.fill(); ctx.globalAlpha = 1; } }
@@ -7005,7 +7186,7 @@ async function sdFetchSectorStocksBackground() {
   const baseUrl = vcpbGetUrl(); if (!baseUrl) return; try {
     let resp; let localSuccess = false; if (window.location.protocol === 'file:') { try { const localUrl = 'http://localhost:9090/local/sector_stocks.json?_=' + Date.now(); resp = await fetch(localUrl, { cache: 'no-store' }); if (resp.ok) localSuccess = true; } catch (e) { } }
     if (!localSuccess) { try { resp = await fetch(baseUrl + '/sector_stocks.json?_=' + Date.now(), { cache: 'no-store' }); if (!resp.ok && baseUrl.includes('localhost:9090')) throw new Error('Local down'); } catch (e) { resp = await fetch('https://mkshibu2.github.io/breadth-radar/sector_stocks.json?_=' + Date.now(), { cache: 'no-store' }); } }
-    if (resp && resp.ok) { const fresh = await resp.json(); sectorDrillSetCached(fresh); calculateRSRatings(fresh); console.log('[Background] Fetched and cached sector stocks'); sccWatchlistRender(); sccWatchlistFetchAll(); }
+    if (resp && resp.ok) { const fresh = await resp.json(); sectorDrillSetCached(fresh); calculateRSRatings(fresh); console.log('[Background] Fetched and cached sector stocks'); if (typeof sccComputeClusters === 'function') { sccComputeClusters(); const clPane = document.getElementById('scc-pane-clusters'); if (clPane && clPane.style.display !== 'none' && typeof sccRenderClusters === 'function') sccRenderClusters(); } sccWatchlistRender(); sccWatchlistFetchAll(); }
   } catch (e) { console.warn('[Background] Failed to fetch sector stocks:', e); }
 }
 function findStockMetadata(symbol) {
@@ -11836,115 +12017,552 @@ function sccEscapeHtml(str) {
     .replace(/'/g, '&#039;');
 }
 
+function _sccIsGenericTheme(name) {
+  if (!name) return true;
+  const n = name.trim().toLowerCase();
+  if (n === 'other / diversified' || n === 'other' || n === 'miscellaneous' ||
+      n === 'diversified operations' || n === 'diversified commercial services') {
+    return true;
+  }
+  return /^(other\s|miscellaneous\s)/i.test(name.trim());
+}
+
+function _sccComputeBenchmark(data, stocks) {
+  if (data && data.benchmark && data.benchmark.perf_1m != null && data.benchmark.perf_3m != null && data.benchmark.perf_6m != null) {
+    return {
+      label: data.benchmark.symbol || 'Nifty 500',
+      perf_1m: Number(data.benchmark.perf_1m),
+      perf_3m: Number(data.benchmark.perf_3m),
+      perf_6m: Number(data.benchmark.perf_6m)
+    };
+  }
+  const n500Cached = (typeof n500CsvGetCached === 'function') ? n500CsvGetCached() : null;
+  let benchPool = [];
+  if (Array.isArray(n500Cached) && n500Cached.length >= 100) {
+    const n500Set = new Set(n500Cached.map(x => String(x.symbol || '').toUpperCase().trim()));
+    benchPool = (stocks || []).filter(s => s && s.symbol && n500Set.has(s.symbol.toUpperCase().trim()));
+  }
+  if (benchPool.length < 100) {
+    benchPool = [...(stocks || [])]
+      .filter(s => s && s.mkt_cap_cr > 0)
+      .sort((a, b) => (b.mkt_cap_cr || 0) - (a.mkt_cap_cr || 0))
+      .slice(0, 500);
+  }
+  const avg = (key) => {
+    const vals = benchPool.map(s => s[key]).filter(v => v != null && isFinite(Number(v))).map(Number);
+    return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
+  };
+  return {
+    label: 'Nifty 500 (EW Proxy)',
+    perf_1m: +avg('perf_1m').toFixed(2),
+    perf_3m: +avg('perf_3m').toFixed(2),
+    perf_6m: +avg('perf_6m').toFixed(2)
+  };
+}
+
+function _sccWinsorizedScale(values, maxPts) {
+  const valid = values.filter(v => v != null && isFinite(v)).slice().sort((a, b) => a - b);
+  if (!valid.length) return values.map(() => null);
+  const lo = valid[Math.floor((valid.length - 1) * 0.01)];
+  const hi = valid[Math.floor((valid.length - 1) * 0.99)];
+  const span = hi - lo;
+  return values.map(v => {
+    if (v == null || !isFinite(v)) return null;
+    if (span <= 1e-6) return +(maxPts * 0.5).toFixed(2);
+    const norm = Math.max(0, Math.min(1, (v - lo) / span));
+    return +(norm * maxPts).toFixed(2);
+  });
+}
+
+const _SCC_PHASE_META = {
+  'LEADING_STRONG': {
+    phase: 'LEADING_STRONG',
+    label: 'LEADING – STRONG',
+    badge: '👑 LEADING – STRONG',
+    desc: 'Leading strongly — strong RS, healthy 50/200-DMA participation, and positive/holding momentum',
+    color: '#34d399',
+    bg: 'rgba(52,211,153,0.14)',
+    border: 'rgba(52,211,153,0.40)'
+  },
+  'LEADING_CONSOLIDATING': {
+    phase: 'LEADING_CONSOLIDATING',
+    label: 'LEADING – CONSOLIDATING',
+    badge: '⏸ LEADING – CONSOLIDATING',
+    desc: 'Consolidating while retaining leadership — strong 3M/6M RS & healthy 50/200-DMA breadth despite short-term momentum cooling',
+    color: '#2dd4bf',
+    bg: 'rgba(45,212,191,0.13)',
+    border: 'rgba(45,212,191,0.38)'
+  },
+  'EMERGING': {
+    phase: 'EMERGING',
+    label: 'EMERGING',
+    badge: '🌱 EMERGING',
+    desc: 'Emerging into leadership — improving RS, rising participation, and positive momentum acceleration',
+    color: '#38bdf8',
+    bg: 'rgba(56,189,248,0.14)',
+    border: 'rgba(56,189,248,0.38)'
+  },
+  'WEAKENING': {
+    phase: 'WEAKENING',
+    label: 'WEAKENING',
+    badge: '📉 WEAKENING',
+    desc: 'Genuinely weakening — confirmed deterioration in RS, 50/200-DMA breadth, and constituent price structure',
+    color: '#f87171',
+    bg: 'rgba(248,113,113,0.13)',
+    border: 'rgba(248,113,113,0.36)'
+  }
+};
+
+function _sccLoadPhaseHistory() {
+  try {
+    return JSON.parse(localStorage.getItem('_sccThemePhaseHistory_v1') || '{}') || {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function _sccSavePhaseHistory(map) {
+  try {
+    localStorage.setItem('_sccThemePhaseHistory_v1', JSON.stringify(map));
+  } catch (e) {}
+}
+
+/**
+ * Independent Market Phase Classification with multi-signal Weakening confirmation,
+ * Consolidation vs Weakening separation, and hysteresis.
+ */
+function _sccClassifyMarketPhase(m, savedState) {
+  const belowBothPct = m.total > 0 ? (m.belowBoth / m.total) * 100 : 0;
+  const strongHistRS = (m.ex3m != null && m.ex3m > 0) || (m.ex6m != null && m.ex6m > 0) || m.rsScore >= 18;
+  const healthyLongBreadth = (m.pct200 >= 60 && m.pct50 >= 55 && belowBothPct < 35);
+  const healthyLeaderBreadth = (m.pct200 >= 65 && m.pct50 >= 70 && m.rsScore >= 20);
+
+  // Confirming deterioration signals (negative acceleration alone never triggers WEAKENING)
+  const sigSustainedRsDrop = ((m.ex1m != null && m.ex1m < 0) && (m.ex3m != null && m.ex3m < 0)) || (m.rsScore < 14);
+  const sigBreadthDrop = (m.delta50 != null && m.delta50 <= -8) || (m.delta200 != null && m.delta200 <= -5) || (m.pct50 < 50 && m.pct200 < 55);
+  const sigConstituentWeak = (belowBothPct >= 35) || (m.pct50 < 45);
+  const sigStructureDrop = (m.leadScore < 6 && m.pct200 < 60);
+  const weakSignals = (sigSustainedRsDrop ? 1 : 0) + (sigBreadthDrop ? 1 : 0) + (sigConstituentWeak ? 1 : 0) + (sigStructureDrop ? 1 : 0);
+
+  const prevPhase = savedState ? savedState.phase : null;
+  // Hysteresis deadbands
+  const accelStrongCut = (prevPhase === 'LEADING_STRONG') ? -2.5 : -1.0;
+
+  let rawPhase = 'LEADING_CONSOLIDATING';
+  if (m.themeScore >= 55 && m.pct50 >= 60 && m.pct200 >= 55 && m.accelDelta >= accelStrongCut && strongHistRS) {
+    rawPhase = 'LEADING_STRONG';
+  } else if (strongHistRS && healthyLongBreadth && !sigBreadthDrop) {
+    // Price consolidation with healthy longer-term breadth -> Leading Consolidating (even if accelDelta < 0)
+    rawPhase = 'LEADING_CONSOLIDATING';
+  } else if (weakSignals >= 2 && !healthyLeaderBreadth) {
+    rawPhase = 'WEAKENING';
+  } else if (m.accelDelta > 1.5 && ((m.rsAccelRaw != null && m.rsAccelRaw > 0) || (m.ex1m != null && m.ex1m > 0)) &&
+             (m.pct50 >= 40 || (m.delta50 != null && m.delta50 > 0) || (m.pctPos1w != null && m.pctPos1w >= 55))) {
+    rawPhase = 'EMERGING';
+  } else if (m.pct200 >= 55 && (m.rsScore >= 16 || belowBothPct < 20)) {
+    rawPhase = 'LEADING_CONSOLIDATING';
+  } else if ((m.accelDelta > 0 && m.themeScore >= 35) || (m.ex1m != null && m.ex1m > 0 && m.pct50 >= 60 && weakSignals < 2)) {
+    rawPhase = 'EMERGING';
+  } else if (weakSignals >= 2) {
+    rawPhase = 'WEAKENING';
+  } else {
+    rawPhase = strongHistRS ? 'LEADING_CONSOLIDATING' : 'EMERGING';
+  }
+
+  return { rawPhase, weakSignals, belowBothPct: +belowBothPct.toFixed(1) };
+}
+
 function sccComputeClusters() {
   const data = window.SCREENER_DATA || window.SCREENER_UNIVERSE;
   const stocks = data && Array.isArray(data.stocks) ? data.stocks : [];
   _sccUniverseStocks = stocks;
+  window._sccUniverseDate = (data && data.generated_at) ? data.generated_at : '';
 
   const homeCard = document.getElementById('srt-home-card');
+  const vcpbData = (homeCard && homeCard._vcpbData) || (typeof vcpbGetCached === 'function' ? vcpbGetCached() : null);
   const cachedDrill = (typeof sectorDrillGetCached === 'function') ? sectorDrillGetCached() : null;
   const rsScannerMap = (homeCard && homeCard._vcpbData && homeCard._vcpbData.rs_map) || (cachedDrill && cachedDrill.rs_map) || {};
   const rsComputedMap = (typeof computeMarketSmithRsMap === 'function' && stocks.length) ? computeMarketSmithRsMap(stocks) : {};
   const rsLookup = Object.assign({}, rsComputedMap, rsScannerMap);
+  const bench = _sccComputeBenchmark(data, stocks);
+  window._sccBenchmarkInfo = bench;
 
+  // Build weekly historical 50 DMA, 200 DMA & 20 EMA breadth lookup from sector_breadth.json history (~2W = 10 sessions ago)
+  const histArr = (vcpbData && Array.isArray(vcpbData.history)) ? vcpbData.history : [];
+  const pastEntry1w = histArr.length >= 6 ? histArr[histArr.length - 6] : (histArr.length >= 2 ? histArr[0] : null);
+  const pastEntry2w = histArr.length >= 11 ? histArr[histArr.length - 11] : pastEntry1w;
+  const pastIndMap = (pastEntry2w && pastEntry2w.industries) ? pastEntry2w.industries : {};
+  const pastSecMap = (pastEntry2w && pastEntry2w.sectors) ? pastEntry2w.sectors : {};
+  const phaseHistStore = _sccLoadPhaseHistory();
+  const dataDateStr = (data && data.generated_at) ? String(data.generated_at).slice(0, 10) : (vcpbData && vcpbData.scan_date) || new Date().toISOString().slice(0, 10);
+
+  const themeLookup = window.RADAR_THEMES || {};
   const indMap = {};
-  stocks.forEach(s => {
-    // Uptrend filter: Remove stocks under 200 MA if minimum 200 days data is available (exempt IPO bases / <200 days data)
-    const has200Ma = (s.sma_200 != null && !isNaN(s.sma_200) && s.sma_200 > 0 && !s.is_ipo);
-    if (has200Ma && s.price != null && s.price < s.sma_200) {
-      return; // Skip downtrend stocks trading below their 200 MA
-    }
+  const seenThemeSyms = {};
 
-    const sUpper = (s.symbol || '').toUpperCase().trim();
+  stocks.forEach(s => {
+    const sUpper = (s.symbol || '').toUpperCase().replace(/\.(NS|BO)$/i, '').trim();
     if (!sUpper || /\.(E1|RR|IV|BZ|GB)$/i.test(sUpper) || /-RE$/i.test(sUpper) || (typeof _hiddenUnchartableSymbols !== 'undefined' && _hiddenUnchartableSymbols.has(sUpper))) {
       return; // Skip special non-equity series and hidden unchartable symbols
     }
 
-    // Liquidity filter: Remove very illiquid stocks (< ₹1 Cr 30-day average daily turnover or < 5,000 avg daily volume)
+    const price = s.price != null ? Number(s.price) : 0;
+    if (!(price > 0)) return;
+
+    // Liquidity safeguard: prefer traded-value data; avoid redundant share-volume filter when traded value >= ₹1 Cr
+    const avgTurnCrRaw = s.avg_turnover_30d_cr != null ? Number(s.avg_turnover_30d_cr) : null;
     const avgVol = s.avg_vol_30d != null ? Number(s.avg_vol_30d) : (s.volume != null ? Number(s.volume) : 0);
-    const avgTurnCr = (avgVol > 0 && s.price > 0) ? ((avgVol * s.price) / 1e7) : (s.turnover_cr != null ? Number(s.turnover_cr) : 0);
-    if (avgTurnCr < 1.0 || (avgVol > 0 && avgVol < 5000)) {
-      return; // Skip very illiquid stocks from Themes tab and Themes WL
+    const computedTurnCr = (avgTurnCrRaw != null && isFinite(avgTurnCrRaw))
+      ? avgTurnCrRaw
+      : ((avgVol > 0) ? ((avgVol * price) / 1e7) : (s.turnover_cr != null ? Number(s.turnover_cr) : null));
+
+    if (computedTurnCr != null && isFinite(computedTurnCr)) {
+      if (computedTurnCr < 1.0) return;
+    } else if (avgVol > 0 && avgVol < 5000 && !s.is_ipo) {
+      return;
     }
 
-    const themeLookup = window.RADAR_THEMES || {};
     const ind = themeLookup[sUpper] || (s.theme && s.theme.trim()) || (s.industry && s.industry.trim()) || 'Other / Diversified';
     if (!indMap[ind]) {
       indMap[ind] = {
         name: ind,
         sector: s.sector || '',
+        rawIndustry: s.industry || '',
+        isGeneric: _sccIsGenericTheme(ind),
         total: 0,
-        h1m: 0,
-        h52w: 0,
-        above20: 0,
-        above50: 0,
-        above200: 0,
-        rs80: 0,
-        rs70: 0,
+        h1m: 0, n1mDist: 0,
+        h52w: 0, n52wDist: 0,
+        above20: 0, n20: 0,
+        above50: 0, n50: 0,
+        above200: 0, n200: 0,
+        above50Below200: 0,
+        belowBoth: 0,
+        ipoCount: 0,
+        rs90: 0, rs80_89: 0, rs80: 0, rs70: 0, nRs: 0,
+        rsNewHighCount: 0,
+        sum1w: 0, n1w: 0, pos1w: 0,
+        sum1m: 0, n1m: 0,
+        sum3m: 0, n3m: 0,
+        sum6m: 0, n6m: 0,
         stocks: []
       };
+      seenThemeSyms[ind] = new Set();
     }
+
+    // Prevent double-counting duplicate symbols within the same theme
+    if (seenThemeSyms[ind].has(sUpper)) return;
+    seenThemeSyms[ind].add(sUpper);
+
     const cluster = indMap[ind];
     cluster.total++;
 
-    const is1m = (s.dist_high_1m_pct != null && s.dist_high_1m_pct <= 2.0);
-    const is52w = (s.dist_52w_high != null && s.dist_52w_high <= 3.0);
-    const isAbove20 = !!(s.price_gte_ema20 || (s.ema_20 != null && s.price >= s.ema_20));
-    const isAbove50 = !!(s.price_gte_sma50 || (s.sma_50 != null && s.price >= s.sma_50));
-    const isAbove200 = !!(s.sma_200 != null && s.price >= s.sma_200);
-    const rsRaw = s.rs_rating != null ? s.rs_rating : rsLookup[sUpper];
-    const isRs80 = (rsRaw != null && Number(rsRaw) > 80);
-    const isRs70 = (rsRaw != null && Number(rsRaw) > 70);
+    const has20 = (s.ema_20 != null && !isNaN(s.ema_20) && Number(s.ema_20) > 0);
+    const has50 = (s.sma_50 != null && !isNaN(s.sma_50) && Number(s.sma_50) > 0);
+    const has200 = (s.sma_200 != null && !isNaN(s.sma_200) && Number(s.sma_200) > 0);
 
-    if (is1m) cluster.h1m++;
-    if (is52w) cluster.h52w++;
-    if (isAbove20) cluster.above20++;
-    if (isAbove50) cluster.above50++;
-    if (isAbove200) cluster.above200++;
-    if (isRs80) cluster.rs80++;
-    if (isRs70) cluster.rs70++;
+    const isAbove20 = has20 ? (price >= Number(s.ema_20)) : !!(s.price_gte_ema20);
+    const isAbove50 = has50 ? (price >= Number(s.sma_50)) : !!(s.price_gte_sma50);
+    const isAbove200 = has200 && (price >= Number(s.sma_200));
+
+    let dmaStatus = 'INSUFFICIENT_HISTORY';
+    let dmaLabel = 'IPO (<50d)';
+    if (isAbove200) {
+      dmaStatus = 'ABOVE_200';
+      dmaLabel = 'Above 200 DMA';
+    } else if (isAbove50 && has200) {
+      dmaStatus = 'ABOVE_50_BELOW_200';
+      dmaLabel = 'Above 50 (<200)';
+    } else if (isAbove50 && !has200) {
+      dmaStatus = 'ABOVE_50_IPO';
+      dmaLabel = 'Above 50 (IPO)';
+    } else if (has50 || has200) {
+      dmaStatus = 'BELOW_50_200';
+      dmaLabel = 'Below 50 & 200';
+    }
+
+    if (has20 || s.price_gte_ema20 != null) { cluster.n20++; if (isAbove20) cluster.above20++; }
+    if (has50 || s.price_gte_sma50 != null) { cluster.n50++; if (isAbove50) cluster.above50++; }
+    if (has200) { cluster.n200++; if (isAbove200) cluster.above200++; }
+    if (dmaStatus === 'ABOVE_50_BELOW_200') cluster.above50Below200++;
+    if (dmaStatus === 'BELOW_50_200') cluster.belowBoth++;
+    if (s.is_ipo) cluster.ipoCount++;
+
+    const is1m = (s.dist_high_1m_pct != null && Number(s.dist_high_1m_pct) <= 2.0);
+    const is52w = (s.dist_52w_high != null && Number(s.dist_52w_high) <= 3.0);
+    if (s.dist_high_1m_pct != null) { cluster.n1mDist++; if (is1m) cluster.h1m++; }
+    if (s.dist_52w_high != null) { cluster.n52wDist++; if (is52w) cluster.h52w++; }
+
+    const rsRaw = s.rs_rating != null ? s.rs_rating : rsLookup[sUpper];
+    const rsNum = (rsRaw != null && isFinite(Number(rsRaw))) ? Math.round(Number(rsRaw)) : null;
+
+    if (rsNum != null) {
+      cluster.nRs++;
+      if (rsNum >= 90) cluster.rs90++;
+      else if (rsNum >= 80) cluster.rs80_89++;
+      if (rsNum >= 80) cluster.rs80++;
+      if (rsNum >= 70) cluster.rs70++;
+    }
+
+    if (s.perf_1w != null && isFinite(Number(s.perf_1w))) {
+      const p1w = Number(s.perf_1w);
+      cluster.sum1w += p1w; cluster.n1w++;
+      if (p1w > 0) cluster.pos1w++;
+    }
+    if (s.perf_1m != null && isFinite(Number(s.perf_1m))) { cluster.sum1m += Number(s.perf_1m); cluster.n1m++; }
+    if (s.perf_3m != null && isFinite(Number(s.perf_3m))) { cluster.sum3m += Number(s.perf_3m); cluster.n3m++; }
+    if (s.perf_6m != null && isFinite(Number(s.perf_6m))) { cluster.sum6m += Number(s.perf_6m); cluster.n6m++; }
+
+    // Composite stock leadership score for within-theme ranking (group leadership: RS + DMA trend + fresh highs; no VCP/volume/tightness)
+    const trendPts = dmaStatus === 'ABOVE_200' ? 25 : (dmaStatus === 'ABOVE_50_BELOW_200' || dmaStatus === 'ABOVE_50_IPO' ? 14 : 0);
+    const highPts = (is52w ? 15 : 0) + (is1m ? 10 : 0);
+    const stockRankScore = (rsNum != null ? rsNum * 0.5 : 20) + trendPts + highPts;
 
     cluster.stocks.push({
-      symbol: s.symbol,
-      company: s.company || s.symbol,
-      price: s.price != null ? s.price : 0,
-      change_pct: s.change_pct != null ? s.change_pct : 0,
+      symbol: sUpper,
+      company: s.company || sUpper,
+      price: price,
+      change_pct: s.change_pct != null ? Number(s.change_pct) : 0,
+      sma_50: s.sma_50,
       sma_200: s.sma_200,
-      is_ipo: s.is_ipo,
-      dist_1m: s.dist_high_1m_pct != null ? s.dist_high_1m_pct : 999,
-      dist_52w: s.dist_52w_high != null ? s.dist_52w_high : 999,
+      is_ipo: !!s.is_ipo,
+      dmaStatus: dmaStatus,
+      dmaLabel: dmaLabel,
+      rs_rating: rsNum,
+      perf_1m: s.perf_1m != null ? Number(s.perf_1m) : null,
+      perf_3m: s.perf_3m != null ? Number(s.perf_3m) : null,
+      dist_1m: s.dist_high_1m_pct != null ? Number(s.dist_high_1m_pct) : 999,
+      dist_52w: s.dist_52w_high != null ? Number(s.dist_52w_high) : 999,
       is1m: is1m,
       is52w: is52w,
       mkt_cap_cr: s.mkt_cap_cr || 0,
-      pe_ratio: s.pe_ratio
+      pe_ratio: s.pe_ratio,
+      stockRankScore: stockRankScore
     });
   });
 
-  const clusters = Object.values(indMap).map(c => {
+  // Pass 1: Compute raw metrics per theme
+  const rawClusters = Object.values(indMap).map(c => {
     c.stocks.sort((a, b) => {
-      if (a.is52w !== b.is52w) return a.is52w ? -1 : 1;
-      if (a.is1m !== b.is1m) return a.is1m ? -1 : 1;
-      return a.dist_1m - b.dist_1m;
+      if (b.stockRankScore !== a.stockRankScore) return b.stockRankScore - a.stockRankScore;
+      return (b.rs_rating || 0) - (a.rs_rating || 0) || (a.dist_1m - b.dist_1m);
     });
 
-    const pct1m = c.total > 0 ? +((c.h1m / c.total) * 100).toFixed(1) : 0;
-    const pct52w = c.total > 0 ? +((c.h52w / c.total) * 100).toFixed(1) : 0;
-    const pct20 = c.total > 0 ? Math.round((c.above20 / c.total) * 100) : 0;
-    const pct50 = c.total > 0 ? Math.round((c.above50 / c.total) * 100) : 0;
-    const pct200 = c.total > 0 ? Math.round((c.above200 / c.total) * 100) : 0;
-    const pctRs80 = c.total > 0 ? Math.round((c.rs80 / c.total) * 100) : 0;
-    const pctRs70 = c.total > 0 ? Math.round((c.rs70 / c.total) * 100) : 0;
+    const pct1m = c.n1mDist > 0 ? +((c.h1m / c.n1mDist) * 100).toFixed(1) : 0;
+    const pct52w = c.n52wDist > 0 ? +((c.h52w / c.n52wDist) * 100).toFixed(1) : 0;
+    const pct20 = c.n20 > 0 ? Math.round((c.above20 / c.n20) * 100) : 0;
+    const pct50 = c.n50 > 0 ? Math.round((c.above50 / c.n50) * 100) : 0;
+    const pct200 = c.n200 > 0 ? Math.round((c.above200 / c.n200) * 100) : 0;
+    const pctRs90 = c.nRs > 0 ? +((c.rs90 / c.nRs) * 100).toFixed(1) : 0;
+    const pctRs80_89 = c.nRs > 0 ? +((c.rs80_89 / c.nRs) * 100).toFixed(1) : 0;
+    const pctRs80 = c.nRs > 0 ? Math.round((c.rs80 / c.nRs) * 100) : 0;
+    const pctRs70 = c.nRs > 0 ? Math.round((c.rs70 / c.nRs) * 100) : 0;
+
+    // Equal-weight returns & excess returns vs Nifty 500
+    const ew1m = c.n1m > 0 ? +(c.sum1m / c.n1m).toFixed(2) : null;
+    const ew3m = c.n3m > 0 ? +(c.sum3m / c.n3m).toFixed(2) : null;
+    const ew6m = c.n6m > 0 ? +(c.sum6m / c.n6m).toFixed(2) : null;
+    const ex1m = ew1m != null ? +(ew1m - bench.perf_1m).toFixed(2) : null;
+    const ex3m = ew3m != null ? +(ew3m - bench.perf_3m).toFixed(2) : null;
+    const ex6m = ew6m != null ? +(ew6m - bench.perf_6m).toFixed(2) : null;
+
+    // Component A raw: 1M (25%), 3M (45%), 6M (30%) re-normalized across available periods
+    let rsW = 0, rsAcc = 0;
+    if (ex1m != null) { rsW += 0.25; rsAcc += 0.25 * ex1m; }
+    if (ex3m != null) { rsW += 0.45; rsAcc += 0.45 * ex3m; }
+    if (ex6m != null) { rsW += 0.30; rsAcc += 0.30 * ex6m; }
+    const relPerfRaw = rsW > 0 ? +(rsAcc / rsW).toFixed(2) : null;
+
+    // Component B: Market Participation (25 pts: 60% >50 DMA, 40% >200 DMA)
+    let partW = 0, partAcc = 0;
+    if (c.n50 > 0) { partW += 0.60; partAcc += 0.60 * (pct50 / 100); }
+    if (c.n200 > 0) { partW += 0.40; partAcc += 0.40 * (pct200 / 100); }
+    const partScore = partW > 0 ? +(25 * (partAcc / partW)).toFixed(1) : null;
+
+    // Component C: Price Leadership (20 pts: 40% within 2% of 1M high, 60% within 3% of 52W high)
+    let leadW = 0, leadAcc = 0;
+    if (c.n1mDist > 0) { leadW += 0.40; leadAcc += 0.40 * (pct1m / 100); }
+    if (c.n52wDist > 0) { leadW += 0.60; leadAcc += 0.60 * (pct52w / 100); }
+    const leadScore = leadW > 0 ? +(20 * (leadAcc / leadW)).toFixed(1) : null;
+
+    // Component D raw signals: Momentum Acceleration (15 pts)
+    // 1) RS improvement: 1M excess return vs 3M monthly pace
+    const rsAccelRaw = (ex1m != null && ex3m != null) ? +(ex1m - (ex3m / 3)).toFixed(2) : null;
+    // 2) Weekly 50-DMA & 200-DMA breadth improvement from sector_breadth.json history (exact industry/sector match)
+    const pastMatch = pastIndMap[c.name] || pastIndMap[c.rawIndustry] || null;
+    const delta50 = (pastMatch && pastMatch.a50_pct != null && c.n50 > 0) ? (pct50 - Number(pastMatch.a50_pct)) : null;
+    const delta200 = (pastMatch && pastMatch.a200_pct != null && c.n200 > 0) ? (pct200 - Number(pastMatch.a200_pct)) : null;
+    const delta20 = (pastMatch && pastMatch.a20_pct != null && c.n20 > 0) ? (pct20 - Number(pastMatch.a20_pct)) : null;
+    const pctPos1w = c.n1w > 0 ? Math.round((c.pos1w / c.n1w) * 100) : null;
+
+    // Component E: Leadership Density (10 pts: 70% RS>=90, 30% RS 80-89)
+    const densityScore = c.nRs > 0
+      ? +(10 * (0.70 * (pctRs90 / 100) + 0.30 * (pctRs80_89 / 100))).toFixed(1)
+      : null;
 
     return Object.assign({}, c, {
-      pct1m: pct1m,
-      pct52w: pct52w,
-      pct20: pct20,
-      pct50: pct50,
-      pct200: pct200,
-      pctRs80: pctRs80,
-      pctRs70: pctRs70
+      pct1m, pct52w, pct20, pct50, pct200,
+      pctRs90, pctRs80_89, pctRs80, pctRs70,
+      ew1m, ew3m, ew6m, ex1m, ex3m, ex6m,
+      relPerfRaw, partScore, leadScore, densityScore,
+      rsAccelRaw, delta50, delta200, delta20, pctPos1w
     });
   });
+
+  // Pass 2: Cross-sectional normalization across non-generic themes for Relative Strength (30 pts) & Momentum Acceleration (15 pts)
+  const nonGenericIdx = rawClusters.map((c, i) => (!c.isGeneric && c.total >= 2) ? i : -1).filter(i => i >= 0);
+  const relVals = rawClusters.map((c, i) => nonGenericIdx.includes(i) ? c.relPerfRaw : null);
+  const relScoresAll = _sccWinsorizedScale(relVals, 30);
+
+  let phaseHistDirty = false;
+  const clusters = rawClusters.map((c, idx) => {
+    const rsScore = relScoresAll[idx] != null
+      ? +relScoresAll[idx].toFixed(1)
+      : (c.relPerfRaw != null ? +Math.max(0, Math.min(30, 15 + c.relPerfRaw * 0.6)).toFixed(1) : null);
+
+    // Momentum Acceleration (15 pts: RS improvement + weekly 50D breadth change + 1W participation)
+    let accelPts = 0, accelMax = 0, dirSum = 0, dirCnt = 0;
+    if (c.rsAccelRaw != null) {
+      const s1 = Math.max(0, Math.min(5, 2.5 + (c.rsAccelRaw / 15) * 2.5));
+      accelPts += s1; accelMax += 5;
+      dirSum += c.rsAccelRaw; dirCnt++;
+    }
+    if (c.delta50 != null) {
+      const s2 = Math.max(0, Math.min(5, 2.5 + (c.delta50 / 25) * 2.5));
+      accelPts += s2; accelMax += 5;
+      dirSum += c.delta50 * 0.5; dirCnt++;
+    }
+    if (c.delta20 != null || c.pctPos1w != null) {
+      // Compare 1W positive breadth against 50% neutral baseline (not pct50)
+      const partDelta = c.delta20 != null ? c.delta20 : (c.pctPos1w - 50);
+      const s3 = Math.max(0, Math.min(5, 2.5 + (partDelta / 25) * 2.5));
+      accelPts += s3; accelMax += 5;
+      dirSum += partDelta * 0.35; dirCnt++;
+    }
+    const accelScore = accelMax > 0 ? +((accelPts / accelMax) * 15).toFixed(1) : null;
+    const accelDelta = dirCnt > 0 ? +(dirSum / dirCnt).toFixed(1) : 0;
+
+    // Total Theme Strength Score (100 pts, re-normalized if any component lacks historical data)
+    const comps = [
+      { val: rsScore, max: 30 },
+      { val: c.partScore, max: 25 },
+      { val: c.leadScore, max: 20 },
+      { val: accelScore, max: 15 },
+      { val: c.densityScore, max: 10 }
+    ];
+    let availSum = 0, availMax = 0;
+    comps.forEach(cp => {
+      if (cp.val != null && isFinite(cp.val)) {
+        availSum += cp.val;
+        availMax += cp.max;
+      }
+    });
+    const themeScore = availMax > 0 ? +((availSum / availMax) * 100).toFixed(1) : 0;
+
+    // Independent Market Phase with Transition Confirmation & Hysteresis
+    const rsNum = rsScore != null ? rsScore : 0;
+    const partNum = c.partScore != null ? c.partScore : 0;
+    const leadNum = c.leadScore != null ? c.leadScore : 0;
+    const saved = phaseHistStore[c.name] || null;
+    const evalRes = _sccClassifyMarketPhase({
+      total: c.total,
+      belowBoth: c.belowBoth,
+      pct50: c.pct50,
+      pct200: c.pct200,
+      ex1m: c.ex1m,
+      ex3m: c.ex3m,
+      ex6m: c.ex6m,
+      rsAccelRaw: c.rsAccelRaw,
+      delta50: c.delta50,
+      delta200: c.delta200,
+      pctPos1w: c.pctPos1w,
+      rsScore: rsNum,
+      leadScore: leadNum,
+      accelDelta: accelDelta,
+      themeScore: themeScore
+    }, saved);
+
+    let activePhase = evalRes.rawPhase;
+    let sinceDate = dataDateStr;
+    let prevPhase = null;
+    let prevPhaseDate = null;
+
+    if (!c.isGeneric && c.total >= 2) {
+      if (!saved) {
+        phaseHistStore[c.name] = {
+          phase: activePhase,
+          sinceDate: dataDateStr,
+          prevPhase: null,
+          prevDate: null,
+          pendingPhase: null,
+          pendingCount: 0
+        };
+        phaseHistDirty = true;
+      } else if (saved.phase === activePhase) {
+        sinceDate = saved.sinceDate || dataDateStr;
+        prevPhase = saved.prevPhase || null;
+        prevPhaseDate = saved.prevDate || null;
+        if (saved.pendingPhase) {
+          saved.pendingPhase = null;
+          saved.pendingCount = 0;
+          phaseHistDirty = true;
+        }
+      } else {
+        // Require 2-observation confirmation to prevent isolated daily flips
+        const needConfirm = (saved.phase === 'LEADING_STRONG' || saved.phase === 'LEADING_CONSOLIDATING') && activePhase === 'WEAKENING';
+        const nextCount = (saved.pendingPhase === activePhase) ? ((saved.pendingCount || 0) + 1) : 1;
+        if (!needConfirm || nextCount >= 2) {
+          prevPhase = saved.phase;
+          prevPhaseDate = saved.sinceDate || dataDateStr;
+          sinceDate = dataDateStr;
+          phaseHistStore[c.name] = {
+            phase: activePhase,
+            sinceDate: dataDateStr,
+            prevPhase: prevPhase,
+            prevDate: prevPhaseDate,
+            pendingPhase: null,
+            pendingCount: 0
+          };
+          phaseHistDirty = true;
+        } else {
+          // Hold previous phase pending confirmation
+          activePhase = saved.phase;
+          sinceDate = saved.sinceDate || dataDateStr;
+          prevPhase = saved.prevPhase || null;
+          prevPhaseDate = saved.prevDate || null;
+          saved.pendingPhase = evalRes.rawPhase;
+          saved.pendingCount = nextCount;
+          phaseHistDirty = true;
+        }
+      }
+    }
+
+    const meta = _SCC_PHASE_META[activePhase] || _SCC_PHASE_META.LEADING_CONSOLIDATING;
+    const prevMeta = prevPhase ? (_SCC_PHASE_META[prevPhase] || null) : null;
+
+    return Object.assign({}, c, {
+      rsScore: rsNum,
+      partScore: partNum,
+      leadScore: leadNum,
+      accelScore: accelScore != null ? accelScore : 0,
+      densityScore: c.densityScore != null ? c.densityScore : 0,
+      accelDelta: accelDelta,
+      themeScore: themeScore,
+      weakSignals: evalRes.weakSignals,
+      belowBothPct: evalRes.belowBothPct,
+      marketPhase: activePhase,
+      tier: meta.label,
+      tierBadge: meta.badge,
+      phaseDesc: meta.desc,
+      tierColor: meta.color,
+      tierBg: meta.bg,
+      tierBorder: meta.border,
+      phaseSinceDate: sinceDate,
+      prevPhaseLabel: prevMeta ? prevMeta.label : null,
+      prevPhaseDate: prevPhaseDate,
+      hasMissingHist: availMax < 100
+    });
+  });
+  if (phaseHistDirty) _sccSavePhaseHistory(phaseHistStore);
 
   _sccClustersCache = clusters;
   // Strictly filter cached tight symbols so only active Themes WL stocks remain
@@ -12000,15 +12618,21 @@ function sccRenderClusters() {
   const densityFilter = densitySelect ? densitySelect.value : 'all';
 
   const sortBySelect = document.getElementById('cluster-sort-by');
-  const sortBy = sortBySelect ? sortBySelect.value : 'pct1m';
+  const sortBy = sortBySelect ? sortBySelect.value : 'score';
 
+  const eligibleUniverse = _sccClustersCache.filter(c => !c.isGeneric);
   const allHighsCount = _sccUniverseStocks.filter(s => s.dist_high_1m_pct != null && s.dist_high_1m_pct <= 2.0).length;
   const allHighsEl = document.getElementById('cluster-all-highs-count');
   if (allHighsEl) allHighsEl.textContent = allHighsCount;
 
-  let filtered = _sccClustersCache.filter(c => {
+  let filtered = eligibleUniverse.filter(c => {
     if (c.total < minSize) return false;
 
+    if (densityFilter === 'leading_strong' && c.marketPhase !== 'LEADING_STRONG') return false;
+    if (densityFilter === 'leading_consolidating' && c.marketPhase !== 'LEADING_CONSOLIDATING') return false;
+    if (densityFilter === 'emerging' && c.marketPhase !== 'EMERGING') return false;
+    if (densityFilter === 'weakening' && c.marketPhase !== 'WEAKENING') return false;
+    if (densityFilter === 'leading' && c.marketPhase !== 'LEADING_STRONG' && c.marketPhase !== 'LEADING_CONSOLIDATING') return false;
     if (densityFilter === 'dense' && c.pct1m < 35) return false;
     if (densityFilter === 'super' && c.pct1m < 50) return false;
     if (densityFilter === 'lead52' && c.pct52w < 15) return false;
@@ -12016,22 +12640,27 @@ function sccRenderClusters() {
     if (query) {
       const matchInd = c.name.toLowerCase().includes(query);
       const matchSec = c.sector.toLowerCase().includes(query);
+      const matchTier = (c.tier || '').toLowerCase().includes(query);
       const matchStock = c.stocks.some(s => s.symbol.toLowerCase().includes(query) || s.company.toLowerCase().includes(query));
-      if (!matchInd && !matchSec && !matchStock) return false;
+      if (!matchInd && !matchSec && !matchTier && !matchStock) return false;
     }
 
     return true;
   });
 
   filtered.sort((a, b) => {
-    if (sortBy === 'pct1m') {
+    if (sortBy === 'score') {
+      return (b.themeScore - a.themeScore) || (b.accelScore - a.accelScore) || (b.total - a.total);
+    } else if (sortBy === 'accel') {
+      return (b.accelDelta - a.accelDelta) || (b.themeScore - a.themeScore);
+    } else if (sortBy === 'pct1m') {
       return (b.pct1m - a.pct1m) || (b.pct52w - a.pct52w) || (b.total - a.total);
     } else if (sortBy === 'pct52w') {
       return (b.pct52w - a.pct52w) || (b.pct1m - a.pct1m) || (b.total - a.total);
     } else if (sortBy === 'count1m') {
       return (b.h1m - a.h1m) || (b.pct1m - a.pct1m) || (b.total - a.total);
     } else if (sortBy === 'total') {
-      return (b.total - a.total) || (b.pct1m - a.pct1m);
+      return (b.total - a.total) || (b.themeScore - a.themeScore);
     } else if (sortBy === 'alpha') {
       return a.name.localeCompare(b.name);
     }
@@ -12048,33 +12677,34 @@ function sccRenderClusters() {
   }
 
   if (ribbon) {
-    const totalIndustries = _sccClustersCache.length;
+    const totalIndustries = eligibleUniverse.length;
     const qualClusters = filtered.length;
-    const univ52wCount = _sccUniverseStocks.filter(s => s.dist_52w_high != null && s.dist_52w_high <= 3.0).length;
-    const univTotal = _sccUniverseStocks.length || 3000;
-    const univ1mPct = ((allHighsCount / univTotal) * 100).toFixed(1);
-    const univ52wPct = ((univ52wCount / univTotal) * 100).toFixed(1);
+    const leadStrongCnt = filtered.filter(c => c.marketPhase === 'LEADING_STRONG').length;
+    const leadConsCnt = filtered.filter(c => c.marketPhase === 'LEADING_CONSOLIDATING').length;
+    const emergingCnt = filtered.filter(c => c.marketPhase === 'EMERGING').length;
+    const bench = window._sccBenchmarkInfo || { label: 'Nifty 500', perf_1m: 0, perf_3m: 0 };
+    const dateLabel = window._sccUniverseDate ? window._sccUniverseDate.slice(0, 10) : 'Latest';
 
     ribbon.innerHTML = `
       <div class="cluster-sum-card">
-        <span class="cluster-sum-label">Active Themes</span>
+        <span class="cluster-sum-label">Themes</span>
         <span class="cluster-sum-val" style="color:var(--text)">${qualClusters} <span style="font-size:11px;color:var(--dim);font-weight:400">of ${totalIndustries}</span></span>
-        <span class="cluster-sum-sub">Granular India themes</span>
+        <span class="cluster-sum-sub">${sccEscapeHtml(dateLabel)}</span>
       </div>
       <div class="cluster-sum-card">
-        <span class="cluster-sum-label">1-Month High Leaders</span>
-        <span class="cluster-sum-val" style="color:#34d399">${allHighsCount} <span style="font-size:11px;color:var(--dim);font-weight:400">(${univ1mPct}%)</span></span>
-        <span class="cluster-sum-sub">Stocks within 2% of 1M High</span>
+        <span class="cluster-sum-label">Phases</span>
+        <span class="cluster-sum-val" style="color:#34d399">${leadStrongCnt} <span style="font-size:11px;color:var(--teal);font-weight:700">/ ${leadConsCnt}</span> <span style="font-size:11px;color:#38bdf8;font-weight:700">/ ${emergingCnt}</span></span>
+        <span class="cluster-sum-sub">Strong · Consol · Emg</span>
       </div>
       <div class="cluster-sum-card">
-        <span class="cluster-sum-label">52-Week High Leaders</span>
-        <span class="cluster-sum-val" style="color:var(--teal)">${univ52wCount} <span style="font-size:11px;color:var(--dim);font-weight:400">(${univ52wPct}%)</span></span>
-        <span class="cluster-sum-sub">Stocks within 3% of 52W High</span>
+        <span class="cluster-sum-label">Nifty 500</span>
+        <span class="cluster-sum-val" style="font-size:13px;color:var(--teal)">1M: ${bench.perf_1m >= 0 ? '+' : ''}${bench.perf_1m}% · 3M: ${bench.perf_3m >= 0 ? '+' : ''}${bench.perf_3m}%</span>
+        <span class="cluster-sum-sub">6M: ${bench.perf_6m >= 0 ? '+' : ''}${bench.perf_6m}%</span>
       </div>
       <div class="cluster-sum-card">
         <span class="cluster-sum-label">Top Theme</span>
         <span class="cluster-sum-val" style="font-size:13px;color:var(--yellow);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${filtered[0] ? sccEscapeHtml(filtered[0].name) : 'None'}</span>
-        <span class="cluster-sum-sub">${filtered[0] ? (filtered[0].pct1m + '% at 1M High (' + filtered[0].h1m + '/' + filtered[0].total + ')') : '—'}</span>
+        <span class="cluster-sum-sub">${filtered[0] ? (filtered[0].themeScore + '/100 · ' + filtered[0].tier) : '—'}</span>
       </div>
     `;
   }
@@ -12091,8 +12721,13 @@ function sccRenderClusters() {
   filtered.forEach((c, idx) => {
     const rank = idx + 1;
     const rankClass = rank === 1 ? 'top1' : (rank <= 3 ? 'top3' : '');
-    const isExpanded = _sccClusterExpandedMap[c.name] !== undefined ? _sccClusterExpandedMap[c.name] : (rank <= 4);
+    const isExpanded = _sccClusterExpandedMap[c.name] !== undefined ? _sccClusterExpandedMap[c.name] : (rank === 1);
     const safeId = 'cluster-chips-' + idx;
+    const scoreCol = c.themeScore >= 65 ? '#34d399' : (c.themeScore >= 45 ? '#fbbf24' : '#f87171');
+    const accelSign = c.accelDelta > 0 ? '+' : '';
+    const rel1mTxt = c.ex1m != null ? `${c.ex1m >= 0 ? '+' : ''}${c.ex1m}%` : 'N/A';
+    const rel3mTxt = c.ex3m != null ? `${c.ex3m >= 0 ? '+' : ''}${c.ex3m}%` : 'N/A';
+    const rel6mTxt = c.ex6m != null ? `${c.ex6m >= 0 ? '+' : ''}${c.ex6m}%` : 'N/A';
 
     html += `
       <div class="cluster-card" id="cluster-card-${idx}">
@@ -12103,37 +12738,18 @@ function sccRenderClusters() {
           <div class="cluster-card-title-col">
             <div class="cluster-industry-name">
               <span>${sccEscapeHtml(c.name)}</span>
-              ${c.sector ? `<span class="cluster-sector-pill">${sccEscapeHtml(c.sector)}</span>` : ''}
-            </div>
-            <div class="cluster-meta-sub">
-              <span class="cluster-total-badge">${c.total} Stocks in Theme</span>
-              <span class="cluster-sep">·</span>
-              <span class="cluster-stat-pill mint">🔥 ${c.h1m} (${c.pct1m}%) at 1M High</span>
-              <span class="cluster-sep">·</span>
-              <span class="cluster-stat-pill teal">⭐ ${c.h52w} (${c.pct52w}%) at 52W High</span>
-              <span class="cluster-sep">·</span>
-              <span class="cluster-stat-pill" style="color:#c084fc;background:rgba(192,132,252,0.14);border:1px solid rgba(192,132,252,0.35);font-weight:700;" title="${c.rs80 || 0} of ${c.total} stocks (${c.pctRs80 || 0}%) with RS > 80">⚡ RS>80: ${c.rs80 || 0} (${c.pctRs80 || 0}%)</span>
-              <span class="cluster-stat-pill" style="color:#38bdf8;background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.32);font-weight:700;" title="${c.rs70 || 0} of ${c.total} stocks (${c.pctRs70 || 0}%) with RS > 70">RS>70: ${c.rs70 || 0} (${c.pctRs70 || 0}%)</span>
-              <span class="cluster-sep">·</span>
-              ${[
-                { lbl: '>20E', cnt: c.above20 || 0, pct: c.pct20 || 0 },
-                { lbl: '>50S', cnt: c.above50 || 0, pct: c.pct50 || 0 },
-                { lbl: '>200S', cnt: c.above200 || 0, pct: c.pct200 || 0 },
-              ].map(m => {
-                const col = m.pct >= 70 ? '#4ade80' : (m.pct >= 45 ? '#fbbf24' : '#f87171');
-                const bg = m.pct >= 70 ? 'rgba(74,222,128,0.12)' : (m.pct >= 45 ? 'rgba(251,191,36,0.12)' : 'rgba(248,113,113,0.12)');
-                const bdr = m.pct >= 70 ? 'rgba(74,222,128,0.3)' : (m.pct >= 45 ? 'rgba(251,191,36,0.3)' : 'rgba(248,113,113,0.3)');
-                return `<span class="cluster-stat-pill" style="color:${col};background:${bg};border:1px solid ${bdr};font-weight:700;" title="${m.cnt} of ${c.total} stocks (${m.pct}%) above ${m.lbl.slice(1)}">${m.lbl}: ${m.cnt} (${m.pct}%)</span>`;
-              }).join('')}
+              <span style="font-size:11px;font-weight:500;color:var(--dim);">(${c.total})${c.sector ? ' · ' + sccEscapeHtml(c.sector) : ''}</span>
             </div>
           </div>
           
           <div class="cluster-card-actions">
+            <span class="cluster-tier-pill" style="color:${c.tierColor};background:${c.tierBg};border:1px solid ${c.tierBorder};" title="${sccEscapeHtml(c.phaseDesc || c.tier)}${c.prevPhaseLabel ? ' · Prev: ' + c.prevPhaseLabel + ' (' + c.prevPhaseDate + ')' : ''}">${c.tierBadge}</span>
+            <span class="cluster-score-pill" style="color:${scoreCol};border-color:${scoreCol}55;" title="Theme Strength Score (0–100)">${c.themeScore.toFixed(1)}<span style="font-size:9px;opacity:.7">/100</span></span>
             <button class="cluster-btn-action" style="padding:4px 9px;font-size:10px;background:rgba(45,212,191,0.14);color:var(--teal,#2dd4bf);border:1px solid rgba(45,212,191,0.3);border-radius:4px;cursor:pointer;font-weight:700;display:inline-flex;align-items:center;gap:4px;" onclick="event.stopPropagation(); sccOpenThemeInChart(${idx})" title="Scan this Theme in Charts">
-              📈 Chart (${c.stocks.length})
+              📈 Chart
             </button>
-            <button class="cluster-btn-copy" onclick="event.stopPropagation(); sccCopyClusterTv(${idx})" title="Copy TradingView Watchlist for this Industry">
-              📋 Copy TV (${c.total})
+            <button class="cluster-btn-copy" onclick="event.stopPropagation(); sccCopyClusterTv(${idx})" title="Copy TradingView Watchlist for this Theme">
+              📋 Copy TV
             </button>
             <button class="cluster-btn-expand" onclick="event.stopPropagation(); sccToggleClusterChips(${idx})" title="Toggle Constituent Stocks">
               <span id="cluster-arrow-${idx}" style="display:inline-block; transition:transform 0.2s; transform:${isExpanded ? 'rotate(180deg)' : 'rotate(0deg)'}">▼</span>
@@ -12141,27 +12757,61 @@ function sccRenderClusters() {
           </div>
         </div>
 
-        <div class="cluster-bar-container" title="1-Month Highs: ${c.pct1m}% | 52-Week Highs: ${c.pct52w}%">
-          <div class="cluster-bar-track">
-            <div class="cluster-bar-fill-52w" style="width: ${Math.min(100, c.pct52w)}%;"></div>
-            <div class="cluster-bar-fill-1m" style="width: ${Math.max(0, Math.min(100, c.pct1m - c.pct52w))}%;"></div>
+        <div class="cluster-kpi-strip">
+          <div class="cluster-kpi-cell" title="Equal-weight excess return vs Nifty 500 (1M ${rel1mTxt} · 3M ${rel3mTxt} · 6M ${rel6mTxt})">
+            <div class="cluster-kpi-top"><span class="cluster-kpi-lbl">RS vs N500</span><span class="cluster-kpi-pts" style="color:var(--teal)">${c.rsScore}<em>/30</em></span></div>
+            <div class="cluster-kpi-sub">1M ${rel1mTxt} · 3M ${rel3mTxt}</div>
+          </div>
+          <div class="cluster-kpi-cell" title="Market Participation: % >50 MA (60%) & % >200 MA (40%)">
+            <div class="cluster-kpi-top"><span class="cluster-kpi-lbl">Breadth</span><span class="cluster-kpi-pts" style="color:${c.pct50 >= 60 ? '#4ade80' : (c.pct50 >= 40 ? '#fbbf24' : '#f87171')}">${c.partScore}<em>/25</em></span></div>
+            <div class="cluster-kpi-sub">&gt;50MA ${c.pct50}% · &gt;200MA ${c.pct200}%</div>
+          </div>
+          <div class="cluster-kpi-cell" title="Price Leadership: within 2% of 1M High (${c.h1m}/${c.n1mDist}) & within 3% of 52W High (${c.h52w}/${c.n52wDist})">
+            <div class="cluster-kpi-top"><span class="cluster-kpi-lbl">Price Highs</span><span class="cluster-kpi-pts" style="color:#34d399">${c.leadScore}<em>/20</em></span></div>
+            <div class="cluster-kpi-sub">1M ${c.pct1m}% · 52W ${c.pct52w}%</div>
+          </div>
+          <div class="cluster-kpi-cell" title="Momentum Acceleration (RS + 50MA Breadth + Participation)${c.delta50 != null ? ' · Δ50MA: ' + (c.delta50 >= 0 ? '+' : '') + c.delta50 + '%' : ''}">
+            <div class="cluster-kpi-top"><span class="cluster-kpi-lbl">Momentum</span><span class="cluster-kpi-pts" style="color:${c.accelDelta >= 0 ? '#38bdf8' : '#f87171'}">${c.accelScore}<em>/15</em></span></div>
+            <div class="cluster-kpi-sub">Accel ${accelSign}${c.accelDelta}</div>
+          </div>
+          <div class="cluster-kpi-cell" title="Leadership Density: RS ≥ 90 (${c.pctRs90}%) & RS 80–89 (${c.pctRs80_89}%)">
+            <div class="cluster-kpi-top"><span class="cluster-kpi-lbl">RS Density</span><span class="cluster-kpi-pts" style="color:#c084fc">${c.densityScore}<em>/10</em></span></div>
+            <div class="cluster-kpi-sub">≥90: ${c.rs90} · 80s: ${c.rs80_89}</div>
           </div>
         </div>
 
-        <div class="cluster-chips-panel" id="${safeId}" style="display: ${isExpanded ? 'flex' : 'none'};">
-          ${c.stocks.map(s => {
+        <div class="cluster-chips-panel" id="${safeId}" style="display: ${isExpanded ? 'grid' : 'none'};">
+          ${c.stocks.map((s, sIdx) => {
       const chipClass = s.is52w ? 'leader-52w' : (s.is1m ? 'leader-1m' : 'base');
-      const distLabel = s.is52w ? `⭐ 52W (-${s.dist_52w.toFixed(1)}%)` : (s.is1m ? `🔥 1M (-${s.dist_1m.toFixed(1)}%)` : `-${s.dist_1m.toFixed(1)}% 1M`);
+      const freshLabel = s.is52w ? `52W -${s.dist_52w.toFixed(1)}%` : (s.is1m ? `1M -${s.dist_1m.toFixed(1)}%` : `-${s.dist_1m.toFixed(1)}% 1M`);
+      const rsBadge = s.rs_rating != null ? `<span class="cluster-chip-rs" style="color:${s.rs_rating >= 90 ? '#c084fc' : (s.rs_rating >= 80 ? '#38bdf8' : 'var(--dim)')}">RS ${s.rs_rating}</span>` : '';
+      const dmaColor = s.dmaStatus === 'ABOVE_200' ? '#4ade80' : (s.dmaStatus === 'ABOVE_50_BELOW_200' || s.dmaStatus === 'ABOVE_50_IPO' ? '#fbbf24' : '#f87171');
+      const shortMa = s.dmaStatus === 'ABOVE_200' ? '&gt;200MA'
+        : (s.dmaStatus === 'ABOVE_50_BELOW_200' ? '&gt;50MA (&lt;200)'
+          : (s.dmaStatus === 'ABOVE_50_IPO' ? '&gt;50MA (IPO)'
+            : (s.dmaStatus === 'BELOW_50_200' ? '&lt;50/200MA' : 'IPO (&lt;50d)')));
+      const ipoTag = s.is_ipo ? `<span class="cluster-chip-setup">IPO</span>` : '';
       const chgSign = s.change_pct >= 0 ? '+' : '';
       const chgClass = s.change_pct >= 0 ? 'pos' : 'neg';
       const priceStr = s.price ? '₹' + s.price.toLocaleString('en-IN', { maximumFractionDigits: 1 }) : '';
       return `
               <div class="cluster-stock-chip ${chipClass}" 
                    onclick="sccClusterChipClick('${s.symbol}', event)"
-                   title="${sccEscapeHtml(s.company)} · ${priceStr} (${chgSign}${s.change_pct.toFixed(2)}%) · Click to scan chart">
-                <span class="cluster-chip-sym">${s.symbol}</span>
-                <span class="cluster-chip-dist">${distLabel}</span>
-                <span class="cluster-chip-chg ${chgClass}">${chgSign}${s.change_pct.toFixed(1)}%</span>
+                   title="#${sIdx + 1} ${sccEscapeHtml(s.company)} · ${priceStr} (${chgSign}${s.change_pct.toFixed(2)}%) · ${s.dmaLabel}">
+                <div class="cluster-chip-row1">
+                  <div class="cluster-chip-left">
+                    <span class="cluster-chip-sym">${s.symbol}</span>
+                    ${ipoTag}
+                  </div>
+                  <div class="cluster-chip-left">
+                    ${rsBadge}
+                    <span class="cluster-chip-chg ${chgClass}">${chgSign}${s.change_pct.toFixed(1)}%</span>
+                  </div>
+                </div>
+                <div class="cluster-chip-row2">
+                  <span class="cluster-chip-dma" style="color:${dmaColor};">${shortMa}</span>
+                  <span class="cluster-chip-dist">${freshLabel}</span>
+                </div>
               </div>
             `;
     }).join('')}
@@ -12238,7 +12888,7 @@ function sccToggleClusterChips(idx) {
   const arrow = document.getElementById('cluster-arrow-' + idx);
   if (!panel) return;
   const isHidden = panel.style.display === 'none';
-  panel.style.display = isHidden ? 'flex' : 'none';
+  panel.style.display = isHidden ? 'grid' : 'none';
   _sccClusterExpandedMap[c.name] = isHidden;
   if (arrow) {
     arrow.style.transform = isHidden ? 'rotate(180deg)' : 'rotate(0deg)';
@@ -12398,15 +13048,14 @@ function sccRenderDashboardWidget(data) {
     }
   }
 
-  // 2. Top Breakout Clusters
+  // 2. Top Leading Themes (no mandatory fresh-high requirement)
   if (topClustEl) {
     if (!_sccClustersCache || !_sccClustersCache.length) {
       if (typeof sccComputeClusters === 'function') sccComputeClusters();
     }
-    const clusters = (_sccClustersCache || []).filter(c => c.total >= 3 && (c.h1m > 0 || c.h52w > 0)).sort((a, b) => {
-      if (b.pct1m !== a.pct1m) return b.pct1m - a.pct1m;
-      return b.h1m - a.h1m;
-    });
+    const clusters = (_sccClustersCache || [])
+      .filter(c => !c.isGeneric && c.total >= 3)
+      .sort((a, b) => ((b.themeScore || 0) - (a.themeScore || 0)) || (b.pct1m - a.pct1m) || (b.total - a.total));
 
     if (clusters && clusters.length) {
       const top3 = clusters.slice(0, 3);
@@ -12419,9 +13068,10 @@ function sccRenderDashboardWidget(data) {
         const chipsHtml = topStocks.map(s => {
           const chipColor = s.is52w ? 'var(--teal)' : (s.is1m ? '#34d399' : 'var(--text)');
           const chipBorder = s.is52w ? 'rgba(45,212,191,0.35)' : (s.is1m ? 'rgba(52,211,153,0.35)' : 'var(--border)');
+          const rsTxt = s.rs_rating != null ? ` · RS ${s.rs_rating}` : '';
           return `<span onclick="sccClusterChipClick('${s.symbol}')"
                         style="cursor:pointer;font-size:9px;font-family:var(--mono);font-weight:700;color:${chipColor};background:var(--bg);border:1px solid ${chipBorder};padding:1px 5px;border-radius:3px;"
-                        title="${s.symbol}: ₹${s.price} (${s.change_pct >= 0 ? '+' : ''}${s.change_pct}%) · Click for chart">${s.symbol}</span>`;
+                        title="${s.symbol}: ₹${s.price} (${s.change_pct >= 0 ? '+' : ''}${s.change_pct}%)${rsTxt} · ${s.dmaLabel || ''} · Click for chart">${s.symbol}</span>`;
         }).join('');
 
         return `
@@ -12430,11 +13080,12 @@ function sccRenderDashboardWidget(data) {
             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
               <div style="display:flex;align-items:center;gap:6px;min-width:0;flex:1;">
                 ${rankBadge}
-                <a href="sectors.html?tab=clusters" target="_blank" style="font-weight:700;color:var(--text);font-size:11px;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${c.name} (${c.sector})">${c.name}</a>
+                <a href="sectors.html?tab=clusters" target="_blank" style="font-weight:700;color:var(--text);font-size:11px;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${c.name} (${c.sector}) · ${c.phaseDesc || c.tier}">${c.name}</a>
               </div>
-              <div style="display:flex;align-items:center;gap:4px;font-family:var(--mono);font-size:10px;">
-                <span style="color:#34d399;font-weight:700;">${c.pct1m}%</span>
-                <span style="color:var(--dim);">(${c.h1m}/${c.total})</span>
+              <div style="display:flex;align-items:center;gap:5px;font-family:var(--mono);font-size:10px;flex-shrink:0;">
+                <span style="font-size:9px;font-weight:700;padding:1px 5px;border-radius:3px;color:${c.tierColor || '#34d399'};background:${c.tierBg || 'rgba(52,211,153,0.12)'};border:1px solid ${c.tierBorder || 'rgba(52,211,153,0.3)'};" title="${c.phaseDesc || c.tier}">${c.tier || 'LEADING'}</span>
+                <span style="color:var(--text);font-weight:800;" title="Theme Strength Score">${c.themeScore != null ? c.themeScore.toFixed(0) : c.pct1m}/100</span>
+                <span style="color:var(--dim);">(${c.total})</span>
               </div>
             </div>
             <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding-left:22px;">
@@ -12444,7 +13095,7 @@ function sccRenderDashboardWidget(data) {
         `;
       }).join('');
     } else {
-      topClustEl.innerHTML = `<div style="font-size:11px;color:var(--dim);padding:8px 0;text-align:center">No active clusters found</div>`;
+      topClustEl.innerHTML = `<div style="font-size:11px;color:var(--dim);padding:8px 0;text-align:center">No qualified themes found</div>`;
     }
   }
 }
@@ -12646,8 +13297,10 @@ async function triggerHomePageSync(btn, isSilent = false) {
     }
   } catch (eFunda) { }
 
+  const isFileProto = (window.location.protocol === 'file:');
   try {
-    const storeResp = await fetch('exact_quarterly_financials.json?t=' + Date.now());
+    const storeUrl = isFileProto ? 'http://localhost:9090/exact_quarterly_financials.json?t=' + Date.now() : 'exact_quarterly_financials.json?t=' + Date.now();
+    const storeResp = await fetch(storeUrl);
     if (storeResp && storeResp.ok) {
       const updatedStore = await storeResp.json();
       window.EXACT_QUARTERLY_DATA = updatedStore;
@@ -12656,7 +13309,8 @@ async function triggerHomePageSync(btn, isSilent = false) {
   } catch (eStore) { }
 
   try {
-    const rResp = await fetch('radar_fundamentals.json?t=' + Date.now());
+    const radarUrl = isFileProto ? 'http://localhost:9090/radar_fundamentals.json?t=' + Date.now() : 'radar_fundamentals.json?t=' + Date.now();
+    const rResp = await fetch(radarUrl);
     if (rResp && rResp.ok) {
       const updatedRadar = await rResp.json();
       window.RADAR_FUNDAMENTALS = updatedRadar;

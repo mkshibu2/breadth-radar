@@ -469,11 +469,13 @@ def parse_and_save(rows):
     out_json = out_dir / 'screener_stocks.json'
     out_js = out_dir / 'screener_stocks.js'
 
+    benchmark_info = fetch_nifty500_benchmark()
     ipo_total = core_and_ipo_count + ipo_only_count
     payload = {
         'generated_at': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
         'total_stocks': len(records),
         'market': 'NSE India',
+        'benchmark': benchmark_info,
         'universe_summary': {
             'core_only': core_only_count,
             'core_and_ipo': core_and_ipo_count,
@@ -526,6 +528,40 @@ def parse_and_save(rows):
     if pp_matches:
         print(f"Sample matches: {', '.join(pp_matches[:15])}")
     return True
+
+def fetch_nifty500_benchmark():
+    """Fetch Nifty 500 (NSE:CNX500) 1M, 3M, 6M returns from TradingView Scanner."""
+    payload = {
+        "symbols": {"tickers": ["NSE:CNX500"], "query": {"types": []}},
+        "columns": ["name", "close", "Perf.1M", "Perf.3M", "Perf.6M", "Perf.Y"]
+    }
+    try:
+        req = urllib.request.Request(
+            TV_SCANNER_URL,
+            data=json.dumps(payload).encode('utf-8'),
+            headers={
+                "Content-Type": "application/json",
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+            },
+            method="POST"
+        )
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            res = json.loads(resp.read().decode('utf-8'))
+            data = res.get('data', [])
+            if data and len(data[0].get('d', [])) >= 5:
+                d = data[0]['d']
+                return {
+                    'symbol': 'NIFTY 500',
+                    'close': round(float(d[1]), 2) if d[1] is not None else None,
+                    'perf_1m': round(float(d[2]), 2) if d[2] is not None else None,
+                    'perf_3m': round(float(d[3]), 2) if d[3] is not None else None,
+                    'perf_6m': round(float(d[4]), 2) if d[4] is not None else None,
+                    'perf_1y': round(float(d[5]), 2) if len(d) > 5 and d[5] is not None else None,
+                }
+    except Exception as e:
+        print(f"⚠️ Could not fetch Nifty 500 benchmark: {e}")
+    return None
+
 
 def main():
     rows = fetch_data()
