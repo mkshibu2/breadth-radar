@@ -171,30 +171,33 @@ export default {
       const raw = (url.searchParams.get('symbols') || '').trim();
       if (!raw) return jsonResponse({ ok: false, error: 'Missing symbols' }, 400);
       const syms = Array.from(new Set(
-        raw.split(',').map((s) => s.trim().toUpperCase().replace(/\.(NS|BO)$/i, '')).filter(Boolean)
+        raw.split(',').map((s) => s.trim().toUpperCase().replace(/^(NSE|BSE):/i, '').replace(/\.(NS|BO)$/i, '').replace(/_/g, '-')).filter(Boolean)
       )).slice(0, 50);
       const prices = {};
       await Promise.all(syms.map(async (sym) => {
-        try {
-          const yfRes = await fetch(
-            `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym + '.NS')}?range=5d&interval=1d`,
-            { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' } }
-          );
-          if (!yfRes.ok) return;
-          const yfJson = await yfRes.json();
-          const result = yfJson && yfJson.chart && yfJson.chart.result && yfJson.chart.result[0];
-          const meta = result && result.meta;
-          let price = meta && meta.regularMarketPrice != null ? Number(meta.regularMarketPrice) : null;
-          if ((price == null || !isFinite(price)) && result && result.indicators && result.indicators.quote && result.indicators.quote[0]) {
-            const closes = result.indicators.quote[0].close || [];
-            for (let i = closes.length - 1; i >= 0; i--) {
-              if (closes[i] != null && isFinite(Number(closes[i]))) { price = Number(closes[i]); break; }
+        for (const sfx of ['.NS', '.BO']) {
+          try {
+            const yfRes = await fetch(
+              `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym + sfx)}?range=5d&interval=1d`,
+              { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' } }
+            );
+            if (!yfRes.ok) continue;
+            const yfJson = await yfRes.json();
+            const result = yfJson && yfJson.chart && yfJson.chart.result && yfJson.chart.result[0];
+            const meta = result && result.meta;
+            let price = meta && meta.regularMarketPrice != null ? Number(meta.regularMarketPrice) : null;
+            if ((price == null || !isFinite(price)) && result && result.indicators && result.indicators.quote && result.indicators.quote[0]) {
+              const closes = result.indicators.quote[0].close || [];
+              for (let i = closes.length - 1; i >= 0; i--) {
+                if (closes[i] != null && isFinite(Number(closes[i]))) { price = Number(closes[i]); break; }
+              }
             }
-          }
-          if (price != null && isFinite(price) && price > 0) {
-            prices[sym] = Math.round(price * 100) / 100;
-          }
-        } catch (e) { }
+            if (price != null && isFinite(price) && price > 0) {
+              prices[sym] = Math.round(price * 100) / 100;
+              break;
+            }
+          } catch (e) { }
+        }
       }));
       return jsonResponse({ ok: true, prices });
     }
