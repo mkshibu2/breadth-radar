@@ -61,17 +61,15 @@ jobs:
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           
           # Stage the JSON/JS sidecars required for Sector Command & Themes breadth tracking
-          git add sector_breadth.json
-          git add sector_stocks.json
-          git add screener_stocks.js
-          [ -f screener_stocks.json ] && git add screener_stocks.json
-          [ -f eod_breadth_latest.json ] && git add eod_breadth_latest.json
-          [ -f nse_equity_l.csv ] && git add nse_equity_l.csv
+          git add sector_breadth.json sector_stocks.json screener_stocks.js
+          if [ -f screener_stocks.json ]; then git add screener_stocks.json; fi
+          if [ -f eod_breadth_latest.json ]; then git add eod_breadth_latest.json; fi
+          if [ -f nse_equity_l.csv ]; then git add nse_equity_l.csv; fi
 
           # FIX 4: Only commit and push IF there are actual changes (Prevents 128)
           if ! git diff --cached --quiet; then
             git commit -m "📊 Auto-updated VCP Scanner Results"
-            git pull --rebase --autostash origin main
+            git pull --rebase --autostash -X theirs origin main
             git push
             echo "✅ Changes pushed to GitHub successfully."
           else
