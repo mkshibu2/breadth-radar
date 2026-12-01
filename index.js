@@ -9485,6 +9485,11 @@ window.addEventListener('popstate', () => {
 });
 
 function maxChartChangeTimeframe(interval) {
+  const tile = (_maxChartLayout !== '1' && _activeLayoutTile) ? _activeLayoutTile : 1;
+  if (typeof maxChartSetTileTimeframe === 'function') {
+    maxChartSetTileTimeframe(tile, interval);
+    return;
+  }
   _sdChartsInterval = interval;
   const sel = document.getElementById('max-chart-timeframe');
   if (sel && sel.value !== interval) sel.value = interval;
@@ -9819,8 +9824,36 @@ window.loadSeedIntoModal = loadSeedIntoModal;
 let _maxChartLayout = '1'; // '1', '2h', '2v', '4'
 let _activeLayoutTile = 1; // 1, 2, 3, or 4
 let _layoutSymbols = ['SHYAMMETL', 'RELIANCE', 'TCS', 'HDFCBANK'];
+let _layoutTimeframes = ['D', 'D', 'D', 'D'];
 let _subLwCharts = [null, null, null, null]; // Sub-chart instances for tiles 2, 3, 4
 let _subLwSeries = [null, null, null, null];
+
+function _maxIntervalToRange(tf) {
+  if (tf === '15m') return { range: '60d', interval: '15m' };
+  if (tf === '1H') return { range: '730d', interval: '60m' };
+  if (tf === 'W') return { range: '10y', interval: '1wk' };
+  if (tf === 'M') return { range: 'max', interval: '1mo' };
+  return { range: '5y', interval: '1d' };
+}
+
+function maxChartSetTileTimeframe(tileNum, interval) {
+  const idx = Math.max(0, Math.min(3, (tileNum || 1) - 1));
+  _layoutTimeframes[idx] = interval;
+  if (tileNum === _activeLayoutTile || _maxChartLayout === '1') {
+    const sel = document.getElementById('max-chart-timeframe');
+    if (sel && sel.value !== interval) sel.value = interval;
+  }
+  if (tileNum === 1) {
+    _sdChartsInterval = interval;
+    const sym = _layoutSymbols[0] || _sdMaximizedChartSymbol;
+    if (sym) _maxFetchAndDraw(sym);
+    if (_maxChartLayout !== '1') maxChartAttachTileHeader(1, sym);
+  } else {
+    const sym = _layoutSymbols[idx];
+    if (sym) maxChartRenderSubTile(tileNum, sym);
+  }
+}
+window.maxChartSetTileTimeframe = maxChartSetTileTimeframe;
 
 // Set active layout tile (1, 2, 3, 4) with blue focus ring
 function maxChartSetActiveTile(tileNum) {
@@ -9843,6 +9876,9 @@ function maxChartSetActiveTile(tileNum) {
 
   // Update top header info to reflect active tile
   const sym = _layoutSymbols[tileNum - 1] || _sdMaximizedChartSymbol;
+  const tf = _layoutTimeframes[tileNum - 1] || 'D';
+  const tfSel = document.getElementById('max-chart-timeframe');
+  if (tfSel && tfSel.value !== tf) tfSel.value = tf;
   const maxSymbol = document.getElementById('max-chart-symbol');
   if (maxSymbol && sym) maxSymbol.textContent = sym;
   if (typeof getStockDetails === 'function') {
@@ -9921,18 +9957,24 @@ function maxChartSetLayout(layout) {
     if (h1) h1.style.display = 'none';
     maxChartSetActiveTile(1);
   } else if (layout === '2h') {
+    if (_sdMaximizedChartSymbol) _layoutSymbols[0] = _sdMaximizedChartSymbol.toUpperCase().replace('.NS', '');
+    _layoutTimeframes[0] = _sdChartsInterval || _layoutTimeframes[0] || 'D';
     c1.style.width = '50%'; c1.style.height = '100%'; c1.style.top = '0'; c1.style.left = '0';
     if (c2) { c2.style.display = 'block'; c2.style.width = '50%'; c2.style.height = '100%'; c2.style.top = '0'; c2.style.left = '50%'; c2.style.borderLeft = '1px solid #2a2e39'; }
     if (c3) c3.style.display = 'none';
     if (c4) c4.style.display = 'none';
     maxChartAttachTileHeader(1, _layoutSymbols[0]);
   } else if (layout === '2v') {
+    if (_sdMaximizedChartSymbol) _layoutSymbols[0] = _sdMaximizedChartSymbol.toUpperCase().replace('.NS', '');
+    _layoutTimeframes[0] = _sdChartsInterval || _layoutTimeframes[0] || 'D';
     c1.style.width = '100%'; c1.style.height = '50%'; c1.style.top = '0'; c1.style.left = '0';
     if (c2) { c2.style.display = 'block'; c2.style.width = '100%'; c2.style.height = '50%'; c2.style.top = '50%'; c2.style.left = '0'; c2.style.borderTop = '1px solid #2a2e39'; }
     if (c3) c3.style.display = 'none';
     if (c4) c4.style.display = 'none';
     maxChartAttachTileHeader(1, _layoutSymbols[0]);
   } else if (layout === '4') {
+    if (_sdMaximizedChartSymbol) _layoutSymbols[0] = _sdMaximizedChartSymbol.toUpperCase().replace('.NS', '');
+    _layoutTimeframes[0] = _sdChartsInterval || _layoutTimeframes[0] || 'D';
     c1.style.width = '50%'; c1.style.height = '50%'; c1.style.top = '0'; c1.style.left = '0';
     if (c2) { c2.style.display = 'block'; c2.style.width = '50%'; c2.style.height = '50%'; c2.style.top = '0'; c2.style.left = '50%'; c2.style.borderLeft = '1px solid #2a2e39'; }
     if (c3) { c3.style.display = 'block'; c3.style.width = '50%'; c3.style.height = '50%'; c3.style.top = '50%'; c3.style.left = '0'; c3.style.borderTop = '1px solid #2a2e39'; }
@@ -9988,10 +10030,16 @@ function maxChartAttachTileHeader(tileNum, symbol) {
   hdr.className = 'tv-tile-header ' + (tileNum === _activeLayoutTile ? 'active-tile' : '');
   hdr.onclick = e => { e.stopPropagation(); maxChartSetActiveTile(tileNum); };
 
+  const curTf = _layoutTimeframes[tileNum - 1] || 'D';
+  const tfOpts = ['15m', '1H', 'D', 'W', 'M'].map(tf =>
+    `<option value="${tf}"${tf === curTf ? ' selected' : ''}>${tf}</option>`
+  ).join('');
+
   hdr.innerHTML = '<button class="tv-tile-sym-btn" onclick="maxChartOpenTilePicker(' + tileNum + ', event)" title="Select stock for Tile ' + tileNum + '">' +
     '<span>' + symbol + '</span>' +
     '<svg width="7" height="5" viewBox="0 0 10 6"><path d="M0 0l5 6 5-6z" fill="currentColor"/></svg>' +
     '</button>' +
+    '<select class="tv-tile-tf-select" onclick="event.stopPropagation()" onchange="maxChartSetTileTimeframe(' + tileNum + ', this.value)" title="Timeframe for Tile ' + tileNum + '" style="background:rgba(15,23,42,0.85);color:#e2e8f0;border:1px solid rgba(255,255,255,0.14);border-radius:3px;font-size:10px;font-weight:700;padding:1px 4px;cursor:pointer;outline:none;">' + tfOpts + '</select>' +
     '<button class="tv-tile-nav-btn" onclick="maxChartTilePrevNext(' + tileNum + ', -1, event)" title="Previous Watchlist Stock">◀</button>' +
     '<button class="tv-tile-nav-btn" onclick="maxChartTilePrevNext(' + tileNum + ', 1, event)" title="Next Watchlist Stock">▶</button>';
 
@@ -10122,13 +10170,15 @@ async function maxChartRenderSubTile(tileNum, symbol) {
   _subLwSeries[tileNum] = series;
 
   try {
+    const tf = _layoutTimeframes[tileNum - 1] || 'D';
+    const { range, interval } = _maxIntervalToRange(tf);
     let candles;
     if (_chartDataSource === 'fyers') {
-      candles = await fetchFyersCandles(symbol, '1y', '1d').catch(() => fetchYfData(symbol, '1y', '1d'));
+      candles = await fetchFyersCandles(symbol, range, interval).catch(() => fetchYfData(symbol, range, interval));
     } else if (_chartDataSource === 'dhan') {
-      candles = await fetchDhanCandles(symbol, '1y', '1d').catch(() => fetchYfData(symbol, '1y', '1d'));
+      candles = await fetchDhanCandles(symbol, range, interval).catch(() => fetchYfData(symbol, range, interval));
     } else {
-      candles = await fetchYfData(symbol, '1y', '1d');
+      candles = await fetchYfData(symbol, range, interval);
     }
     if (candles && candles.length) {
       const clean = [];
@@ -10149,14 +10199,14 @@ async function maxChartRenderSubTile(tileNum, symbol) {
         syncWatchlistPriceInDom(symbol, lastC.close, chg, _chartDataSource || 'yf');
       }
       resetChartPriceScale(chart, 'right');
-      applyPreservedChartZoom(chart, clean.length, 'D');
+      applyPreservedChartZoom(chart, clean.length, tf);
       chart.subscribeDblClick(() => {
         resetChartPriceScale(chart, 'right');
-        applyPreservedChartZoom(chart, clean.length, 'D');
+        applyPreservedChartZoom(chart, clean.length, tf);
       });
       try {
         chart.timeScale().subscribeVisibleLogicalRangeChange(range => {
-          saveUserChartZoomPreference(range, clean.length, 'D');
+          saveUserChartZoomPreference(range, clean.length, tf);
           redrawChartDrawings();
         });
       } catch (e) { }
