@@ -64,6 +64,9 @@ jobs:
           git add sector_breadth.json
           git add sector_stocks.json
           git add screener_stocks.js
+          [ -f screener_stocks.json ] && git add screener_stocks.json
+          [ -f eod_breadth_latest.json ] && git add eod_breadth_latest.json
+          [ -f nse_equity_l.csv ] && git add nse_equity_l.csv
 
           # FIX 4: Only commit and push IF there are actual changes (Prevents 128)
           if ! git diff --cached --quiet; then

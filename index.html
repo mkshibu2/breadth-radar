@@ -268,13 +268,13 @@
 
       <div class="lp-panel">
         <div class="lp-panel-hdr">
-          <span>⚡ Live Momentum &amp; Stage 2 Leaders</span>
+          <span>⚡ Momentum &amp; Stage 2 Leaders</span>
           <a href="screener.html">Open Full Screener ↗</a>
         </div>
         <div class="lp-panel-body" style="padding:8px 14px;">
           <table class="lp-mini-table">
             <thead>
-              <tr><th>Symbol</th><th>Price</th><th>Chg%</th><th>3M%</th><th>RS</th></tr>
+              <tr><th>Symbol</th><th>Price</th><th>1M%</th><th>3M%</th><th>RS</th></tr>
             </thead>
             <tbody id="lp-leaders-tbody"></tbody>
           </table>
@@ -664,13 +664,13 @@
         var tb = document.getElementById('lp-leaders-tbody');
         if (tb) {
           tb.innerHTML = leaders.map(function (s) {
-            var chg = s.change_pct != null ? (s.change_pct >= 0 ? '+' : '') + s.change_pct.toFixed(1) + '%' : '—';
-            var cCol = (s.change_pct || 0) >= 0 ? '#4ade80' : '#f87171';
+            var p1m = s.perf_1m != null ? (s.perf_1m >= 0 ? '+' : '') + Number(s.perf_1m).toFixed(1) + '%' : '—';
+            var cCol = (s.perf_1m || 0) >= 0 ? '#4ade80' : '#f87171';
             var rs = rsMap[s.symbol.toUpperCase()] || '—';
             return '<tr onclick="window.location.href=\'screener.html?symbol=' + encodeURIComponent(s.symbol) + '\'" style="cursor:pointer;">'
               + '<td style="font-weight:700;color:#2dd4bf;">' + s.symbol + '</td>'
               + '<td>₹' + Number(s.price).toFixed(1) + '</td>'
-              + '<td style="color:' + cCol + ';">' + chg + '</td>'
+              + '<td style="color:' + cCol + ';">' + p1m + '</td>'
               + '<td style="color:#4ade80;">+' + Number(s.perf_3m || 0).toFixed(1) + '%</td>'
               + '<td><span class="rs-pill" style="background:rgba(74,222,128,0.16);color:#4ade80;">' + rs + '</span></td>'
               + '</tr>';
