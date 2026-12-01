@@ -4876,7 +4876,7 @@ function gdBuildPersonalPayload() {
     bsrQuick: bsrQuickLoad(),
     sccWatchlists: _sccWatchlists,
     sccSymbolFlags: _sccSymbolFlags,
-    sccWatchlistsUpdatedAt: parseInt(localStorage.getItem('_sccWatchlistsUpdatedAt') || '0', 10) || now,
+    sccWatchlistsUpdatedAt: parseInt(localStorage.getItem('_sccWatchlistsUpdatedAt') || '0', 10) || 0,
     chartDrawings: (typeof _chartDrawings === 'object' && _chartDrawings) ? _chartDrawings : {},
     chartDrawingsUpdatedAt: parseInt(localStorage.getItem('_chartDrawingsUpdatedAt') || '0', 10) || now
   };
@@ -4966,7 +4966,7 @@ function buildPayload() {
     srt: srtLoad(),
     sccWatchlists: _sccWatchlists,
     sccSymbolFlags: _sccSymbolFlags,
-    sccWatchlistsUpdatedAt: parseInt(localStorage.getItem('_sccWatchlistsUpdatedAt') || '0', 10) || now,
+    sccWatchlistsUpdatedAt: parseInt(localStorage.getItem('_sccWatchlistsUpdatedAt') || '0', 10) || 0,
     chartDrawings: (typeof _chartDrawings === 'object' && _chartDrawings) ? _chartDrawings : {},
     chartDrawingsUpdatedAt: parseInt(localStorage.getItem('_chartDrawingsUpdatedAt') || '0', 10) || now,
     fyersCreds: fyersCreds || null
@@ -7629,9 +7629,6 @@ let _sccChartSymbols = ['RELIANCE', 'TCS', 'INFY', 'HDFCBANK']; let _sccChartTim
     else if (actUpper === 'SHORTLIST') { if (typeof getShortlistSet === 'function') _sccWatchlistSymbols = Array.from(getShortlistSet()); }
   }
   const savedShowWl = localStorage.getItem('_sccShowWatchlist'); if (savedShowWl !== null) _sccShowWatchlist = savedShowWl === 'true';
-  if (!localStorage.getItem('_sccWatchlistsUpdatedAt')) {
-    localStorage.setItem('_sccWatchlistsUpdatedAt', Date.now().toString());
-  }
 } catch (e) { console.warn("Failed to load Chart tab / Watchlist localStorage preferences", e); }
 function sectorDrillGetCached() { if (_sectorStocksCache) return _sectorStocksCache; try { _sectorStocksCache = JSON.parse(localStorage.getItem(LS_SECTOR_STOCKS)) || null; return _sectorStocksCache; } catch (e) { return null; } }
 function sectorDrillSetCached(data) { _sectorStocksCache = data; try { localStorage.setItem(LS_SECTOR_STOCKS, JSON.stringify(data)); } catch (e) { } }
