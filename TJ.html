@@ -3474,7 +3474,8 @@
       { id: 'trades', label: 'Trade Log', icon: 'M4 5h16M4 12h16M4 19h10' },
       { id: 'ledger', label: 'Ledger', icon: 'M12 1v22m5-18H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6' },
       { id: 'multiyear', label: 'Multi-Year', icon: 'M3 3v18h18M7 15l4-6 4 3 5-8' },
-      { id: 'settings', label: 'Settings', icon: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z' }
+      { id: 'settings', label: 'Settings', icon: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z' },
+      { id: 'guide', label: 'User Guide', icon: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20M4 19.5V5a2 2 0 0 1 2-2h14v18H6.5a2.5 2.5 0 0 1-2.5-1.5Z' }
     ];
 
     function toggleMobileMenu(force) {
@@ -3562,6 +3563,10 @@
       ${n.label}
     </div>`).join('') + `
     <div style="margin: 12px 6px 6px; border-top: 1px solid var(--line-soft); padding-top: 10px;">
+      <a href="index.html" class="nav-item" style="text-decoration:none;display:flex;align-items:center;gap:8px;color:var(--sub);font-size:12px;margin-bottom:2px;">
+        <span style="width:16px;text-align:center;flex-shrink:0;">🏠</span>
+        <span style="font-weight:600;">Home ↗</span>
+      </a>
       <a href="dashboard.html" class="nav-item" style="text-decoration:none;display:flex;align-items:center;gap:8px;color:var(--sub);font-size:12px;">
         <img src="assets/m-radar-icon.png" style="width:16px;height:16px;border-radius:4px;flex-shrink:0;">
         <span style="font-weight:600;"><span style="color:#f59e0b">M.</span>Radar Dashboard ↗</span>
@@ -3629,6 +3634,83 @@
       if (STATE.view === 'ledger' || STATE.view === 'expenses') return renderLedger(host);
       if (STATE.view === 'multiyear') return renderMultiYear(host);
       if (STATE.view === 'settings') return renderSettings(host);
+      if (STATE.view === 'guide') return renderGuide(host);
+    }
+
+    function renderGuide(host) {
+      const cardStyle = 'background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:14px;';
+      const numStyle = 'display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:rgba(45,212,191,0.15);color:var(--teal);font-weight:700;font-size:12px;margin-right:8px;flex-shrink:0;';
+      host.innerHTML = `
+        <div style="max-width:860px;margin:0 auto;">
+          <div style="margin-bottom:18px;">
+            <h1 style="margin:0 0 6px;font-size:20px;">📖 M.Radar Trade Journal — Quick User Guide</h1>
+            <p style="margin:0;color:var(--sub);font-size:13px;">A simple 5-step guide to track your trades, manage risk, and review your trading performance.</p>
+          </div>
+
+          <div style="${cardStyle}">
+            <div style="display:flex;align-items:center;margin-bottom:8px;">
+              <span style="${numStyle}">1</span>
+              <h3 style="margin:0;font-size:14px;">First-Time Setup (1 Minute)</h3>
+            </div>
+            <ul style="margin:0;padding-left:34px;color:var(--sub);font-size:13px;line-height:1.7;">
+              <li><b>Save to Your Google Drive:</b> On the start screen (or <b>Settings</b>), click <b>Sign in with Google</b>. Your journal is saved privately in your own Google Drive inside <b>M.Radar / M.Radar Trade Journal</b>.</li>
+              <li><b>Set Capital &amp; Risk:</b> Open <b>Settings</b> (or <b>Ledger</b>) to enter your starting trading capital and default risk per trade (e.g. 1%–2%).</li>
+            </ul>
+          </div>
+
+          <div style="${cardStyle}">
+            <div style="display:flex;align-items:center;margin-bottom:8px;">
+              <span style="${numStyle}">2</span>
+              <h3 style="margin:0;font-size:14px;">Calculate Position Size Before Buying</h3>
+            </div>
+            <ul style="margin:0;padding-left:34px;color:var(--sub);font-size:13px;line-height:1.7;">
+              <li>Open <b>Position Calculator</b> from the left menu.</li>
+              <li>Enter your planned <b>Entry Price</b> and <b>Stop Loss</b> — the calculator tells you the exact number of shares to buy so a stop-loss hit stays within your risk limit.</li>
+              <li>Click <b>Send to Add Trade</b> when you take the trade.</li>
+            </ul>
+          </div>
+
+          <div style="${cardStyle}">
+            <div style="display:flex;align-items:center;margin-bottom:8px;">
+              <span style="${numStyle}">3</span>
+              <h3 style="margin:0;font-size:14px;">Log &amp; Manage Your Trades</h3>
+            </div>
+            <ul style="margin:0;padding-left:34px;color:var(--sub);font-size:13px;line-height:1.7;">
+              <li><b>Add Trade:</b> Enter the NSE symbol (e.g. <code>RELIANCE</code>), Buy Price, Quantity, Stop Loss, and Setup name.</li>
+              <li><b>Live Prices:</b> In <b>Trade Log</b>, click <b>📈 Fetch Google Finance Price</b> to update live CMP and open P&amp;L for all open positions.</li>
+              <li><b>Scale In / Exit:</b> Click any open trade row to add shares (pyramid), book partial/full profits, or trail your stop loss.</li>
+              <li><b>Dhan Import:</b> Use <b>Sync Dhan</b> or <b>Import Dhan CSV</b> in Trade Log to pull executed orders quickly.</li>
+            </ul>
+          </div>
+
+          <div style="${cardStyle}">
+            <div style="display:flex;align-items:center;margin-bottom:8px;">
+              <span style="${numStyle}">4</span>
+              <h3 style="margin:0;font-size:14px;">Track Capital &amp; Expenses</h3>
+            </div>
+            <ul style="margin:0;padding-left:34px;color:var(--sub);font-size:13px;line-height:1.7;">
+              <li>Use <b>Ledger</b> whenever you deposit or withdraw funds from your trading account, and to log brokerage/DP/platform charges so your net return stays accurate.</li>
+            </ul>
+          </div>
+
+          <div style="${cardStyle}">
+            <div style="display:flex;align-items:center;margin-bottom:8px;">
+              <span style="${numStyle}">5</span>
+              <h3 style="margin:0;font-size:14px;">Review Your Edge</h3>
+            </div>
+            <ul style="margin:0;padding-left:34px;color:var(--sub);font-size:13px;line-height:1.7;">
+              <li><b>Overview:</b> Check your Win Rate, Average R-Multiple, Profit Factor, Expectancy, and Setup performance.</li>
+              <li><b>Multi-Year:</b> Compare year-by-year returns and equity growth over time.</li>
+            </ul>
+          </div>
+
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">
+            <button class="btn primary" onclick="STATE.view='add';renderShell();">➕ Log Your First Trade</button>
+            <button class="btn" onclick="STATE.view='risk';renderShell();">📐 Open Position Calculator</button>
+            <button class="btn" onclick="STATE.view='settings';renderShell();">⚙ Open Settings</button>
+          </div>
+        </div>
+      `;
     }
 
     function computeEdgeMetrics() {
