@@ -13100,17 +13100,20 @@ function sccClusterChipClick(symbol, e) {
     window.open(url, '_blank');
     return;
   }
-  const sUpper = symbol.toUpperCase().replace('.NS', '');
+  const sUpper = symbol.toUpperCase().replace(/\.(NS|BO)$/i, '').trim();
+  if (typeof openMaximizedChart === 'function') {
+    openMaximizedChart(sUpper);
+    return;
+  }
   const sccChartPane = document.getElementById('scc-pane-chart');
   if (sccChartPane && typeof sccTab === 'function') {
     sccTab('chart');
-    if (typeof sccChartRenderPanel === 'function') sccChartRenderPanel(0, sUpper);
+    if (typeof _sccChartSymbols !== 'undefined' && Array.isArray(_sccChartSymbols)) {
+      _sccChartSymbols[0] = sUpper;
+    }
+    if (typeof sccChartRenderPanel === 'function') sccChartRenderPanel(0);
     if (typeof sccWatchlistRender === 'function') sccWatchlistRender();
     if (typeof showChartToast === 'function') showChartToast(`📊 Loaded <b>${sUpper}</b> in Chart`, '#2dd4bf');
-    return;
-  }
-  if (typeof openMaximizedChart === 'function') {
-    openMaximizedChart(sUpper);
     return;
   }
   const url = 'https://in.tradingview.com/chart/fZ5fwxUh/?symbol=NSE:' + encodeURIComponent(symbol);
