@@ -7,3 +7,6 @@ screener_stocks.json
 # Obsolete static report (now superseded by screener.html)
 vcp_scanner_results.html
 
+# Wrangler local cache & state
+cloudflare-worker/.wrangler/
+

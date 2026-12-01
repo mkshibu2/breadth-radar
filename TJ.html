@@ -1824,6 +1824,54 @@
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08) !important;
       border-color: var(--line) !important;
     }
+    .tj-ac-wrap {
+      position: relative;
+      flex: 1;
+      display: flex;
+      min-width: 0;
+    }
+    .tj-ac-list {
+      position: absolute;
+      top: calc(100% + 3px);
+      left: 0;
+      right: 0;
+      background: var(--panel);
+      border: 1px solid var(--gold-border, var(--line));
+      border-radius: 6px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+      max-height: 220px;
+      overflow-y: auto;
+      z-index: 9999;
+      display: none;
+    }
+    .tj-ac-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 10px;
+      cursor: pointer;
+      font-size: 12px;
+      border-bottom: 1px solid var(--line-soft);
+    }
+    .tj-ac-item:last-child { border-bottom: none; }
+    .tj-ac-item:hover, .tj-ac-item.active {
+      background: var(--gold-soft, rgba(212, 162, 78, 0.16));
+    }
+    .tj-ac-sym {
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 700;
+      color: var(--gold);
+      white-space: nowrap;
+    }
+    .tj-ac-name {
+      color: var(--sub);
+      font-size: 11px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      text-align: right;
+    }
   </style>
 </head>
 
@@ -6946,6 +6994,8 @@
         }
       }
 
+      attachTjStockAutocomplete('f_stock');
+
       $('#saveTradeBtn').onclick = async () => {
         const entryPrice = parseFloat($('#f_entryPrice').value);
         const slPrice = parseFloat($('#f_slPrice').value);
@@ -8948,6 +8998,8 @@
         }
         $('#r_out_risk').textContent = risk != null ? fmtRs(risk) : '—';
       }
+
+      attachTjStockAutocomplete('r_stock');
 
       $('#addWlBtn').onclick = async () => {
         const stock = $('#r_stock').value.trim().toUpperCase();
@@ -11571,9 +11623,190 @@
     });
 
     /* =========================================================================
+       STOCK SYMBOL AUTOCOMPLETE (NSE DATABASE)
+       ========================================================================= */
+    let _tjStockDb = null;
+    let _tjStockDbPromise = null;
+
+    function _tjEsc(s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function _tjParseCsvLine(line) {
+      const out = [];
+      let cur = '', inQ = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') inQ = !inQ;
+        else if (ch === ',' && !inQ) { out.push(cur.trim()); cur = ''; }
+        else cur += ch;
+      }
+      out.push(cur.trim());
+      return out;
+    }
+
+    function _tjMergeExistingStocks(map) {
+      const add = (sym, company) => {
+        const s = String(sym || '').trim().toUpperCase().replace(/\.(NS|BO)$/i, '');
+        if (!s || map.has(s)) return;
+        map.set(s, { symbol: s, company: company || '' });
+      };
+      if (window.SCREENER_DATA && Array.isArray(window.SCREENER_DATA.stocks)) {
+        window.SCREENER_DATA.stocks.forEach(x => add(x.symbol, x.company));
+      }
+      if (typeof STATE !== 'undefined') {
+        (STATE.trades || []).forEach(t => add(t.stock, ''));
+        (STATE.watchlist || []).forEach(w => add(w.stock, ''));
+      }
+    }
+
+    async function loadTjStockDb() {
+      if (_tjStockDb && _tjStockDb.length) return _tjStockDb;
+      if (_tjStockDbPromise) return _tjStockDbPromise;
+      _tjStockDbPromise = (async () => {
+        const map = new Map();
+        try {
+          const resp = await fetch('nse_equity_l.csv', { cache: 'force-cache' });
+          if (resp.ok) {
+            const text = await resp.text();
+            const lines = text.split(/\r?\n/);
+            for (let i = 1; i < lines.length; i++) {
+              if (!lines[i]) continue;
+              const cols = _tjParseCsvLine(lines[i]);
+              const sym = (cols[0] || '').toUpperCase();
+              const company = cols[1] || '';
+              if (sym && !map.has(sym)) map.set(sym, { symbol: sym, company });
+            }
+          }
+        } catch (e) { }
+        if (map.size === 0 && !window.SCREENER_DATA) {
+          await new Promise(res => {
+            const s = document.createElement('script');
+            s.src = 'screener_stocks.js';
+            s.async = true;
+            s.onload = res;
+            s.onerror = res;
+            document.head.appendChild(s);
+          });
+        }
+        _tjMergeExistingStocks(map);
+        _tjStockDb = Array.from(map.values()).sort((a, b) => a.symbol.localeCompare(b.symbol));
+        if (!_tjStockDb.length) _tjStockDbPromise = null;
+        return _tjStockDb;
+      })();
+      return _tjStockDbPromise;
+    }
+
+    function attachTjStockAutocomplete(inputId) {
+      const inp = typeof inputId === 'string' ? document.getElementById(inputId) : inputId;
+      if (!inp || inp.dataset.tjAcBound === '1') return;
+      inp.dataset.tjAcBound = '1';
+      inp.setAttribute('autocomplete', 'off');
+
+      const wrap = document.createElement('div');
+      wrap.className = 'tj-ac-wrap';
+      inp.parentNode.insertBefore(wrap, inp);
+      wrap.appendChild(inp);
+
+      const listEl = document.createElement('div');
+      listEl.className = 'tj-ac-list';
+      wrap.appendChild(listEl);
+
+      let matches = [];
+      let activeIdx = -1;
+
+      const hide = () => {
+        listEl.style.display = 'none';
+        activeIdx = -1;
+      };
+
+      const pick = (item) => {
+        if (!item) return;
+        inp.value = item.symbol;
+        hide();
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+        inp.dispatchEvent(new Event('change', { bubbles: true }));
+      };
+
+      const render = (items) => {
+        matches = items;
+        activeIdx = items.length ? 0 : -1;
+        if (!items.length) { hide(); return; }
+        listEl.innerHTML = items.map((it, idx) =>
+          `<div class="tj-ac-item${idx === activeIdx ? ' active' : ''}" data-idx="${idx}">` +
+          `<span class="tj-ac-sym">${_tjEsc(it.symbol)}</span>` +
+          `<span class="tj-ac-name">${_tjEsc(it.company || '')}</span>` +
+          `</div>`
+        ).join('');
+        listEl.style.display = 'block';
+        listEl.querySelectorAll('.tj-ac-item').forEach(row => {
+          row.addEventListener('mousedown', e => {
+            e.preventDefault();
+            const idx = parseInt(row.dataset.idx, 10);
+            pick(matches[idx]);
+          });
+        });
+      };
+
+      const updateHighlight = () => {
+        const rows = listEl.querySelectorAll('.tj-ac-item');
+        rows.forEach((r, idx) => r.classList.toggle('active', idx === activeIdx));
+        if (rows[activeIdx]) rows[activeIdx].scrollIntoView({ block: 'nearest' });
+      };
+
+      const search = async () => {
+        const q = inp.value.trim().toUpperCase();
+        if (!q) { hide(); return; }
+        const db = await loadTjStockDb();
+        const prefixSym = [], subSym = [], nameHit = [];
+        for (let i = 0; i < db.length; i++) {
+          const it = db[i];
+          if (it.symbol.startsWith(q)) prefixSym.push(it);
+          else if (it.symbol.includes(q)) subSym.push(it);
+          else if (it.company && it.company.toUpperCase().includes(q)) nameHit.push(it);
+          if (prefixSym.length >= 15) break;
+        }
+        const combined = prefixSym.concat(subSym, nameHit).slice(0, 15);
+        // Hide if exact single match already typed
+        if (combined.length === 1 && combined[0].symbol === q) { hide(); return; }
+        render(combined);
+      };
+
+      inp.addEventListener('input', search);
+      inp.addEventListener('focus', search);
+      inp.addEventListener('blur', () => setTimeout(hide, 150));
+      inp.addEventListener('keydown', e => {
+        if (listEl.style.display !== 'block' || !matches.length) return;
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          activeIdx = (activeIdx + 1) % matches.length;
+          updateHighlight();
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          activeIdx = (activeIdx - 1 + matches.length) % matches.length;
+          updateHighlight();
+        } else if (e.key === 'Enter' || e.key === 'Tab') {
+          if (activeIdx >= 0 && matches[activeIdx]) {
+            e.preventDefault();
+            e.stopPropagation();
+            pick(matches[activeIdx]);
+          }
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          hide();
+        }
+      });
+    }
+
+    /* =========================================================================
        BOOT
        ========================================================================= */
     (function init() {
+      loadTjStockDb();
       if (CONFIG && CONFIG.apiUrl && CONFIG.token) { boot(); }
       else { renderSetup(); }
     })();
