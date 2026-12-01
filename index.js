@@ -3520,10 +3520,17 @@ function sccWlPromptAddSection(targetSym) {
 
   if (!_sccWatchlists[_sccActiveWatchlist]) _sccWatchlists[_sccActiveWatchlist] = [];
   const list = _sccWatchlists[_sccActiveWatchlist];
-  if (targetSym) {
-    const idx = list.indexOf(targetSym);
+  const maxSymEl = document.getElementById('max-chart-symbol');
+  const maxChartSym = (maxSymEl && maxSymEl.offsetParent !== null) ? maxSymEl.textContent.trim() : '';
+  const panelSym = typeof sccChartGetSymbol === 'function' ? (sccChartGetSymbol(_sccActivePanelIndex) || '') : '';
+  const anchorSym = String(
+    targetSym || _sccWlLastSelectedSymbol || (_sccWlSelectedSymbols && _sccWlSelectedSymbols[0]) || maxChartSym || panelSym || ''
+  ).trim().toUpperCase().replace(/\.(NS|BO)$/i, '');
+
+  if (anchorSym) {
+    const idx = list.findIndex(x => typeof x === 'string' && x.toUpperCase() === anchorSym);
     if (idx !== -1) {
-      list.splice(idx, 0, rawSection);
+      list.splice(idx + 1, 0, rawSection);
     } else {
       list.push(rawSection);
     }
