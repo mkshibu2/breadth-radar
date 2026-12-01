@@ -16,6 +16,8 @@
     showVolMa: true,
     showVolVdu: true,
     showVolHvLabels: true,
+    volBarColor: false,
+    showVolRvol: true,
     // Status line & Overlays
     showLegend: true,
     showHud: true,
@@ -36,6 +38,9 @@
     bgColor: '#090b10',
     gridMode: 'both',
     gridColor: '#1e293b',
+    marginTop: 8,
+    marginBottom: 22,
+    marginRight: 5,
   };
 
   function getMradarChartSettings() {
@@ -90,7 +95,10 @@
       rightPriceScale: {
         visible: cs.showRightScale !== false,
         borderColor: borderColor,
-        scaleMargins: { top: 0.08, bottom: 0.22 },
+        scaleMargins: {
+          top: Math.max(0, Math.min(0.45, (cs.marginTop != null ? Number(cs.marginTop) : 8) / 100)),
+          bottom: Math.max(0, Math.min(0.45, (cs.marginBottom != null ? Number(cs.marginBottom) : 22) / 100)),
+        },
         autoScale: cs.autoScale !== false,
         alignLabels: true,
       },
@@ -98,6 +106,7 @@
         borderColor: borderColor,
         timeVisible: timeframe === '1H' || timeframe === '15m',
         secondsVisible: false,
+        rightOffset: Math.max(0, Number(cs.marginRight != null ? cs.marginRight : 5)),
       },
     };
   }
@@ -221,8 +230,11 @@
     return avgVol;
   }
 
-  function renderMradarVolumeOverlay(chart, cleanCandles, volScaleId, cs) {
+  function renderMradarVolumeOverlay(chart, cleanCandles, volScaleId, cs, priceSeries, containerEl) {
     const s = cs || getMradarChartSettings();
+    if (containerEl) {
+      containerEl.querySelectorAll('.mradar-rvol-badge').forEach(el => el.remove());
+    }
     const volSeries = chart.addHistogramSeries({
       priceFormat: { type: 'volume' },
       priceScaleId: volScaleId,
@@ -240,6 +252,31 @@
 
     const avgVol50 = _ccCalcAvgVol(cleanCandles, 50);
 
+    const renderRvolBadge = () => {
+      if (s.showVolRvol === false || !containerEl || !cleanCandles.length) return;
+      const n = cleanCandles.length;
+      const lastVol = Number(cleanCandles[n - 1].volume || 0);
+      const lookback = Math.min(50, n - 1);
+      if (lookback <= 0) return;
+      let volSum = 0;
+      for (let idx = n - 1 - lookback; idx < n - 1; idx++) {
+        volSum += Number(cleanCandles[idx].volume || 0);
+      }
+      const avg = volSum / lookback;
+      if (avg <= 0) return;
+      if (getComputedStyle(containerEl).position === 'static') {
+        containerEl.style.position = 'relative';
+      }
+      const rvolPct = Math.round((lastVol / avg) * 100);
+      const bg = rvolPct >= 150 ? 'rgba(29, 78, 216, 0.9)' : (rvolPct >= 100 ? 'rgba(21, 128, 61, 0.9)' : 'rgba(153, 27, 27, 0.9)');
+      const badge = document.createElement('div');
+      badge.className = 'mradar-rvol-badge';
+      badge.textContent = `RVol: ${rvolPct} %`;
+      const posCss = (typeof window !== 'undefined' && window.innerWidth <= 768) ? 'right:6px;bottom:44px;' : 'right:65px;bottom:114px;';
+      badge.style.cssText = `position:absolute;${posCss}z-index:19;pointer-events:none;padding:2px 8px;border-radius:3px;font-family:'JetBrains Mono',monospace;font-size:10.5px;font-weight:700;color:#f8fafc;background:${bg};border:1px solid rgba(255,255,255,0.16);box-shadow:0 2px 6px rgba(0,0,0,0.45);letter-spacing:0.2px;`;
+      containerEl.appendChild(badge);
+    };
+
     if (s.volumeMode === 'classic') {
       volSeries.setData(cleanCandles.map(c => ({
         time: c.time,
@@ -248,10 +285,12 @@
           ? _ccHexToRgba(s.upColor || '#26a69a', 0.45)
           : _ccHexToRgba(s.downColor || '#ef5350', 0.45),
       })));
+      renderRvolBadge();
       return volSeries;
     }
 
     const markers = [];
+    const blueBarIndices = new Set();
     let runningMaxAll = 0;
     let lastHvMarkerIdx = -99;
 
@@ -284,6 +323,7 @@
       let col;
       if (isPocketPivot) {
         col = '#2196f3'; // Blue: Pocket Pivot Volume
+        blueBarIndices.add(i);
       } else if (curVol >= avg) {
         col = isUpBar ? '#22c55e' : '#ef4444'; // Green / Red: Above-avg Up / Down
       } else if (isDryVol) {
@@ -325,6 +365,14 @@
     });
 
     volSeries.setData(volData);
+    if (s.volBarColor && priceSeries && blueBarIndices.size > 0) {
+      priceSeries.setData(cleanCandles.map((c, idx) => (
+        blueBarIndices.has(idx)
+          ? Object.assign({}, c, { color: '#2196f3', wickColor: '#2196f3', borderColor: '#2196f3' })
+          : c
+      )));
+    }
+    renderRvolBadge();
     if (s.showVolHvLabels !== false && markers.length && typeof volSeries.setMarkers === 'function') {
       volSeries.setMarkers(markers);
     }
@@ -429,7 +477,7 @@
     if (updateGlobalMaxPriceSeries) global._maxLwPriceSeries = priceSeries;
 
     const volScaleId = `${scalePrefix}vol_scale`;
-    const volSeries = renderMradarVolumeOverlay(chart, cleanCandles, volScaleId, cs);
+    const volSeries = renderMradarVolumeOverlay(chart, cleanCandles, volScaleId, cs, priceSeries, container);
 
     const tf = timeframe || 'D';
     const isWeekly = (tf === 'W');
@@ -823,6 +871,8 @@
         ${chk('showVolMa', 'Show 50-bar volume average line')}
         ${chk('showVolVdu', 'Highlight driest volume (Yellow VDU)')}
         ${chk('showVolHvLabels', 'Show HVE / HVY / HVQ labels')}
+        ${chk('volBarColor', 'Bar Colour (color price candle on Blue High-Vol bars)')}
+        ${chk('showVolRvol', 'Show RVol % badge on volume area')}
         <div class="mcs-sec-title">Color Key (Simple Volume)</div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:11.5px;color:#cbd5e1;background:#131722;padding:10px;border-radius:6px;border:1px solid #2a2e39;">
           <div><span style="color:#2196f3;font-weight:700;">● Blue</span> — Pocket Pivot (10d)</div>
@@ -903,6 +953,25 @@
           </select>
         </div>
         ${colRow('gridColor', 'Grid line color')}
+        <div class="mcs-sec-title">Margins</div>
+        <div class="mcs-row"><span>Top</span>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <input type="number" min="0" max="45" step="1" data-cs-key="marginTop" data-cs-type="number" value="${d.marginTop != null ? d.marginTop : 8}" style="width:68px;background:#131722;border:1px solid #363c4e;color:#e2e8f0;border-radius:5px;padding:4px 8px;font-size:12px;">
+            <span style="font-size:11px;color:#94a3b8;width:24px;">%</span>
+          </div>
+        </div>
+        <div class="mcs-row"><span>Bottom</span>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <input type="number" min="0" max="45" step="1" data-cs-key="marginBottom" data-cs-type="number" value="${d.marginBottom != null ? d.marginBottom : 22}" style="width:68px;background:#131722;border:1px solid #363c4e;color:#e2e8f0;border-radius:5px;padding:4px 8px;font-size:12px;">
+            <span style="font-size:11px;color:#94a3b8;width:24px;">%</span>
+          </div>
+        </div>
+        <div class="mcs-row"><span>Right</span>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <input type="number" min="0" max="50" step="1" data-cs-key="marginRight" data-cs-type="number" value="${d.marginRight != null ? d.marginRight : 5}" style="width:68px;background:#131722;border:1px solid #363c4e;color:#e2e8f0;border-radius:5px;padding:4px 8px;font-size:12px;">
+            <span style="font-size:11px;color:#94a3b8;width:24px;">bars</span>
+          </div>
+        </div>
       `;
     }
 

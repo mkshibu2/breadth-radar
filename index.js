@@ -7944,11 +7944,12 @@ function _maxFetchAndDraw(symbol) {
     }
   });
 }
-function applyMaxChartIndicators(chart, priceSeries, cleanCandles, tf, cs, niftyCandles) {
+function applyMaxChartIndicators(chart, priceSeries, cleanCandles, tf, cs, niftyCandles, containerEl) {
   if (!chart || !priceSeries || !cleanCandles || !cleanCandles.length) return { volSeries: null };
 
+  const volContainer = containerEl || document.getElementById('max-chart-lw-container');
   const volSeries = (typeof renderMradarVolumeOverlay === 'function')
-    ? renderMradarVolumeOverlay(chart, cleanCandles, 'vol_scale', cs)
+    ? renderMradarVolumeOverlay(chart, cleanCandles, 'vol_scale', cs, priceSeries, volContainer)
     : chart.addHistogramSeries({ priceFormat: { type: 'volume' }, priceScaleId: 'vol_scale' });
 
   const isWeekly = (tf === 'W');
@@ -9947,7 +9948,7 @@ async function maxChartRenderSubTile(tileNum, symbol) {
       }
       clean.sort((a, b) => a.time - b.time);
       series.setData(clean);
-      applyMaxChartIndicators(chart, series, clean, tf, _cs, niftyCandles);
+      applyMaxChartIndicators(chart, series, clean, tf, _cs, niftyCandles, document.getElementById('max-chart-lw-container-' + tileNum));
       if (typeof renderMaxTileEpsTable === 'function') renderMaxTileEpsTable(tileNum, symbol);
       if (clean.length > 0 && typeof syncWatchlistPriceInDom === 'function') {
         const lastC = clean[clean.length - 1];
