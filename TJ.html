@@ -2088,14 +2088,44 @@
       });
     }
 
-    async function _gsheetFindOrCreate(token) {
-      const q = encodeURIComponent("name = 'M.Radar Trade Journal' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false");
+    async function _gsheetEnsureFolder(token) {
+      const q = encodeURIComponent("name = 'M.Radar' and mimeType = 'application/vnd.google-apps.folder' and trashed = false");
       const listRes = await fetch('https://www.googleapis.com/drive/v3/files?q=' + q + '&fields=files(id,name)', {
         headers: { 'Authorization': 'Bearer ' + token }
       });
       if (listRes.ok) {
+        const lj = await listRes.json();
+        if (lj.files && lj.files.length) return lj.files[0].id;
+      }
+      const createRes = await fetch('https://www.googleapis.com/drive/v3/files', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'M.Radar', mimeType: 'application/vnd.google-apps.folder' })
+      });
+      if (!createRes.ok) throw new Error('Could not create M.Radar folder (' + createRes.status + ')');
+      const created = await createRes.json();
+      return created.id;
+    }
+
+    async function _gsheetFindOrCreate(token) {
+      const folderId = await _gsheetEnsureFolder(token);
+      const q = encodeURIComponent("name = 'M.Radar Trade Journal' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false");
+      const listRes = await fetch('https://www.googleapis.com/drive/v3/files?q=' + q + '&fields=files(id,name,parents)', {
+        headers: { 'Authorization': 'Bearer ' + token }
+      });
+      if (listRes.ok) {
         const listJson = await listRes.json();
-        if (listJson.files && listJson.files.length) return listJson.files[0].id;
+        if (listJson.files && listJson.files.length) {
+          const existing = listJson.files[0];
+          if (!existing.parents || !existing.parents.includes(folderId)) {
+            const prevParents = (existing.parents || []).join(',');
+            fetch(`https://www.googleapis.com/drive/v3/files/${existing.id}?addParents=${encodeURIComponent(folderId)}${prevParents ? '&removeParents=' + encodeURIComponent(prevParents) : ''}`, {
+              method: 'PATCH',
+              headers: { 'Authorization': 'Bearer ' + token }
+            }).catch(() => {});
+          }
+          return existing.id;
+        }
       }
       const createRes = await fetch('https://sheets.googleapis.com/v4/spreadsheets', {
         method: 'POST',
@@ -2107,6 +2137,10 @@
       });
       if (!createRes.ok) throw new Error('Could not create Google Sheet (' + createRes.status + ')');
       const created = await createRes.json();
+      await fetch(`https://www.googleapis.com/drive/v3/files/${created.spreadsheetId}?addParents=${encodeURIComponent(folderId)}&removeParents=root`, {
+        method: 'PATCH',
+        headers: { 'Authorization': 'Bearer ' + token }
+      }).catch(() => {});
       return created.spreadsheetId;
     }
 

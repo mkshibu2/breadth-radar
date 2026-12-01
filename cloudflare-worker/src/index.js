@@ -513,12 +513,12 @@ export default {
       return jsonResponse({ error: 'Not found' }, 404);
     }
 
-    // GET /api/sync -> reconstruct full payload from D1 tables
+    // GET /api/sync -> owner gets full state; non-owner gets shared market data only (personal data lives in Google Drive)
     if (path === '/api/sync' && request.method === 'GET') {
       try {
-        const sectionsRes = await env.DB.prepare(
-          'SELECT section, data_json, updated_at FROM sync_sections WHERE user_id = ?'
-        ).bind(userId).all();
+        const sectionsRes = userId === 'default'
+          ? await env.DB.prepare('SELECT section, data_json, updated_at FROM sync_sections WHERE user_id = ?').bind(userId).all()
+          : { results: [] };
 
         let sharedMarketRes = { results: [] };
         if (userId !== 'default') {
@@ -527,9 +527,9 @@ export default {
           ).all();
         }
 
-        const drawingsRes = await env.DB.prepare(
-          'SELECT symbol, drawings_json, updated_at FROM chart_drawings WHERE user_id = ?'
-        ).bind(userId).all();
+        const drawingsRes = userId === 'default'
+          ? await env.DB.prepare('SELECT symbol, drawings_json, updated_at FROM chart_drawings WHERE user_id = ?').bind(userId).all()
+          : { results: [] };
 
         const out = {
           _pushedAt: 0,
@@ -596,8 +596,11 @@ export default {
       }
     }
 
-    // PUT /api/sync -> store each section & symbol drawing in its own D1 row
+    // PUT /api/sync -> owner-only D1 writes (non-owner user data is stored in user's Google Drive)
     if (path === '/api/sync' && request.method === 'PUT') {
+      if (userId !== 'default') {
+        return jsonResponse({ ok: true, skipped: true, reason: 'Non-owner personal data is stored in Google Drive' });
+      }
       try {
         const body = await request.json();
         const now = body._pushedAt || Date.now();
@@ -659,8 +662,11 @@ export default {
       }
     }
 
-    // PUT /api/drawings/:symbol -> granular single-symbol drawing update
+    // PUT /api/drawings/:symbol -> owner-only D1 drawing update
     if (path.startsWith('/api/drawings/') && request.method === 'PUT') {
+      if (userId !== 'default') {
+        return jsonResponse({ ok: true, skipped: true, reason: 'Non-owner personal data is stored in Google Drive' });
+      }
       try {
         const symbol = decodeURIComponent(path.replace('/api/drawings/', '')).toUpperCase();
         const body = await request.json();

@@ -2632,6 +2632,17 @@
           <div id="cp-sync-desc" style="font-size:12px;color:var(--sub);line-height:1.65;margin-bottom:16px">All dashboard data (Breadth,
             MPM, BSR, FTD, Watchlists &amp; Chart Drawings) syncs to your Cloudflare D1 database. Use the same Worker URL + Sync Token on any device.</div>
 
+          <div id="cp-gd-sync-card" style="display:none;background:rgba(56,189,248,0.06);border:1px solid rgba(56,189,248,0.28);border-radius:6px;padding:12px 14px;margin-bottom:14px;">
+            <div style="font-size:12px;font-weight:700;color:#38bdf8;margin-bottom:4px;">☁ Personal Google Drive Sync (M.Radar Folder)</div>
+            <div id="cp-gd-status" style="font-size:11px;color:var(--sub);line-height:1.5;margin-bottom:10px;">
+              Not connected — personal data is saved locally in this browser only.
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <button id="cp-gd-connect-btn" class="btn btn-pri" style="font-size:11px;padding:6px 12px;" onclick="gdConnectAndSync()">☁ Sign in with Google Drive</button>
+              <button id="cp-gd-disconnect-btn" class="cfg-btn-danger" style="display:none;font-size:11px;padding:6px 10px;" onclick="gdDisconnect()">Disconnect</button>
+            </div>
+          </div>
+
           <div id="cp-sync-configured" style="display:none;margin-bottom:16px">
             <div
               style="display:flex;align-items:center;gap:10px;padding:12px 14px;background:rgba(74,222,128,.06);border:1px solid rgba(74,222,128,.2);border-radius:6px;margin-bottom:12px">

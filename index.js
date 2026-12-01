@@ -4704,6 +4704,10 @@ async function jbUpdate(key, bin, payload) {
   const body = JSON.stringify(payload); const r = await fetch(`${JB}/b/${bin}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Master-Key': key }, body: body }); const respText = await r.text(); if (!r.ok) throw new Error('Update failed: ' + r.status + ' ' + respText.slice(0, 100)); console.log('[jbUpdate] OK — pushed', JSON.parse(body)?.records?.length || 0, 'records');
 }
 async function cfPushSymbolDrawings(sym, drawingsArr, updatedAt) {
+  if (!_mradarIsOwner) {
+    if (typeof gdSchedulePush === 'function') gdSchedulePush();
+    return false;
+  }
   try {
     const cf = (typeof getCfCfg === 'function') ? getCfCfg() : null;
     if (!cf || !cf.url || !sym) return false;
@@ -4724,6 +4728,220 @@ async function cfPushSymbolDrawings(sym, drawingsArr, updatedAt) {
     console.warn('[cfD1Drawings] Push failed:', e.message);
   }
   return false;
+}
+
+// ── PERSONAL GOOGLE DRIVE SYNC ("M.Radar" folder -> M_Radar_User_State.json) ──
+const LS_GD_TOKEN = 'mradar_gd_token';
+const LS_GD_EXP = 'mradar_gd_token_exp';
+const LS_GD_EMAIL = 'mradar_gd_email';
+const LS_GD_FOLDER_ID = 'mradar_gd_folder_id';
+const LS_GD_FILE_ID = 'mradar_gd_file_id';
+let _gdPushTimer = null;
+
+function gdIsConnected() {
+  const tok = lsGet(LS_GD_TOKEN);
+  const exp = Number(lsGet(LS_GD_EXP) || '0');
+  return !!(tok && Date.now() < exp - 60000);
+}
+
+function gdHasSavedSession() {
+  return !!lsGet(LS_GD_TOKEN);
+}
+
+function _gdLoadGsi() {
+  return new Promise((resolve, reject) => {
+    if (window.google && window.google.accounts && window.google.accounts.oauth2) return resolve();
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client';
+    s.async = true;
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error('Failed to load Google Sign-In'));
+    document.head.appendChild(s);
+  });
+}
+
+async function gdEnsureToken(interactive) {
+  if (gdIsConnected()) return lsGet(LS_GD_TOKEN);
+  if (!interactive) throw new Error('Google Drive session expired');
+  const cfUrl = (lsGet('nse_cf_worker_url') || 'https://mradar-sync-api.shibu-mk.workers.dev').trim().replace(/\/+$/, '');
+  const cfgRes = await fetch(cfUrl + '/api/public/config');
+  const cfg = cfgRes.ok ? await cfgRes.json() : {};
+  if (!cfg.googleClientId) throw new Error('Google OAuth Client ID is not configured in Admin Panel.');
+  await _gdLoadGsi();
+  return new Promise((resolve, reject) => {
+    const client = window.google.accounts.oauth2.initTokenClient({
+      client_id: cfg.googleClientId,
+      scope: 'https://www.googleapis.com/auth/drive.file',
+      callback: (resp) => {
+        if (resp && resp.access_token) {
+          const exp = Date.now() + ((resp.expires_in || 3500) * 1000);
+          lsSet(LS_GD_TOKEN, resp.access_token);
+          lsSet(LS_GD_EXP, String(exp));
+          resolve(resp.access_token);
+        } else {
+          reject(new Error(resp && resp.error ? resp.error : 'Google Sign-In cancelled'));
+        }
+      }
+    });
+    client.requestAccessToken({ prompt: 'consent' });
+  });
+}
+
+async function gdEnsureFolder(token) {
+  const cachedId = lsGet(LS_GD_FOLDER_ID);
+  if (cachedId) {
+    try {
+      const chk = await fetch(`https://www.googleapis.com/drive/v3/files/${cachedId}?fields=id,trashed`, {
+        headers: { 'Authorization': 'Bearer ' + token }
+      });
+      if (chk.ok) {
+        const meta = await chk.json();
+        if (meta && !meta.trashed) return cachedId;
+      }
+    } catch (e) {}
+  }
+  const q = encodeURIComponent("name = 'M.Radar' and mimeType = 'application/vnd.google-apps.folder' and trashed = false");
+  const listRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)`, {
+    headers: { 'Authorization': 'Bearer ' + token }
+  });
+  if (listRes.ok) {
+    const lj = await listRes.json();
+    if (lj.files && lj.files.length) {
+      lsSet(LS_GD_FOLDER_ID, lj.files[0].id);
+      return lj.files[0].id;
+    }
+  }
+  const createRes = await fetch('https://www.googleapis.com/drive/v3/files', {
+    method: 'POST',
+    headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'M.Radar', mimeType: 'application/vnd.google-apps.folder' })
+  });
+  if (!createRes.ok) throw new Error('Could not create M.Radar folder (' + createRes.status + ')');
+  const created = await createRes.json();
+  lsSet(LS_GD_FOLDER_ID, created.id);
+  return created.id;
+}
+
+async function gdEnsureStateFile(token) {
+  const folderId = await gdEnsureFolder(token);
+  const cachedFileId = lsGet(LS_GD_FILE_ID);
+  if (cachedFileId) {
+    try {
+      const chk = await fetch(`https://www.googleapis.com/drive/v3/files/${cachedFileId}?fields=id,trashed`, {
+        headers: { 'Authorization': 'Bearer ' + token }
+      });
+      if (chk.ok) {
+        const meta = await chk.json();
+        if (meta && !meta.trashed) return cachedFileId;
+      }
+    } catch (e) {}
+  }
+  const q = encodeURIComponent(`name = 'M_Radar_User_State.json' and '${folderId}' in parents and trashed = false`);
+  const listRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)`, {
+    headers: { 'Authorization': 'Bearer ' + token }
+  });
+  if (listRes.ok) {
+    const lj = await listRes.json();
+    if (lj.files && lj.files.length) {
+      lsSet(LS_GD_FILE_ID, lj.files[0].id);
+      return lj.files[0].id;
+    }
+  }
+  const metadata = { name: 'M_Radar_User_State.json', parents: [folderId], mimeType: 'application/json' };
+  const boundary = 'mradar_gd_boundary_' + Date.now();
+  const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}--\r\n`;
+  const createRes = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {
+    method: 'POST',
+    headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': `multipart/related; boundary=${boundary}` },
+    body
+  });
+  if (!createRes.ok) throw new Error('Could not create Drive state file (' + createRes.status + ')');
+  const created = await createRes.json();
+  lsSet(LS_GD_FILE_ID, created.id);
+  return created.id;
+}
+
+function gdBuildPersonalPayload() {
+  const now = Date.now();
+  return {
+    _pushedAt: now,
+    bsr: bsrLoad(),
+    bsrMode: bsrGetMode(),
+    bsrModeUpdatedAt: parseInt(lsGet('_bsrModeUpdatedAt') || '0', 10),
+    bsrQuick: bsrQuickLoad(),
+    sccWatchlists: _sccWatchlists,
+    sccSymbolFlags: _sccSymbolFlags,
+    sccWatchlistsUpdatedAt: parseInt(localStorage.getItem('_sccWatchlistsUpdatedAt') || '0', 10) || now,
+    chartDrawings: (typeof _chartDrawings === 'object' && _chartDrawings) ? _chartDrawings : {},
+    chartDrawingsUpdatedAt: parseInt(localStorage.getItem('_chartDrawingsUpdatedAt') || '0', 10) || now
+  };
+}
+
+async function gdPullUserState(interactive = false) {
+  if (!interactive && !gdIsConnected()) return null;
+  const token = await gdEnsureToken(interactive);
+  const fileId = await gdEnsureStateFile(token);
+  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
+    headers: { 'Authorization': 'Bearer ' + token }
+  });
+  if (!r.ok) {
+    if (r.status === 404) return null;
+    throw new Error('Google Drive read failed (' + r.status + ')');
+  }
+  const text = await r.text();
+  if (!text || !text.trim()) return null;
+  const raw = JSON.parse(text);
+  if (raw && typeof raw === 'object') {
+    if (Array.isArray(raw.bsr)) bsrSave(mergeByKey(raw.bsr, bsrLoad(), t => t.id || (t.sym + '_' + t.date)));
+    if (raw.bsrMode) mergeBsrMode(raw.bsrMode, raw.bsrModeUpdatedAt);
+    if (raw.bsrQuick) mergeBsrQuick(raw.bsrQuick);
+    if (raw.sccWatchlists) mergeCloudWatchlists(raw.sccWatchlists, raw.sccSymbolFlags, raw.sccWatchlistsUpdatedAt || raw._pushedAt || 0);
+    if (raw.chartDrawings) mergeCloudChartDrawings(raw.chartDrawings, raw.chartDrawingsUpdatedAt || raw._pushedAt || 0);
+  }
+  return raw;
+}
+
+async function gdPushUserState(interactive = false) {
+  if (!interactive && !gdIsConnected()) return false;
+  const token = await gdEnsureToken(interactive);
+  const fileId = await gdEnsureStateFile(token);
+  const payload = JSON.stringify(gdBuildPersonalPayload());
+  const r = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=media`, {
+    method: 'PATCH',
+    headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: payload
+  });
+  if (!r.ok) throw new Error('Google Drive save failed (' + r.status + ')');
+  console.log('[Google Drive] Saved M_Radar_User_State.json in M.Radar folder');
+  return true;
+}
+
+function gdSchedulePush() {
+  if (!gdIsConnected()) return;
+  if (_gdPushTimer) clearTimeout(_gdPushTimer);
+  _gdPushTimer = setTimeout(() => { gdPushUserState(false).catch(() => {}); }, 1200);
+}
+
+async function gdConnectAndSync() {
+  try {
+    setSyncStatus('syncing', 'Connecting Drive…');
+    await gdEnsureToken(true);
+    await gdPullUserState(false);
+    await gdPushUserState(false);
+    setSyncStatus('ok', 'Drive Synced');
+    if (typeof cpRefreshSyncState === 'function') cpRefreshSyncState();
+    setupFlash('✓ Connected to Google Drive (M.Radar folder) & synced!', 'var(--lime)');
+    renderAll(); bsrRenderAll(); sccWlRenderTabs(); sccWatchlistRender();
+  } catch (e) {
+    setSyncStatus('err', 'Drive Error');
+    setupFlash('✗ Google Drive sync failed: ' + e.message, 'var(--red)');
+  }
+}
+
+function gdDisconnect() {
+  lsDel(LS_GD_TOKEN); lsDel(LS_GD_EXP); lsDel(LS_GD_FOLDER_ID); lsDel(LS_GD_FILE_ID); lsDel(LS_GD_EMAIL);
+  if (typeof cpRefreshSyncState === 'function') cpRefreshSyncState();
+  setupFlash('Disconnected Google Drive sync on this device.', 'var(--yellow)');
 }
 function setSyncStatus(state, label) { const dot = document.getElementById('sync-dot'); const lbl = document.getElementById('sync-label'); const btn = dot && dot.closest('.sync-status'); if (dot) dot.className = 'sync-dot ' + (state || ''); if (lbl) lbl.textContent = label || 'Cloud Sync'; if (btn) { btn.title = state === 'warn' ? 'Click to configure cloud sync' : state === 'ok' ? 'Synced — click to manage' : state === 'err' ? 'Sync error — click to fix' : 'Cloud sync settings'; btn.style.borderColor = state === 'warn' ? 'rgba(224,123,58,.4)' : state === 'ok' ? 'rgba(61,214,140,.3)' : state === 'err' ? 'rgba(224,84,84,.3)' : ''; } }
 function showSetup() { openControlPanel('sync'); }
@@ -4872,10 +5090,21 @@ async function pullFromCloud(key, bin) {
     if (cloudDrawings) {
       mergeCloudChartDrawings(cloudDrawings, cloudDrawingsUpdatedAt);
     }
+    if (!_mradarIsOwner && typeof gdIsConnected === 'function' && gdIsConnected()) {
+      try { await gdPullUserState(false); } catch (eGd) { console.warn('[Google Drive] Pull failed:', eGd.message); }
+    }
     const merged = loadLocal(); setSyncStatus('ok', 'Synced'); setupFlash(`✓ Pulled — ${merged.length} breadth + ${bsrLoad().length} BSR + ${mpmLoad().length} MPM + ${srtLoad().length} sectors`, 'var(--lime)'); renderAll(); bsrRenderAll(); mpmRenderAll(); renderRPG(); renderMarketSummary(); renderMarketCycle(); ftdRender(); renderAnalysisFTD(); srtRender(); sccWlRenderTabs(); sccWatchlistRender(); sccWatchlistFetchAll();
   } catch (e) { setSyncStatus('err', 'Sync Error'); setupFlash('✗ Pull failed: ' + e.message, 'var(--red)'); }
 }
 async function pushToCloud() {
+  if (!_mradarIsOwner) {
+    if (typeof gdIsConnected === 'function' && gdIsConnected()) {
+      setSyncStatus('syncing', 'Saving Drive…');
+      try { await gdPushUserState(false); setSyncStatus('ok', 'Drive Synced'); return true; }
+      catch (e) { setSyncStatus('err', 'Drive Error'); console.warn('Drive push failed:', e.message); return false; }
+    }
+    return false;
+  }
   const cfg = getCfg(); if (!cfg.key || !cfg.bin) {
     const mpmMsg = document.getElementById('mpm-sync-msg'); if (mpmMsg) { mpmMsg.textContent = '⚠ Cloud not configured — data saved locally only. Configure JSONBin above to persist across devices.'; mpmMsg.style.color = 'var(--orange)'; mpmMsg.style.display = 'block'; }
     return false;
@@ -4884,6 +5113,18 @@ async function pushToCloud() {
 }
 async function forcePull() { await pullFromCloud(); }
 async function forcePush() {
+  if (!_mradarIsOwner) {
+    if (typeof gdConnectAndSync === 'function') {
+      if (gdIsConnected()) {
+        setSyncStatus('syncing', 'Pushing Drive…');
+        try { await gdPushUserState(false); setSyncStatus('ok', 'Drive Synced'); setupFlash('✓ Personal data pushed to Google Drive (M.Radar folder)', 'var(--lime)'); }
+        catch (e) { setSyncStatus('err', 'Drive Error'); setupFlash('✗ Drive push failed: ' + e.message, 'var(--red)'); }
+      } else {
+        await gdConnectAndSync();
+      }
+    }
+    return;
+  }
   const cfg = getCfg(); if (!cfg.key || !cfg.bin) { setupFlash('No credentials configured', 'var(--orange)'); return; }
   setSyncStatus('syncing', 'Pushing…'); try { await jbUpdate(cfg.key, cfg.bin, buildPayload()); setSyncStatus('ok', 'Synced'); setupFlash('✓ All local data pushed to cloud', 'var(--lime)'); } catch (e) { setSyncStatus('err', 'Error'); setupFlash('✗ Push failed: ' + e.message, 'var(--red)'); }
 }
@@ -6930,6 +7171,19 @@ function cpRefreshSyncState() {
     if (!cfg.isCf && cfg.key) { const k = document.getElementById('cfg-key'); if (k) k.value = cfg.key; }
     if (!cfg.isCf && cfg.bin) { const b = document.getElementById('cfg-bin'); if (b) b.value = cfg.bin; }
     const guestBin = lsGet(LS_GUEST_BIN); if (guestBin) { const gb = document.getElementById('cfg-guest-bin'); if (gb) gb.value = guestBin; const ex = document.getElementById('cfg-exit-guest-btn'); if (ex) ex.style.display = 'inline-block'; }
+  }
+  const gdCard = document.getElementById('cp-gd-sync-card');
+  const gdStatus = document.getElementById('cp-gd-status');
+  const gdConnBtn = document.getElementById('cp-gd-connect-btn');
+  const gdDiscBtn = document.getElementById('cp-gd-disconnect-btn');
+  if (gdCard) gdCard.style.display = _mradarIsOwner ? 'none' : 'block';
+  if (gdStatus && typeof gdIsConnected === 'function') {
+    const ok = gdIsConnected();
+    gdStatus.innerHTML = ok
+      ? '<span style="color:var(--lime);font-weight:700;">● Connected</span> — syncing Watchlists, Drawings &amp; BSR to your Google Drive (<b>M.Radar</b> folder)'
+      : '<span style="color:var(--dim);">Not connected</span> — personal data is saved locally in this browser only';
+    if (gdConnBtn) gdConnBtn.textContent = ok ? '↻ Sync Google Drive Now' : '☁ Sign in with Google Drive';
+    if (gdDiscBtn) gdDiscBtn.style.display = ok ? 'inline-block' : 'none';
   }
 }
 
