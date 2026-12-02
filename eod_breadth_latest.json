@@ -1,11 +1,11 @@
 {
-  "date": "2026-11-30",
-  "score": 68,
-  "zone": "HEALTHY",
-  "r": "2\u20133R",
-  "market_condition": null,
-  "e20": 65.0,
-  "s50": 61.4,
-  "s200": 51.1,
-  "updated_at": "2026-11-30 12:56:48"
+  "date": "2026-12-02",
+  "score": 48,
+  "zone": "EXPANDING",
+  "r": "1\u20132R",
+  "market_condition": "Confirmed Uptrend",
+  "e20": 52.9,
+  "s50": 56.7,
+  "s200": 48.7,
+  "updated_at": "2026-12-02 08:16:55"
 }

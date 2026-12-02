@@ -3520,10 +3520,17 @@ function sccWlPromptAddSection(targetSym) {
 
   if (!_sccWatchlists[_sccActiveWatchlist]) _sccWatchlists[_sccActiveWatchlist] = [];
   const list = _sccWatchlists[_sccActiveWatchlist];
-  if (targetSym) {
-    const idx = list.indexOf(targetSym);
+  const maxSymEl = document.getElementById('max-chart-symbol');
+  const maxChartSym = (maxSymEl && maxSymEl.offsetParent !== null) ? maxSymEl.textContent.trim() : '';
+  const panelSym = typeof sccChartGetSymbol === 'function' ? (sccChartGetSymbol(_sccActivePanelIndex) || '') : '';
+  const anchorSym = String(
+    targetSym || _sccWlLastSelectedSymbol || (_sccWlSelectedSymbols && _sccWlSelectedSymbols[0]) || maxChartSym || panelSym || ''
+  ).trim().toUpperCase().replace(/\.(NS|BO)$/i, '');
+
+  if (anchorSym) {
+    const idx = list.findIndex(x => typeof x === 'string' && x.toUpperCase() === anchorSym);
     if (idx !== -1) {
-      list.splice(idx, 0, rawSection);
+      list.splice(idx + 1, 0, rawSection);
     } else {
       list.push(rawSection);
     }
@@ -4876,7 +4883,7 @@ function gdBuildPersonalPayload() {
     bsrQuick: bsrQuickLoad(),
     sccWatchlists: _sccWatchlists,
     sccSymbolFlags: _sccSymbolFlags,
-    sccWatchlistsUpdatedAt: parseInt(localStorage.getItem('_sccWatchlistsUpdatedAt') || '0', 10) || now,
+    sccWatchlistsUpdatedAt: parseInt(localStorage.getItem('_sccWatchlistsUpdatedAt') || '0', 10) || 0,
     chartDrawings: (typeof _chartDrawings === 'object' && _chartDrawings) ? _chartDrawings : {},
     chartDrawingsUpdatedAt: parseInt(localStorage.getItem('_chartDrawingsUpdatedAt') || '0', 10) || now
   };
@@ -4966,7 +4973,7 @@ function buildPayload() {
     srt: srtLoad(),
     sccWatchlists: _sccWatchlists,
     sccSymbolFlags: _sccSymbolFlags,
-    sccWatchlistsUpdatedAt: parseInt(localStorage.getItem('_sccWatchlistsUpdatedAt') || '0', 10) || now,
+    sccWatchlistsUpdatedAt: parseInt(localStorage.getItem('_sccWatchlistsUpdatedAt') || '0', 10) || 0,
     chartDrawings: (typeof _chartDrawings === 'object' && _chartDrawings) ? _chartDrawings : {},
     chartDrawingsUpdatedAt: parseInt(localStorage.getItem('_chartDrawingsUpdatedAt') || '0', 10) || now,
     fyersCreds: fyersCreds || null
@@ -7629,9 +7636,6 @@ let _sccChartSymbols = ['RELIANCE', 'TCS', 'INFY', 'HDFCBANK']; let _sccChartTim
     else if (actUpper === 'SHORTLIST') { if (typeof getShortlistSet === 'function') _sccWatchlistSymbols = Array.from(getShortlistSet()); }
   }
   const savedShowWl = localStorage.getItem('_sccShowWatchlist'); if (savedShowWl !== null) _sccShowWatchlist = savedShowWl === 'true';
-  if (!localStorage.getItem('_sccWatchlistsUpdatedAt')) {
-    localStorage.setItem('_sccWatchlistsUpdatedAt', Date.now().toString());
-  }
 } catch (e) { console.warn("Failed to load Chart tab / Watchlist localStorage preferences", e); }
 function sectorDrillGetCached() { if (_sectorStocksCache) return _sectorStocksCache; try { _sectorStocksCache = JSON.parse(localStorage.getItem(LS_SECTOR_STOCKS)) || null; return _sectorStocksCache; } catch (e) { return null; } }
 function sectorDrillSetCached(data) { _sectorStocksCache = data; try { localStorage.setItem(LS_SECTOR_STOCKS, JSON.stringify(data)); } catch (e) { } }
@@ -7940,11 +7944,12 @@ function _maxFetchAndDraw(symbol) {
     }
   });
 }
-function applyMaxChartIndicators(chart, priceSeries, cleanCandles, tf, cs, niftyCandles) {
+function applyMaxChartIndicators(chart, priceSeries, cleanCandles, tf, cs, niftyCandles, containerEl) {
   if (!chart || !priceSeries || !cleanCandles || !cleanCandles.length) return { volSeries: null };
 
+  const volContainer = containerEl || document.getElementById('max-chart-lw-container');
   const volSeries = (typeof renderMradarVolumeOverlay === 'function')
-    ? renderMradarVolumeOverlay(chart, cleanCandles, 'vol_scale', cs)
+    ? renderMradarVolumeOverlay(chart, cleanCandles, 'vol_scale', cs, priceSeries, volContainer)
     : chart.addHistogramSeries({ priceFormat: { type: 'volume' }, priceScaleId: 'vol_scale' });
 
   const isWeekly = (tf === 'W');
@@ -9943,7 +9948,7 @@ async function maxChartRenderSubTile(tileNum, symbol) {
       }
       clean.sort((a, b) => a.time - b.time);
       series.setData(clean);
-      applyMaxChartIndicators(chart, series, clean, tf, _cs, niftyCandles);
+      applyMaxChartIndicators(chart, series, clean, tf, _cs, niftyCandles, document.getElementById('max-chart-lw-container-' + tileNum));
       if (typeof renderMaxTileEpsTable === 'function') renderMaxTileEpsTable(tileNum, symbol);
       if (clean.length > 0 && typeof syncWatchlistPriceInDom === 'function') {
         const lastC = clean[clean.length - 1];

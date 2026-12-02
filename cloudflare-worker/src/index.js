@@ -624,12 +624,12 @@ export default {
         }
         if (Array.isArray(body.bsr)) upsertSection('bsr', body.bsr);
 
-        if (body.sccWatchlists) {
+        if (body.sccWatchlists && Number(body.sccWatchlistsUpdatedAt || 0) > 0) {
           upsertSection('watchlists', {
             sccWatchlists: body.sccWatchlists,
             sccSymbolFlags: body.sccSymbolFlags || {},
-            sccWatchlistsUpdatedAt: body.sccWatchlistsUpdatedAt || now,
-          }, body.sccWatchlistsUpdatedAt || now);
+            sccWatchlistsUpdatedAt: body.sccWatchlistsUpdatedAt,
+          }, body.sccWatchlistsUpdatedAt);
         }
 
         upsertSection('prefs', {

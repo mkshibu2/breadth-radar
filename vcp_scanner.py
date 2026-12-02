@@ -23,8 +23,10 @@ import yfinance as yf
 import pandas as pd
 import numpy as np
 import time, logging, warnings, sys, signal, pickle
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+IST = timezone(timedelta(hours=5, minutes=30))
 
 warnings.filterwarnings('ignore')
 logging.basicConfig(level=logging.WARNING, format='%(message)s')
@@ -1326,14 +1328,14 @@ def main():
     results   = []
     errors    = 0
     rejects   = 0
-    scan_time = datetime.now().strftime('%d %b %Y  %I:%M %p')
+    scan_time = datetime.now(IST).strftime('%d %b %Y  %I:%M %p')
     
     sector_stats = {}
     industry_stats = {}
 
     # Local Caching Setup for 10x Scan Speed
     cache_file = dir_path / 'vcp_stock_cache.pkl'
-    today_str = datetime.now().strftime('%Y-%m-%d')
+    today_str = datetime.now(IST).strftime('%Y-%m-%d')
     force_refresh = ('--refresh' in sys.argv or '--force-refresh' in sys.argv)
     
     global BULK_STOCK_DATA, BENCHMARK_HISTORY
@@ -1594,7 +1596,7 @@ def main():
         pass
 
     # Today's snapshot entry
-    today_str = datetime.now().strftime('%Y-%m-%d')
+    today_str = datetime.now(IST).strftime('%Y-%m-%d')
     new_history_entry = {
         'date': today_str,
         'sectors': {},
@@ -1692,7 +1694,7 @@ def main():
         }
 
     stocks_data = {
-        'scan_date': datetime.now().strftime('%Y-%m-%d'),
+        'scan_date': datetime.now(IST).strftime('%Y-%m-%d'),
         'scan_time': scan_time,
         'sectors': sectors_stocks_map,
         'industries': industries_stocks_map,
