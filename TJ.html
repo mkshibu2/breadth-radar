@@ -2104,6 +2104,37 @@
       return _tjIsOwner;
     }
 
+    async function tjFetchOwnerJournalConfig() {
+      if (!_tjIsOwner) return null;
+      const cfUrl = (localStorage.getItem('nse_cf_worker_url') || TJ_DEFAULT_CF_URL).replace(/\/+$/, '');
+      const tok = (localStorage.getItem('nse_cf_sync_token') || '').trim();
+      if (!tok) return null;
+      try {
+        const r = await fetch(cfUrl + '/api/admin/state', { headers: { 'Authorization': 'Bearer ' + tok } });
+        if (!r.ok) return null;
+        const d = await r.json();
+        if (d && d.ok && d.tjConfig && d.tjConfig.apiUrl && d.tjConfig.token) {
+          return d.tjConfig;
+        }
+      } catch (e) { }
+      return null;
+    }
+
+    async function tjSaveOwnerJournalConfig(cfg) {
+      if (!_tjIsOwner || !cfg || !cfg.apiUrl || !cfg.token || cfg.apiUrl === 'offline') return false;
+      const cfUrl = (localStorage.getItem('nse_cf_worker_url') || TJ_DEFAULT_CF_URL).replace(/\/+$/, '');
+      const tok = (localStorage.getItem('nse_cf_sync_token') || '').trim();
+      if (!tok) return false;
+      try {
+        const r = await fetch(cfUrl + '/api/admin/config', {
+          method: 'PUT',
+          headers: { 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tjConfig: { apiUrl: cfg.apiUrl, token: cfg.token } })
+        });
+        return r.ok;
+      } catch (e) { return false; }
+    }
+
     function _loadGsiScript() {
       return new Promise((resolve, reject) => {
         if (window.google && window.google.accounts && window.google.accounts.oauth2) return resolve();
@@ -3352,6 +3383,11 @@
     <div class="setup-wrap"><div class="setup-card">
       <h1>Connect your journal</h1>
       <p>Store your trades &amp; ledger in your own Google Sheet or start offline in this browser.</p>
+      ${_tjIsOwner ? `
+        <div style="margin-bottom:12px;padding:8px 10px;border-radius:6px;background:rgba(45,212,191,0.1);border:1px solid rgba(45,212,191,0.3);font-size:11.5px;color:var(--teal);">
+          ✓ Owner session active — connecting here will sync your journal link to your account for mobile &amp; other devices.
+        </div>
+      ` : ''}
       ${hasGoogleOauth ? `
         <button class="btn primary" id="cfgGoogleBtn" style="width:100%;justify-content:center;margin-bottom:12px;background:linear-gradient(135deg,#2dd4bf,#0ea5e9);color:#06121f;font-weight:700;">
           Sign in with Google (Auto-Create My Sheet)
@@ -3376,6 +3412,7 @@
             const sheetId = await _gsheetFindOrCreate(tok);
             CONFIG = { apiUrl: 'gsheet://' + sheetId, token: 'google-oauth' };
             localStorage.setItem(CFG_KEY, JSON.stringify(CONFIG));
+            if (_tjIsOwner) await tjSaveOwnerJournalConfig(CONFIG);
             boot();
           } catch (err) {
             toast('Google Sign-In failed: ' + err.message, 'err');
@@ -3401,6 +3438,7 @@
           const j = await res.json();
           if (j.error) throw new Error(j.error);
           localStorage.setItem(CFG_KEY, JSON.stringify(CONFIG));
+          if (_tjIsOwner) await tjSaveOwnerJournalConfig(CONFIG);
           boot();
         } catch (err) {
           toast('Could not connect: ' + err.message, 'err');
@@ -3576,8 +3614,12 @@
         renderShell();
       } catch (err) {
         if (!loadedCached) {
+          const isGsheet = CONFIG && CONFIG.apiUrl && CONFIG.apiUrl.startsWith('gsheet://');
           $('#app').innerHTML = `<div class="loading-screen">Could not load data: ${err.message}<br><br>
-        <button class="btn" onclick="localStorage.removeItem('${CFG_KEY}');location.reload();">Reset connection</button></div>`;
+        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+          ${isGsheet ? `<button class="btn primary" onclick="boot()">Sign in with Google &amp; Retry</button>` : `<button class="btn primary" onclick="boot()">Retry</button>`}
+          <button class="btn" onclick="localStorage.removeItem('${CFG_KEY}');location.reload();">Reset connection</button>
+        </div></div>`;
         } else {
           toast('Network error: Using cached data', 'err');
         }
@@ -11902,10 +11944,32 @@
     /* =========================================================================
        BOOT
        ========================================================================= */
-    (function init() {
+    (async function init() {
       loadTjStockDb();
-      if (CONFIG && CONFIG.apiUrl && CONFIG.token) { boot(); }
-      else { renderSetup(); }
+      if (CONFIG && CONFIG.apiUrl && CONFIG.token) {
+        boot();
+        if (CONFIG.apiUrl !== 'offline') {
+          tjCheckOwnerAdmin().then(isOwner => {
+            if (isOwner) tjSaveOwnerJournalConfig(CONFIG).catch(() => { });
+          }).catch(() => { });
+        }
+      } else {
+        const hasCfToken = !!(localStorage.getItem('nse_cf_sync_token') || '').trim();
+        if (hasCfToken) {
+          $('#app').innerHTML = `<div class="loading-screen"><span class="spinner"></span> Checking owner session…</div>`;
+          const isOwner = await tjCheckOwnerAdmin();
+          if (isOwner) {
+            const ownerCfg = await tjFetchOwnerJournalConfig();
+            if (ownerCfg && ownerCfg.apiUrl && ownerCfg.token) {
+              CONFIG = ownerCfg;
+              localStorage.setItem(CFG_KEY, JSON.stringify(CONFIG));
+              boot();
+              return;
+            }
+          }
+        }
+        renderSetup();
+      }
     })();
   </script>
 </body>

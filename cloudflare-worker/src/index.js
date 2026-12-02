@@ -419,10 +419,15 @@ export default {
         for (const r of sRows.results || []) map[r.key] = r.value;
         const uRows = await env.DB.prepare('SELECT id, email, created_at FROM users ORDER BY created_at DESC').all();
         const iRows = await env.DB.prepare('SELECT code, note, created_at, used_by, used_at FROM invites ORDER BY created_at DESC').all();
+        let tjConfig = null;
+        try {
+          if (map.tj_config) tjConfig = JSON.parse(map.tj_config);
+        } catch (e) { tjConfig = null; }
         return jsonResponse({
           ok: true,
           inviteOnly: map.invite_only === 'true',
           googleClientId: map.google_client_id || '',
+          tjConfig,
           users: uRows.results || [],
           invites: iRows.results || [],
         });
@@ -442,6 +447,15 @@ export default {
             `INSERT INTO app_settings (key, value, updated_at) VALUES ('google_client_id', ?, ?)
              ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
           ).bind(body.googleClientId.trim(), now));
+        }
+        if (body.tjConfig && typeof body.tjConfig === 'object' && body.tjConfig.apiUrl && body.tjConfig.token) {
+          stmts.push(env.DB.prepare(
+            `INSERT INTO app_settings (key, value, updated_at) VALUES ('tj_config', ?, ?)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+          ).bind(JSON.stringify({
+            apiUrl: String(body.tjConfig.apiUrl).trim(),
+            token: String(body.tjConfig.token).trim(),
+          }), now));
         }
         if (stmts.length) await env.DB.batch(stmts);
         return jsonResponse({ ok: true });
