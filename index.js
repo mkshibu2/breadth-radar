@@ -6765,6 +6765,27 @@ async function triggerAllDataUpdate(btn) {
   }
 }
 window.triggerAllDataUpdate = triggerAllDataUpdate;
+
+async function cpCleanGit(btn) {
+  if (!_mradarIsOwner) return;
+  const orig = btn ? btn.innerHTML : '🧹 Clean Git';
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Cleaning…'; }
+  try {
+    const res = await fetch('http://localhost:9090/clean-git', { signal: AbortSignal.timeout ? AbortSignal.timeout(45000) : undefined });
+    const j = await res.json();
+    if (!res.ok || !j.success) throw new Error((j && j.error) || ('HTTP ' + res.status));
+    if (typeof showChartToast === 'function') {
+      showChartToast(`🧹 Git compacted: <b>${j.gitMb} MB</b> (.git) · Total: <b>${j.totalMb} MB</b>`, '#2dd4bf');
+    } else {
+      alert(`Git compacted: ${j.gitMb} MB (.git) | Total: ${j.totalMb} MB`);
+    }
+  } catch (err) {
+    alert('Clean Git works in local mode only (start proxy.js / launch_dashboard.bat on your PC).\n\n' + err.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = orig; }
+  }
+}
+window.cpCleanGit = cpCleanGit;
 async function checkMradarOwner() {
   if (_mradarOwnerChecked) return _mradarIsOwner;
   _mradarOwnerChecked = true;
