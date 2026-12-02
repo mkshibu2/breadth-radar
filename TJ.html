@@ -1890,9 +1890,15 @@
     const CFG_KEY = 'tj_config_v1';
     let CONFIG = JSON.parse(localStorage.getItem(CFG_KEY) || 'null'); // {apiUrl, token}
 
+    const VALID_TJ_VIEWS = ['overview', 'trades', 'add', 'risk', 'ledger', 'expenses', 'multiyear', 'settings', 'guide'];
+    const savedTjView = localStorage.getItem('tj_active_view');
+    const savedTjFilter = localStorage.getItem('tj_trade_filter');
+
     let STATE = {
       trades: [], settings: {}, capitalLog: [], multiYear: [], expenses: [],
-      view: 'overview', tradeFilter: 'open', search: '', editingCapitalIndex: null,
+      view: VALID_TJ_VIEWS.includes(savedTjView) ? savedTjView : 'overview',
+      tradeFilter: ['all', 'open', 'closed', 'pnl'].includes(savedTjFilter) ? savedTjFilter : 'open',
+      search: '', editingCapitalIndex: null,
       editingWlIdx: null, editingExpenseIndex: null, livePrices: {},
       monthlySort: { col: 'key', dir: 'desc' },
       expenseSort: { col: 'date', dir: 'desc' },
@@ -2253,18 +2259,71 @@
       return j;
     }
 
+    function findPlannedTrancheWatchlistIndex(wl, trade) {
+      if (!Array.isArray(wl) || !trade) return -1;
+      const tid = trade.id != null ? String(trade.id).trim() : '';
+      const stockUpper = (trade.stock || '').toUpperCase();
+      return wl.findIndex(w =>
+        (w.tradeId && tid && String(w.tradeId) === tid) ||
+        (w.isTranche && w.stock && w.stock.toUpperCase() === stockUpper)
+      );
+    }
+
+    function upsertPlannedTrancheInWatchlist(trade, wlItem) {
+      if (!STATE.watchlist) STATE.watchlist = [];
+      const normItem = normalizeWatchlist(wlItem);
+      const idx = findPlannedTrancheWatchlistIndex(STATE.watchlist, trade);
+      if (idx !== -1) {
+        STATE.watchlist[idx] = normItem;
+      } else {
+        STATE.watchlist.push(normItem);
+      }
+      return STATE.watchlist;
+    }
+
+    function removePlannedTrancheFromWatchlist(trade) {
+      if (!Array.isArray(STATE.watchlist) || !trade) return false;
+      const idx = findPlannedTrancheWatchlistIndex(STATE.watchlist, trade);
+      if (idx !== -1) {
+        STATE.watchlist.splice(idx, 1);
+        STATE.watchlist = STATE.watchlist.map(normalizeWatchlist);
+        return true;
+      }
+      return false;
+    }
+
     function syncPlannedTranches() {
       if (!STATE.trades || !STATE.watchlist) return;
       STATE.trades.forEach(t => {
         if (t.status === 'open' && !t.plannedTranche) {
-          const item = STATE.watchlist.find(w => (w.tradeId && String(w.tradeId) === String(t.id)) || (w.isTranche && w.stock && w.stock.toUpperCase() === t.stock.toUpperCase()));
-          if (item && item.entryPrice && item.qty) {
+          const stockUpper = (t.stock || '').toUpperCase();
+          const item = STATE.watchlist.find(w =>
+            (w.tradeId && String(w.tradeId) === String(t.id)) ||
+            (w.isTranche && w.stock && w.stock.toUpperCase() === stockUpper) ||
+            (w.stock && w.stock.toUpperCase() === stockUpper && w.setup && /tranche/i.test(w.setup)) ||
+            (w.stock && w.stock.toUpperCase() === stockUpper && w.notes && String(w.notes).startsWith('Pyramid '))
+          );
+          const itemPrice = item ? Number(item.entryPrice) : 0;
+          const itemQty = item ? Number(item.qty ?? item.targetQty) : 0;
+          if (item && itemPrice > 0 && itemQty > 0) {
+            const nextNum = Number(item.trancheNum) || getNextTrancheInfo(t).nextNum;
+            if (!item.isTranche) item.isTranche = true;
+            if (!item.tradeId) item.tradeId = t.id;
+            if (!item.trancheNum) item.trancheNum = nextNum;
+            if (!item.qty) item.qty = itemQty;
+            const pctVal = item.entryPct != null && Number(item.entryPct) > 0
+              ? (Number(item.entryPct) <= 1 ? +(Number(item.entryPct) * 100).toFixed(2) : Number(item.entryPct))
+              : undefined;
             t.plannedTranche = {
-              price: item.entryPrice,
-              qty: item.qty,
+              price: itemPrice,
+              qty: itemQty,
               date: item.date || '',
-              trancheNum: item.trancheNum || 2,
-              setup: item.setup || ''
+              trancheNum: nextNum,
+              setup: item.setup || t.setup || '',
+              proposedBuy: itemPrice,
+              shares: itemQty,
+              ...(item.slPrice != null && Number(item.slPrice) > 0 ? { proposedSL: Number(item.slPrice) } : {}),
+              ...(pctVal !== undefined ? { pct: pctVal } : {})
             };
           }
         }
@@ -2328,13 +2387,20 @@
       if (typeof plannedTranche === 'string') {
         try { plannedTranche = JSON.parse(plannedTranche); } catch (e) { plannedTranche = null; }
       }
-      if (plannedTranche && plannedTranche.price && plannedTranche.qty) {
+      const ptPrice = plannedTranche ? Number(plannedTranche.price ?? plannedTranche.proposedBuy) : 0;
+      const ptQty = plannedTranche ? Number(plannedTranche.qty ?? plannedTranche.shares) : 0;
+      if (plannedTranche && ptPrice > 0 && ptQty > 0) {
         plannedTranche = {
-          price: Number(plannedTranche.price),
-          qty: Number(plannedTranche.qty),
-          date: plannedTranche.date || '',
+          ...plannedTranche,
+          price: ptPrice,
+          qty: ptQty,
+          date: plannedTranche.date || plannedTranche.updatedAt || '',
           trancheNum: Number(plannedTranche.trancheNum) || 2,
-          setup: plannedTranche.setup || ''
+          setup: plannedTranche.setup || t.setup || '',
+          proposedBuy: plannedTranche.proposedBuy != null ? Number(plannedTranche.proposedBuy) : ptPrice,
+          shares: plannedTranche.shares != null ? Number(plannedTranche.shares) : ptQty,
+          ...(plannedTranche.proposedSL != null ? { proposedSL: Number(plannedTranche.proposedSL) } : {}),
+          ...(plannedTranche.pct != null ? { pct: Number(plannedTranche.pct) } : {})
         };
       } else {
         plannedTranche = null;
@@ -2468,19 +2534,25 @@
 
     function normalizeWatchlist(w) {
       const num = k => w[k] === '' || w[k] === undefined || w[k] === null ? null : Number(w[k]);
+      const setupStr = String(w.setup || '');
+      const notesStr = String(w.notes || '');
+      const setupTrancheMatch = setupStr.match(/tranche\s*(\d+)/i);
+      const notesPyramidMatch = notesStr.match(/pyramid\s*T(\d+)/i);
+      const inferredTranche = !!(w.isTranche || setupTrancheMatch || notesStr.startsWith('Pyramid '));
+      const inferredTrancheNum = num('trancheNum') || (setupTrancheMatch ? Number(setupTrancheMatch[1]) : (notesPyramidMatch ? Number(notesPyramidMatch[1]) : null));
       return {
         ...w,
         entryPrice: num('entryPrice'),
         slPrice: num('slPrice'),
         slPct: num('slPct'),
-        qty: num('qty'),
+        qty: num('qty') ?? num('targetQty'),
         posSize: num('posSize'),
         risk: num('risk'),
         entryPct: num('entryPct'),
         breadth: num('breadth'),
-        isTranche: !!w.isTranche,
+        isTranche: inferredTranche,
         tradeId: (w.tradeId != null) ? String(w.tradeId).trim() : '',
-        trancheNum: num('trancheNum')
+        trancheNum: inferredTrancheNum
       };
     }
 
@@ -3674,6 +3746,10 @@
     }
 
     function renderView() {
+      try {
+        if (STATE.view) localStorage.setItem('tj_active_view', STATE.view);
+        if (STATE.tradeFilter) localStorage.setItem('tj_trade_filter', STATE.tradeFilter);
+      } catch (e) {}
       const host = $('#viewHost');
       if (STATE.view === 'overview') return renderOverview(host);
       if (STATE.view === 'trades') return renderTrades(host);
@@ -5902,7 +5978,9 @@
       // Saved custom plan if any
       const savedPlan = t.plannedTranche || {};
       const currentPct = savedPlan.pct != null ? Number(savedPlan.pct) : defaultPct;
-      const initialProposedBuy = savedPlan.proposedBuy != null ? Number(savedPlan.proposedBuy) : +(refPrice * 1.035).toFixed(2);
+      const initialProposedBuy = savedPlan.proposedBuy != null
+        ? Number(savedPlan.proposedBuy)
+        : (savedPlan.price != null ? Number(savedPlan.price) : +(refPrice * 1.035).toFixed(2));
       const initialProposedSL = savedPlan.proposedSL != null ? Number(savedPlan.proposedSL) : (activeSL > 0 ? activeSL : +(t1Entry).toFixed(2));
 
       // HTML Layout
@@ -6390,7 +6468,13 @@
             return;
           }
 
+          const today = todayISO();
           t.plannedTranche = {
+            price: bPrice,
+            qty: trancheShares,
+            date: today,
+            trancheNum: nextTrancheNum,
+            setup: t.setup || '',
             stage: nextTrancheLabel,
             pct: p,
             proposedBuy: bPrice,
@@ -6398,18 +6482,27 @@
             shares: trancheShares,
             cost: Math.round(trancheShares * bPrice),
             risk: Math.round(trancheShares * slDist),
-            updatedAt: todayISO()
+            updatedAt: today
           };
 
-          // Also populate to Watchlist as a ready actionable trigger
-          if (!STATE.watchlist) STATE.watchlist = [];
-          const existingWl = STATE.watchlist.find(w => (w.stock || '').toUpperCase() === (t.stock || '').toUpperCase());
-          if (existingWl) {
-            existingWl.entryPrice = bPrice;
-            existingWl.slPrice = sPrice;
-            existingWl.targetQty = trancheShares;
-            existingWl.notes = `Pyramid ${nextTrancheLabel} (${p}%) planned from Trade Log`;
-          }
+          // Also populate to Watchlist / Position Calculator log as an actionable planned tranche
+          const effectiveSL = sPrice > 0 ? sPrice : (Number(t.tslPrice || t.slPrice) || null);
+          const slPctVal = (bPrice > 0 && effectiveSL && effectiveSL > 0) ? (bPrice - effectiveSL) / bPrice : null;
+          upsertPlannedTrancheInWatchlist(t, {
+            stock: t.stock,
+            entryPrice: bPrice,
+            slPrice: effectiveSL,
+            slPct: slPctVal,
+            qty: trancheShares,
+            posSize: Math.round(trancheShares * bPrice),
+            risk: effectiveSL ? Math.round(trancheShares * Math.abs(bPrice - effectiveSL)) : 0,
+            entryPct: p > 0 ? +(p / 100).toFixed(4) : null,
+            setup: `Tranche ${nextTrancheNum} Add-on`,
+            notes: `Pyramid ${nextTrancheLabel} (${p}%) planned from Trade Log`,
+            isTranche: true,
+            tradeId: t.id,
+            trancheNum: nextTrancheNum
+          });
 
           saveLocalState();
           toast(`Saved ${nextTrancheLabel} plan for ${t.stock}: ${trancheShares} shs @ ₹${fmt(bPrice)}`, 'ok');
@@ -6491,14 +6584,17 @@
             t.totLossAtSL = Math.max(0, Math.round(Number(t.totBuyQty || 0) * slPerShare));
           }
 
-          // Clear planned tranche
+          // Clear planned tranche & remove matching watchlist entry
           delete t.plannedTranche;
+          const wlRemovedOnExec = removePlannedTrancheFromWatchlist(t);
 
           saveLocalState();
           toast(`Successfully logged execution of ${nextTrancheLabel} for ${t.stock}!`, 'ok');
           renderTradeTable();
 
-          apiPost({ action: 'updateTrade', trade: t }).catch(err => console.error('Sync failed', err));
+          const execSyncCalls = [apiPost({ action: 'updateTrade', trade: t })];
+          if (wlRemovedOnExec) execSyncCalls.push(apiPost({ action: 'updateWatchlist', rows: STATE.watchlist }));
+          Promise.all(execSyncCalls).catch(err => console.error('Sync failed', err));
         };
       }
 
@@ -6507,6 +6603,7 @@
       if (clearBtn) {
         clearBtn.onclick = () => {
           delete t.plannedTranche;
+          removePlannedTrancheFromWatchlist(t);
           saveLocalState();
           toast(`Cleared pyramid plan for ${t.stock}`, 'info');
           renderTradeTable();
