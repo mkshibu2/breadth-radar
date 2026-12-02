@@ -13630,12 +13630,14 @@ function initHomePageUrlChartParam() {
     const urlParams = new URLSearchParams(window.location.search);
     const chartParam = urlParams.get('chart') || urlParams.get('symbol');
     if (chartParam) {
-      const sym = chartParam.trim().toUpperCase();
+      const raw = chartParam.trim().toUpperCase();
       setTimeout(() => {
-        if (typeof openMaximizedChart === 'function') {
-          openMaximizedChart(sym);
+        if (raw === '1' || raw === 'TRUE' || raw === 'STUDIO') {
+          if (typeof openFullPageChart === 'function') openFullPageChart();
+        } else if (typeof openMaximizedChart === 'function') {
+          openMaximizedChart(raw);
         } else if (typeof openFullPageChart === 'function') {
-          openFullPageChart(sym);
+          openFullPageChart(raw);
         }
       }, 700);
     }
