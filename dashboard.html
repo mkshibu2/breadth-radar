@@ -2801,11 +2801,9 @@
 
               <div id="dhan-panel-apikey" style="display:none">
                 <div
-                  style="background:rgba(251,191,36,.06);border:1px solid rgba(251,191,36,.18);border-radius:4px;padding:10px 12px;margin-bottom:10px;font-size:10px;color:var(--sub);line-height:1.7">
-                  <b style="color:var(--yellow)">ℹ API Key mode requires a 3-step browser login</b> — Dhan does not
-                  allow silent token generation from key+secret alone (SEBI requirement).<br>
-                  <b>How it works:</b> Enter your API Key below → click <b>Open Login</b> → log in on Dhan's page → copy
-                  the <b>tokenId</b> from the redirect URL → paste it below → click <b>Generate Token</b>.
+                  style="background:rgba(45,212,191,.06);border:1px solid rgba(45,212,191,.2);border-radius:4px;padding:10px 12px;margin-bottom:10px;font-size:10px;color:var(--sub);line-height:1.7">
+                  <b style="color:var(--teal)">⚡ 1-Click PIN Login (Auto-Redirect)</b><br>
+                  Save your Client ID, API Key &amp; Secret once (set Redirect URL on web.dhan.co to <code>https://mkshibu2.github.io/breadth-radar/dashboard.html</code>). Then click <b>Open Dhan Login</b>, enter your <b>PIN</b> (and OTP once), and M.Radar will automatically return &amp; connect!
                 </div>
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
                   <div>
@@ -2828,10 +2826,9 @@
 
                 <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
                   <button onclick="dhanApiKeyOpenLogin()"
-                    style="font-size:11px;font-weight:700;padding:6px 14px;background:rgba(91,163,245,.15);color:var(--accent);border:1px solid rgba(91,163,245,.3);border-radius:4px;cursor:pointer">Step
-                    1 → Open Dhan Login ↗</button>
-                  <span style="font-size:10px;color:var(--dim)">Log in on Dhan, then copy the tokenId from the redirect
-                    URL</span>
+                    style="font-size:11px;font-weight:700;padding:6px 14px;background:rgba(45,212,191,.18);color:var(--teal);border:1px solid rgba(45,212,191,.4);border-radius:4px;cursor:pointer">⚡
+                    Open Dhan PIN Login ↗</button>
+                  <span style="font-size:10px;color:var(--dim)">Redirects to Dhan, then auto-connects on return</span>
                 </div>
 
                 <div style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:flex-end;margin-bottom:6px">

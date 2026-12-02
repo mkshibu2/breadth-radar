@@ -5346,20 +5346,91 @@ function dhanUpdateTokenAge(saved) {
   const ageH = ((Date.now() - saved.tokenTs) / 3600000).toFixed(1); const isStale = ageH >= 23; el.textContent = isStale ? `Stale (${ageH}h old) — will refresh on Connect` : `Fresh (${ageH}h old)`; el.style.color = isStale ? 'var(--yellow)' : 'var(--lime)';
 }
 async function dhanApiKeyOpenLogin() {
-  const clientId = (document.getElementById('dhan-apikey-clientid').value || '').trim(); const key = (document.getElementById('dhan-apikey-key').value || '').trim(); const secret = (document.getElementById('dhan-apikey-secret').value || '').trim(); if (!clientId || !key || !secret) { dhanMsg('⚠ Enter Client ID, API Key, and API Secret first.', 'var(--orange)'); return; }
-  dhanSaveApiKeyCreds(clientId, key, secret, '', 0); dhanMsg('🔄 Step 1: Generating consent session via proxy…', 'var(--yellow)'); try {
-    const res = await fetch(`${DHAN_PROXY}/generate-consent`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clientId, apiKey: key, apiSecret: secret }) }); if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.error || `HTTP ${res.status}`); }
-    const data = await res.json(); const consentAppId = data.consentAppId; if (!consentAppId) throw new Error('No consentAppId returned — check your API Key & Secret.'); const loginUrl = `https://auth.dhan.co/login/consentApp-login?consentAppId=${consentAppId}`; dhanMsg(`✅ Step 1 done! Opening Dhan login… After login, copy the tokenId from the redirect URL and paste it in Step 2 below.`, 'var(--teal)'); window.open(loginUrl, '_blank');
-  } catch (e) { dhanMsg('✗ Step 1 failed: ' + e.message + ' — is the proxy running? (node proxy.js)', 'var(--red)'); }
+  const clientId = (document.getElementById('dhan-apikey-clientid').value || '').trim();
+  const key = (document.getElementById('dhan-apikey-key').value || '').trim();
+  const secret = (document.getElementById('dhan-apikey-secret').value || '').trim();
+  if (!clientId || !key || !secret) { dhanMsg('⚠ Enter Client ID, API Key, and API Secret first.', 'var(--orange)'); return; }
+  dhanSaveApiKeyCreds(clientId, key, secret, '', 0);
+  dhanMsg('🔄 Generating Dhan login session…', 'var(--yellow)');
+
+  const cfUrl = (lsGet('nse_cf_worker_url') || 'https://mradar-sync-api.shibu-mk.workers.dev').trim().replace(/\/+$/, '');
+  const tok = (lsGet('nse_cf_sync_token') || '').trim();
+  const endpoints = [];
+  if (cfUrl && tok) endpoints.push({ url: `${cfUrl}/api/dhan/generate-consent`, headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok } });
+  endpoints.push({ url: `${DHAN_PROXY}/generate-consent`, headers: { 'Content-Type': 'application/json' } });
+
+  let lastErr = null;
+  for (const ep of endpoints) {
+    try {
+      const res = await fetch(ep.url, { method: 'POST', headers: ep.headers, body: JSON.stringify({ clientId, apiKey: key, apiSecret: secret }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.consentAppId) throw new Error(data.error || `HTTP ${res.status}`);
+      const loginUrl = `https://auth.dhan.co/login/consentApp-login?consentAppId=${data.consentAppId}`;
+      dhanMsg('✅ Redirecting to Dhan PIN login…', 'var(--teal)');
+      window.location.href = loginUrl;
+      return;
+    } catch (e) { lastErr = e; }
+  }
+  dhanMsg('✗ Login session failed: ' + (lastErr ? lastErr.message : 'Check API Key & Secret (or sign in to M.Radar).'), 'var(--red)');
 }
-async function dhanApiKeyConsumeToken() {
-  const tokenId = (document.getElementById('dhan-apikey-tokenid').value || '').trim(); const saved = dhanGetApiKeyCreds(); if (!tokenId) { dhanMsg('⚠ Paste the tokenId from the redirect URL.', 'var(--orange)'); return; }
-  if (!saved || !saved.key || !saved.secret) { dhanMsg('⚠ Enter API Key & Secret first and click Step 1.', 'var(--orange)'); return; }
-  dhanMsg('🔄 Exchanging tokenId for access token via proxy…', 'var(--yellow)'); try {
-    const res = await fetch(`${DHAN_PROXY}/consume-token`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tokenId, apiKey: saved.key, apiSecret: saved.secret }) }); if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.error || err.errorMessage || `HTTP ${res.status}`); }
-    const data = await res.json(); const accessToken = data.accessToken || data.access_token || data.token; if (!accessToken) throw new Error('No access token in response — check tokenId and credentials.'); dhanSaveApiKeyCreds(saved.clientId, saved.key, saved.secret, accessToken, Date.now()); dhanUpdateTokenAge({ tokenTs: Date.now() }); dhanMsg('✅ Token generated! Connecting…', 'var(--teal)'); await dhanFetchAll(); dhanMsg('✅ Connected via API Key!', 'var(--teal)'); dhanUpdateCredSummary();
-  } catch (e) { dhanMsg('✗ ' + e.message, 'var(--red)'); }
+
+async function dhanApiKeyConsumeToken(autoTokenId) {
+  const tokenEl = document.getElementById('dhan-apikey-tokenid');
+  let tokenId = String(autoTokenId || (tokenEl ? tokenEl.value : '') || '').trim();
+  if (tokenId.includes('tokenId=')) tokenId = tokenId.split('tokenId=').pop().split('&')[0].trim();
+  const saved = dhanGetApiKeyCreds();
+  if (!tokenId) { dhanMsg('⚠ Paste the tokenId from the redirect URL.', 'var(--orange)'); return; }
+  if (!saved || !saved.key || !saved.secret) { dhanMsg('⚠ Enter API Key & Secret first and click Open Dhan Login.', 'var(--orange)'); return; }
+  if (tokenEl) tokenEl.value = tokenId;
+  dhanMsg('🔄 Exchanging tokenId for 24h access token…', 'var(--yellow)');
+
+  const cfUrl = (lsGet('nse_cf_worker_url') || 'https://mradar-sync-api.shibu-mk.workers.dev').trim().replace(/\/+$/, '');
+  const tok = (lsGet('nse_cf_sync_token') || '').trim();
+  const endpoints = [];
+  if (cfUrl && tok) endpoints.push({ url: `${cfUrl}/api/dhan/consume-token`, headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok } });
+  endpoints.push({ url: `${DHAN_PROXY}/consume-token`, headers: { 'Content-Type': 'application/json' } });
+
+  let lastErr = null;
+  for (const ep of endpoints) {
+    try {
+      const res = await fetch(ep.url, { method: 'POST', headers: ep.headers, body: JSON.stringify({ tokenId, apiKey: saved.key, apiSecret: saved.secret }) });
+      const data = await res.json().catch(() => ({}));
+      const accessToken = data.accessToken || data.access_token || data.token;
+      if (!res.ok || !accessToken) throw new Error(data.error || data.errorMessage || `HTTP ${res.status}`);
+      dhanSaveApiKeyCreds(saved.clientId, saved.key, saved.secret, accessToken, Date.now());
+      try { localStorage.setItem('tj_dhan_token', accessToken); } catch (e) { }
+      dhanUpdateTokenAge({ tokenTs: Date.now() });
+      dhanMsg('✅ Token generated! Connecting…', 'var(--teal)');
+      await dhanFetchAll();
+      dhanMsg('✅ Connected via Dhan PIN / API Key!', 'var(--teal)');
+      dhanUpdateCredSummary();
+      if (typeof showChartToast === 'function') showChartToast('✅ Dhan connected via PIN!', '#2dd4bf');
+      return;
+    } catch (e) { lastErr = e; }
+  }
+  dhanMsg('✗ ' + (lastErr ? lastErr.message : 'Token exchange failed'), 'var(--red)');
 }
+
+(function initDhanOAuthCallback() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const tid = params.get('tokenId');
+    if (tid) {
+      params.delete('tokenId');
+      const cleanUrl = window.location.pathname + (params.toString() ? '?' + params.toString() : '') + window.location.hash;
+      window.history.replaceState({}, document.title, cleanUrl);
+      const run = () => {
+        try {
+          if (typeof openControlPanel === 'function') openControlPanel('dhan');
+          if (typeof dhanSwitchMode === 'function') dhanSwitchMode('apikey');
+          dhanApiKeyConsumeToken(tid);
+        } catch (e) { }
+      };
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(run, 400));
+      else setTimeout(run, 400);
+    }
+  } catch (e) { }
+})();
 async function dhanGenerateToken(clientId, apiKey, secret) { throw new Error('Silent token generation not supported by Dhan. Use the 3-step login flow or Access Token mode.'); }
 async function dhanGetActiveToken() { if (dhanGetMode() === 'apikey') { const saved = dhanGetApiKeyCreds(); if (!saved || !saved.key || !saved.secret) throw new Error('API Key credentials not saved.'); const ageH = saved.tokenTs ? (Date.now() - saved.tokenTs) / 3600000 : 99; if (saved.cachedToken && ageH < 23) return saved.cachedToken; dhanMsg('🔄 Refreshing access token via API Key…', 'var(--yellow)'); const newToken = await dhanGenerateToken(saved.clientId, saved.key, saved.secret); dhanSaveApiKeyCreds(saved.clientId, saved.key, saved.secret, newToken, Date.now()); dhanUpdateTokenAge({ tokenTs: Date.now() }); return newToken; } else { const creds = dhanGetCreds(); if (!creds || !creds.token) throw new Error('No access token. Enter credentials and connect.'); return creds.token; } }
 function dhanGetActiveClientId() { if (dhanGetMode() === 'apikey') { const saved = dhanGetApiKeyCreds(); return saved ? saved.clientId : null; } else { const creds = dhanGetCreds(); return creds ? creds.clientId : null; } }
