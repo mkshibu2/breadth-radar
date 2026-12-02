@@ -10,3 +10,10 @@ vcp_scanner_results.html
 # Wrangler local cache & state
 cloudflare-worker/.wrangler/
 
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example
