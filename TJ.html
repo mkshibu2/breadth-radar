@@ -3384,8 +3384,8 @@
       <h1>Connect your journal</h1>
       <p>Store your trades &amp; ledger in your own Google Sheet or start offline in this browser.</p>
       ${_tjIsOwner ? `
-        <div style="margin-bottom:12px;padding:8px 10px;border-radius:6px;background:rgba(45,212,191,0.1);border:1px solid rgba(45,212,191,0.3);font-size:11.5px;color:var(--teal);">
-          ✓ Owner session active — connecting here will sync your journal link to your account for mobile &amp; other devices.
+        <div style="margin-bottom:12px;padding:8px 10px;border-radius:6px;background:rgba(45,212,191,0.1);border:1px solid rgba(45,212,191,0.3);font-size:11.5px;color:var(--teal);line-height:1.45;">
+          ✓ Owner session active. If you already use an <b>Apps Script</b> sheet on desktop, open Trade Journal on desktop once (or enter your Apps Script URL &amp; Token below) to sync it here — don't click "Auto-Create My Sheet" or it will create a new blank sheet.
         </div>
       ` : ''}
       ${hasGoogleOauth ? `
@@ -3412,7 +3412,12 @@
             const sheetId = await _gsheetFindOrCreate(tok);
             CONFIG = { apiUrl: 'gsheet://' + sheetId, token: 'google-oauth' };
             localStorage.setItem(CFG_KEY, JSON.stringify(CONFIG));
-            if (_tjIsOwner) await tjSaveOwnerJournalConfig(CONFIG);
+            if (_tjIsOwner) {
+              const existing = await tjFetchOwnerJournalConfig();
+              if (!existing || !existing.apiUrl || existing.apiUrl.startsWith('gsheet://')) {
+                await tjSaveOwnerJournalConfig(CONFIG);
+              }
+            }
             boot();
           } catch (err) {
             toast('Google Sign-In failed: ' + err.message, 'err');
@@ -3481,6 +3486,16 @@
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
             <h2 style="margin:0;font-size:16px;">🛡 M.Radar Owner Admin Panel</h2>
             <button class="btn" onclick="$('#modalBg').classList.remove('show')">✕</button>
+          </div>
+
+          <div style="background:rgba(255,255,255,0.03);border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:14px;">
+            <div style="font-size:12px;font-weight:700;color:var(--teal);margin-bottom:8px;">Owner Journal Cross-Device Sync</div>
+            <div style="font-size:11px;color:var(--sub);margin-bottom:8px;">
+              Synced backend: <span style="font-family:var(--mono);color:var(--text);">${d.tjConfig && d.tjConfig.apiUrl ? (d.tjConfig.apiUrl.startsWith('gsheet://') ? 'Google Sheet (' + d.tjConfig.apiUrl.slice(9, 17) + '…)' : 'Apps Script (' + d.tjConfig.apiUrl.slice(0, 42) + '…)') : 'Not synced yet'}</span>
+            </div>
+            ${CONFIG && CONFIG.apiUrl && CONFIG.apiUrl !== 'offline' ? `
+              <button class="btn primary" onclick="tjSaveOwnerJournalConfig(CONFIG).then(ok => { toast(ok ? 'Synced this browser\\'s journal link to owner account' : 'Failed to sync (is Worker updated?)', ok ? 'ok' : 'err'); if (ok) openTjAdminModal(); })">Sync Current Browser Config to Owner Account</button>
+            ` : ''}
           </div>
 
           <div style="background:rgba(255,255,255,0.03);border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:14px;">
@@ -11947,12 +11962,22 @@
     (async function init() {
       loadTjStockDb();
       if (CONFIG && CONFIG.apiUrl && CONFIG.token) {
-        boot();
-        if (CONFIG.apiUrl !== 'offline') {
+        if (CONFIG.apiUrl.startsWith('gsheet://')) {
+          const isOwner = await tjCheckOwnerAdmin().catch(() => false);
+          if (isOwner) {
+            const ownerCfg = await tjFetchOwnerJournalConfig();
+            if (ownerCfg && ownerCfg.apiUrl && !ownerCfg.apiUrl.startsWith('gsheet://')) {
+              CONFIG = ownerCfg;
+              localStorage.setItem(CFG_KEY, JSON.stringify(CONFIG));
+              localStorage.removeItem('tj_cached_state');
+            }
+          }
+        } else if (CONFIG.apiUrl !== 'offline') {
           tjCheckOwnerAdmin().then(isOwner => {
             if (isOwner) tjSaveOwnerJournalConfig(CONFIG).catch(() => { });
           }).catch(() => { });
         }
+        boot();
       } else {
         const hasCfToken = !!(localStorage.getItem('nse_cf_sync_token') || '').trim();
         if (hasCfToken) {
