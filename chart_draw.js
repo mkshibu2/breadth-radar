@@ -11,7 +11,7 @@ let _dragOrigin = null; // { x, y, logical, price }
 let _dragStartDrawing = null; // clone of drawing at drag start
 let _floatBarOffset = { x: 0, y: 0 };
 let _isDrawMouseDown = false;
-let _drawMousePos = null;
+let _lastForwardedLwTarget = null;
 
 function getDefaultFibLevels() {
   return [
@@ -443,22 +443,19 @@ function hitTestChartDrawings(x, y) {
         return { index: i, drawing: d, handle: 'body' };
       }
     } else if (d.type === 'pricenote') {
-      const pt2 = d.p2 ? pointToPixels(d.p2, timeScale, series) : { x: pt1.x + 40, y: pt1.y - 45 };
-      // 1. Check anchor handle p1 (candle pin)
+      const pt2 = d.p2 ? pointToPixels(d.p2, timeScale, series) : { x: pt1.x - 55, y: pt1.y - 45 };
       if (Math.hypot(x - pt1.x, y - pt1.y) <= 10) return { index: i, drawing: d, handle: 'p1', pt: pt1 };
-      // 2. Check anchor handle p2 (callout badge)
       if (Math.hypot(x - pt2.x, y - pt2.y) <= 10) return { index: i, drawing: d, handle: 'p2', pt: pt2 };
 
-      // 3. Check callout badge box around p2
-      const txt = d.text || ('₹ ' + (d.p1.price != null ? d.p1.price.toFixed(2) : ''));
-      const bw = Math.max(50, (txt.length * 7.5) + 20);
+      const pVal = d.p1 && d.p1.price != null ? Number(d.p1.price) : 0;
+      const lblTxt = pVal.toLocaleString('en-IN', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+      const bw = Math.max(54, (lblTxt.length * 7.5) + 18);
       const bh = 24;
       const bx = pt2.x - bw / 2;
       const by = pt2.y - bh / 2;
       if (x >= bx - 4 && x <= bx + bw + 4 && y >= by - 4 && y <= by + bh + 4) {
         return { index: i, drawing: d, handle: 'p2', pt: pt2 };
       }
-      // 4. Check leader line segment connecting p1 to p2 (moves whole drawing)
       if (distToSegment(x, y, pt1.x, pt1.y, pt2.x, pt2.y) <= 8) {
         return { index: i, drawing: d, handle: 'body' };
       }
@@ -632,7 +629,8 @@ function initChartDrawingCanvas() {
       if (hit) {
         canvas.style.pointerEvents = 'all';
         canvas.style.zIndex = '25'; // Elevated above legend when hovering
-        if (hit.handle === 'body') canvas.style.cursor = 'move';
+        if (hit.drawing && hit.drawing.locked) canvas.style.cursor = 'pointer';
+        else if (hit.handle === 'body') canvas.style.cursor = 'move';
         else if (hit.handle === 'nw' || hit.handle === 'se') canvas.style.cursor = 'nwse-resize';
         else if (hit.handle === 'ne' || hit.handle === 'sw') canvas.style.cursor = 'nesw-resize';
         else if (hit.handle === 'p2' && hit.drawing.type === 'pricenote') canvas.style.cursor = 'move';
@@ -697,16 +695,19 @@ function initChartDrawingCanvas() {
       if (hit) {
         e.preventDefault();
         e.stopPropagation();
+        if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
         _selectedDrawingIndex = hit.index;
         const d = hit.drawing;
-        _dragStartDrawing = JSON.parse(JSON.stringify(d));
-        _dragOrigin = { x: coords.x, y: coords.y, logical: coords.logical, price: coords.price };
+        if (!d.locked) {
+          _dragStartDrawing = JSON.parse(JSON.stringify(d));
+          _dragOrigin = { x: coords.x, y: coords.y, logical: coords.logical, price: coords.price };
 
-        if (hit.handle === 'body') {
-          _dragMode = 'move';
-        } else {
-          _dragMode = 'handle';
-          _dragHandle = hit.handle;
+          if (hit.handle === 'body') {
+            _dragMode = 'move';
+          } else {
+            _dragMode = 'handle';
+            _dragHandle = hit.handle;
+          }
         }
         updateFloatingToolbar();
         redrawChartDrawings();
@@ -739,21 +740,33 @@ function initChartDrawingCanvas() {
       return;
     }
 
-    // 2. Single-click tool: Price Note Callout
+    // 2. Price Note (TradingView style: click #1 candle pin, click #2 label position)
     if (_currentDrawTool === 'pricenote') {
-      const pVal = coords.price != null ? coords.price.toFixed(2) : '0.00';
-      const offsetLogical = coords.logical != null ? coords.logical + 4 : null;
-      const offsetPrice = coords.price != null ? coords.price * 1.025 : null;
-      commitNewDrawing({
-        type: 'pricenote',
-        p1: { x: coords.x, y: coords.y, logical: coords.logical, price: coords.price },
-        p2: { x: coords.x + 40, y: coords.y - 45, logical: offsetLogical, price: offsetPrice },
-        text: '₹ ' + pVal,
-        color: '#2962ff',
-        width: 1.5,
-        style: 'solid'
-      });
-      showChartToast('✔ Placed Price Note at ₹ ' + pVal, '#2962ff');
+      if (_drawStep === 0) {
+        const offsetLogical = coords.logical != null ? coords.logical - 5 : null;
+        const offsetPrice = coords.price != null ? coords.price * 1.03 : null;
+        const defStyle = getPriceNoteDefaultStyle();
+        _drawStep = 1;
+        _drawStart = { x: coords.x, y: coords.y, logical: coords.logical, price: coords.price };
+        _activeDrawing = {
+          type: 'pricenote',
+          p1: { x: coords.x, y: coords.y, logical: coords.logical, price: coords.price },
+          p2: { x: coords.x - 55, y: coords.y - 45, logical: offsetLogical, price: offsetPrice },
+          noteText: '',
+          ...defStyle
+        };
+        redrawChartDrawings();
+        showChartToast('🏷 Click to place Price Note label', '#089981');
+      } else if (_drawStep === 1 && _activeDrawing) {
+        _activeDrawing.p2 = {
+          x: coords.x,
+          y: coords.y,
+          logical: coords.logical,
+          price: coords.price != null ? coords.price : _drawStart.price
+        };
+        commitNewDrawing({ ..._activeDrawing });
+        showChartToast('✔ Placed Price Note', '#089981');
+      }
       return;
     }
 
@@ -959,23 +972,78 @@ function initChartDrawingCanvas() {
     }
   });
 
-  // MOUSE MOVE on window (for smooth preview, crosshair, and modifying drag)
+  // MOUSE MOVE on window (for smooth preview, native crosshair forwarding, and modifying drag)
   window.addEventListener('mousemove', e => {
+    if (e._fromDrawForward) return;
     const drawCvs = document.getElementById('max-chart-draw-canvas');
-    let trackedCrosshair = false;
     if (drawCvs && drawCvs.style.display !== 'none' && drawCvs.style.pointerEvents === 'all') {
       const r = drawCvs.getBoundingClientRect();
-      const mx = e.clientX - r.left;
-      const my = e.clientY - r.top;
-      if (mx >= 0 && my >= 0 && mx <= r.width && my <= r.height) {
-        _drawMousePos = { x: mx, y: my };
-        trackedCrosshair = true;
-      } else if (_drawMousePos) {
-        _drawMousePos = null;
-        redrawChartDrawings();
+      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+        try {
+          const stack = document.elementsFromPoint(e.clientX, e.clientY);
+          const lwEl = stack.find(el => el !== drawCvs && el.tagName === 'CANVAS' && el.closest && el.closest('#max-chart-lw-container'))
+            || stack.find(el => el !== drawCvs && el.closest && el.closest('#max-chart-lw-container'));
+          if (lwEl) {
+            const evInit = {
+              clientX: e.clientX,
+              clientY: e.clientY,
+              screenX: e.screenX,
+              screenY: e.screenY,
+              ctrlKey: e.ctrlKey,
+              shiftKey: e.shiftKey,
+              altKey: e.altKey,
+              metaKey: e.metaKey,
+              bubbles: true,
+              cancelable: true
+            };
+            if (_lastForwardedLwTarget !== lwEl) {
+              _lastForwardedLwTarget = lwEl;
+              if (typeof PointerEvent !== 'undefined') {
+                const peEnter = new PointerEvent('pointerenter', Object.assign({}, evInit, { pointerId: 1, pointerType: 'mouse', isPrimary: true, bubbles: false }));
+                peEnter._fromDrawForward = true;
+                lwEl.dispatchEvent(peEnter);
+              }
+              const meEnter = new MouseEvent('mouseenter', Object.assign({}, evInit, { bubbles: false }));
+              meEnter._fromDrawForward = true;
+              lwEl.dispatchEvent(meEnter);
+            }
+            if (typeof PointerEvent !== 'undefined') {
+              const pe = new PointerEvent('pointermove', Object.assign({}, evInit, { pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+              pe._fromDrawForward = true;
+              lwEl.dispatchEvent(pe);
+            }
+            const fwd = new MouseEvent('mousemove', evInit);
+            fwd._fromDrawForward = true;
+            lwEl.dispatchEvent(fwd);
+          }
+        } catch (err) { }
+        try {
+          if (typeof _maxLwChart !== 'undefined' && _maxLwChart && typeof _maxLwChart.setCrosshairPosition === 'function' && typeof _maxLwPriceSeries !== 'undefined' && _maxLwPriceSeries) {
+            const mx = e.clientX - r.left;
+            const my = e.clientY - r.top;
+            const p = _maxLwPriceSeries.coordinateToPrice(my);
+            const t = _maxLwChart.timeScale().coordinateToTime(mx);
+            if (p != null && isFinite(p) && t != null) {
+              _maxLwChart.setCrosshairPosition(p, t, _maxLwPriceSeries);
+            }
+          }
+        } catch (err) { }
+      } else if (_lastForwardedLwTarget) {
+        try {
+          if (typeof PointerEvent !== 'undefined') {
+            const peLeave = new PointerEvent('pointerleave', { bubbles: false, pointerId: 1, pointerType: 'mouse' });
+            peLeave._fromDrawForward = true;
+            _lastForwardedLwTarget.dispatchEvent(peLeave);
+          }
+          const leaveEvt = new MouseEvent('mouseleave', { bubbles: false });
+          leaveEvt._fromDrawForward = true;
+          _lastForwardedLwTarget.dispatchEvent(leaveEvt);
+          if (typeof _maxLwChart !== 'undefined' && _maxLwChart && typeof _maxLwChart.clearCrosshairPosition === 'function') {
+            _maxLwChart.clearCrosshairPosition();
+          }
+        } catch (err) { }
+        _lastForwardedLwTarget = null;
       }
-    } else if (_drawMousePos) {
-      _drawMousePos = null;
     }
 
     // A. Preview while drawing
@@ -1092,11 +1160,6 @@ function initChartDrawingCanvas() {
 
       redrawChartDrawings();
       updateFloatingToolbar();
-      return;
-    }
-
-    if (trackedCrosshair) {
-      redrawChartDrawings();
     }
   });
 
@@ -1188,6 +1251,12 @@ function initChartDrawingCanvas() {
       const tag = (e.target && e.target.tagName) || '';
       if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
       if (_selectedDrawingIndex != null) {
+        const sym = getActiveDrawingSymbol();
+        const curD = (_chartDrawings[sym] || [])[_selectedDrawingIndex];
+        if (curD && curD.locked) {
+          showChartToast('🔒 Drawing is locked', '#eab308');
+          return;
+        }
         e.preventDefault();
         deleteSelectedDrawing();
       }
@@ -1207,8 +1276,63 @@ function initChartDrawingCanvas() {
         e.preventDefault();
         redoChartDrawing();
       }
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      const tag = (e.target && e.target.tagName) || '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
+      if (_selectedDrawingIndex != null) {
+        const sym = getActiveDrawingSymbol();
+        const list = _chartDrawings[sym] || [];
+        const d = list[_selectedDrawingIndex];
+        if (!d || d.locked) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+
+        const barStep = (e.key === 'ArrowLeft' || e.key === 'ArrowRight') ? ((e.shiftKey ? 5 : 1) * (e.key === 'ArrowRight' ? 1 : -1)) : 0;
+        const pxStepY = (e.key === 'ArrowUp' || e.key === 'ArrowDown') ? ((e.shiftKey ? 10 : 2) * (e.key === 'ArrowDown' ? 1 : -1)) : 0;
+        const { timeScale: ts, series: ps } = getDrawingContext();
+
+        const nudgePt = (pt) => {
+          if (!pt) return;
+          if (barStep !== 0) {
+            if (pt.logical != null) {
+              pt.logical += barStep;
+              if (ts && typeof ts.logicalToCoordinate === 'function') {
+                const nx = ts.logicalToCoordinate(pt.logical);
+                if (nx != null && isFinite(nx)) pt.x = nx;
+              }
+            } else if (pt.x != null) {
+              pt.x += barStep * 6;
+            }
+          }
+          if (pxStepY !== 0) {
+            let curY = pt.y;
+            if (ps && pt.price != null && typeof ps.priceToCoordinate === 'function') {
+              const py = ps.priceToCoordinate(pt.price);
+              if (py != null && isFinite(py)) curY = py;
+            }
+            if (curY != null) {
+              const nextY = curY + pxStepY;
+              pt.y = nextY;
+              if (ps && typeof ps.coordinateToPrice === 'function') {
+                const np = ps.coordinateToPrice(nextY);
+                if (np != null && isFinite(np)) pt.price = np;
+              }
+            }
+          }
+        };
+
+        nudgePt(d.p1);
+        nudgePt(d.p2);
+        nudgePt(d.p3);
+        if (Array.isArray(d.points)) d.points.forEach(nudgePt);
+
+        saveChartDrawings();
+        redrawChartDrawings();
+        updateFloatingToolbar();
+      }
     }
-  });
+  }, true);
 
   // Double-click to edit text, price notes, comment, finish path, or open coordinates/properties
   canvas.addEventListener('dblclick', e => {
@@ -1233,7 +1357,9 @@ function initChartDrawingCanvas() {
     if (hit) {
       _selectedDrawingIndex = hit.index;
       updateFloatingToolbar();
-      if (hit.drawing.type === 'text' || hit.drawing.type === 'pricenote' || hit.drawing.type === 'comment') {
+      if (hit.drawing.type === 'pricenote') {
+        openPriceNoteDialog(hit.drawing);
+      } else if (hit.drawing.type === 'text' || hit.drawing.type === 'comment') {
         editDrawingText(e);
       } else {
         openCoordsDialog(hit.drawing);
@@ -1465,13 +1591,31 @@ function redrawChartDrawings() {
       continue;
     }
 
-    // 2. Price Note (pricenote)
+    // 2. Price Note (TradingView style: live price pill + leader line + note text along line)
     if (d.type === 'pricenote') {
       const pt1 = toPx(d.p1);
-      const pt2 = d.p2 ? toPx(d.p2) : { x: pt1.x + 40, y: pt1.y - 45 };
+      const pt2 = d.p2 ? toPx(d.p2) : { x: pt1.x - 55, y: pt1.y - 45 };
       if (pt1.x != null && pt1.y != null && pt2.x != null && pt2.y != null) {
-        // Leader line connecting candle pin to callout badge
-        ctx.strokeStyle = color;
+        const lineClr = d.color || '#089981';
+        const lblBg = d.labelBg || '#065f5b';
+        const lblBdr = d.labelBorder || lineClr;
+        const lblTxtClr = d.labelTextColor || '#ffffff';
+        const lblFs = Number(d.labelFontSize || 12);
+        const lblWeight = d.labelBold !== false ? '700' : '400';
+        const lblStyle = d.labelItalic ? 'italic ' : '';
+
+        const pVal = d.p1 && d.p1.price != null ? Number(d.p1.price) : 0;
+        const lblTxt = pVal.toLocaleString('en-IN', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+
+        ctx.font = `${lblStyle}${lblWeight} ${lblFs}px -apple-system,BlinkMacSystemFont,sans-serif`;
+        const tw = ctx.measureText(lblTxt).width;
+        const bw = Math.max(46, tw + 18);
+        const bh = Math.max(22, lblFs + 12);
+        const bx = pt2.x - bw / 2;
+        const by = pt2.y - bh / 2;
+
+        // Leader line connecting candle pin (pt1) to label pill (pt2)
+        ctx.strokeStyle = lineClr;
         ctx.lineWidth = width;
         if (style === 'dashed') ctx.setLineDash([5, 3]);
         else if (style === 'dotted') ctx.setLineDash([2, 2]);
@@ -1483,37 +1627,62 @@ function redrawChartDrawings() {
         ctx.setLineDash([]);
 
         // Candle pin anchor dot
-        ctx.fillStyle = color;
+        ctx.fillStyle = lineClr;
         ctx.beginPath();
-        ctx.arc(pt1.x, pt1.y, 4, 0, Math.PI * 2);
+        ctx.arc(pt1.x, pt1.y, 3.5, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
 
-        // Callout Badge Box centered at pt2
-        const txt = d.text || ('₹ ' + (d.p1.price != null ? d.p1.price.toFixed(2) : ''));
-        ctx.font = 'bold 11px -apple-system,BlinkMacSystemFont,sans-serif';
-        const tw = ctx.measureText(txt).width;
-        const bw = tw + 18;
-        const bh = 24;
-        const bx = pt2.x - bw / 2;
-        const by = pt2.y - bh / 2;
+        // Optional Note Text along the line (e.g. "61")
+        const noteStr = (d.noteText != null ? String(d.noteText) : (d.text && !d.text.startsWith('₹') ? String(d.text) : '')).trim();
+        if (noteStr) {
+          const dx = pt2.x - pt1.x;
+          const dy = pt2.y - pt1.y;
+          let ang = Math.atan2(dy, dx);
+          if (ang > Math.PI / 2) ang -= Math.PI;
+          if (ang < -Math.PI / 2) ang += Math.PI;
 
-        ctx.fillStyle = 'rgba(19, 23, 34, 0.95)';
+          const alignH = d.textAlignH || 'Center';
+          const alignV = d.textAlignV || 'Top';
+          const tPos = alignH === 'Left' ? 0.3 : (alignH === 'Right' ? 0.7 : 0.5);
+          const lx = pt1.x + dx * tPos;
+          const ly = pt1.y + dy * tPos;
+          const tFs = Number(d.textSize || 11);
+          const tWt = d.textBold !== false ? '700' : '400';
+          const tIt = d.textItalic ? 'italic ' : '';
+          const vOff = alignV === 'Top' ? -(tFs * 0.75) : (alignV === 'Bottom' ? (tFs * 0.95) : 0);
+
+          ctx.save();
+          ctx.translate(lx, ly);
+          ctx.rotate(ang);
+          ctx.font = `${tIt}${tWt} ${tFs}px -apple-system,BlinkMacSystemFont,sans-serif`;
+          ctx.fillStyle = d.textColor || '#ffffff';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          const lines = noteStr.split('\n');
+          lines.forEach((ln, idx) => {
+            ctx.fillText(ln, 0, vOff + idx * (tFs + 3));
+          });
+          ctx.restore();
+        }
+
+        // Price Label Pill at pt2
+        ctx.fillStyle = lblBg;
         ctx.beginPath();
-        if (ctx.roundRect) ctx.roundRect(bx, by, bw, bh, 4);
+        if (ctx.roundRect) ctx.roundRect(bx, by, bw, bh, 5);
         else ctx.rect(bx, by, bw, bh);
         ctx.fill();
 
-        ctx.strokeStyle = isSelected ? '#ffffff' : color;
+        ctx.strokeStyle = isSelected ? '#ffffff' : lblBdr;
         ctx.lineWidth = isSelected ? 1.8 : 1;
         ctx.stroke();
 
-        ctx.fillStyle = '#f0f3fa';
+        ctx.font = `${lblStyle}${lblWeight} ${lblFs}px -apple-system,BlinkMacSystemFont,sans-serif`;
+        ctx.fillStyle = lblTxtClr;
         ctx.textAlign = 'center';
-        ctx.fillText(txt, bx + bw / 2, by + 16);
+        ctx.textBaseline = 'middle';
+        ctx.fillText(lblTxt, bx + bw / 2, by + bh / 2 + 0.5);
         ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
 
         if (isSelected) {
           drawAnchorHandle(ctx, pt1.x, pt1.y);
@@ -2050,44 +2219,198 @@ function redrawChartDrawings() {
       ctx.restore();
     }
   }
-
-  // Draw live crosshair on drawing canvas when pointerEvents === 'all' (tool active or drawing selected)
-  if (_drawMousePos && canvas.style.pointerEvents === 'all') {
-    const cs = (typeof getMradarChartSettings === 'function') ? getMradarChartSettings() : {};
-    let chClr = cs.crosshairColor || '#5ba3f5';
-    let chAlpha = 0.4;
-    let chStyle = Number(cs.crosshairStyle != null ? cs.crosshairStyle : 2);
-    try {
-      if (typeof _maxLwChart !== 'undefined' && _maxLwChart && typeof _maxLwChart.options === 'function') {
-        const lwCh = _maxLwChart.options().crosshair;
-        if (lwCh && lwCh.vertLine) {
-          if (lwCh.vertLine.color) { chClr = lwCh.vertLine.color; chAlpha = 1; }
-          if (lwCh.vertLine.style != null) chStyle = Number(lwCh.vertLine.style);
-        }
-      }
-    } catch (e) { }
-    const cx = Math.round(_drawMousePos.x) + 0.5;
-    const cy = Math.round(_drawMousePos.y) + 0.5;
-    ctx.save();
-    ctx.strokeStyle = chClr;
-    ctx.globalAlpha = chAlpha;
-    ctx.lineWidth = 1;
-    if (chStyle === 0) ctx.setLineDash([]);
-    else if (chStyle === 3) ctx.setLineDash([2, 3]);
-    else ctx.setLineDash([4, 4]);
-    ctx.beginPath();
-    ctx.moveTo(0, cy);
-    ctx.lineTo(W, cy);
-    ctx.moveTo(cx, 0);
-    ctx.lineTo(cx, H);
-    ctx.stroke();
-    ctx.restore();
-  }
 }
 window.redrawChartDrawings = redrawChartDrawings;
 
+// ── PRICE NOTE TEMPLATES & FLOATING WIDGET HELPERS ──
+const TV_PN_TEMPLATES_KEY = 'tv_pricenote_templates_v1';
+const TV_PN_DEFAULT_KEY = 'tv_pricenote_default_v1';
+const TV_PN_FACTORY_DEFAULT = {
+  color: '#089981',
+  labelBg: '#065f5b',
+  labelBorder: '#089981',
+  labelTextColor: '#ffffff',
+  labelFontSize: 12,
+  labelBold: true,
+  labelItalic: false,
+  textColor: '#ffffff',
+  textSize: 11,
+  textBold: true,
+  textItalic: false,
+  textAlignV: 'Top',
+  textAlignH: 'Center',
+  width: 1.5,
+  style: 'solid'
+};
+
+function extractPriceNoteStyle(src) {
+  return {
+    color: src.color || TV_PN_FACTORY_DEFAULT.color,
+    labelBg: src.labelBg || TV_PN_FACTORY_DEFAULT.labelBg,
+    labelBorder: src.labelBorder || src.color || TV_PN_FACTORY_DEFAULT.labelBorder,
+    labelTextColor: src.labelTextColor || TV_PN_FACTORY_DEFAULT.labelTextColor,
+    labelFontSize: Number(src.labelFontSize || TV_PN_FACTORY_DEFAULT.labelFontSize),
+    labelBold: src.labelBold !== false,
+    labelItalic: Boolean(src.labelItalic),
+    textColor: src.textColor || TV_PN_FACTORY_DEFAULT.textColor,
+    textSize: Number(src.textSize || TV_PN_FACTORY_DEFAULT.textSize),
+    textBold: src.textBold !== false,
+    textItalic: Boolean(src.textItalic),
+    textAlignV: src.textAlignV || TV_PN_FACTORY_DEFAULT.textAlignV,
+    textAlignH: src.textAlignH || TV_PN_FACTORY_DEFAULT.textAlignH,
+    width: Number(src.width || TV_PN_FACTORY_DEFAULT.width),
+    style: src.style || TV_PN_FACTORY_DEFAULT.style
+  };
+}
+
+function getPriceNoteDefaultStyle() {
+  try {
+    const raw = localStorage.getItem(TV_PN_DEFAULT_KEY);
+    if (raw) return { ...TV_PN_FACTORY_DEFAULT, ...JSON.parse(raw) };
+  } catch (_) {}
+  return { ...TV_PN_FACTORY_DEFAULT };
+}
+
+function getSavedPriceNoteTemplates() {
+  try {
+    const raw = localStorage.getItem(TV_PN_TEMPLATES_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function savePriceNoteTemplatesMap(map) {
+  try { localStorage.setItem(TV_PN_TEMPLATES_KEY, JSON.stringify(map)); } catch (_) {}
+}
+
+function applyPriceNoteTemplateObj(target, tpl) {
+  if (!target || !tpl) return;
+  const clean = extractPriceNoteStyle(tpl);
+  Object.assign(target, clean);
+}
+
 // ── FLOATING CUSTOMIZATION TOOLBAR LOGIC ──
 const TV_DRAW_PALETTE = ['#22c55e', '#ef4444', '#38bdf8', '#2962ff', '#eab308', '#f97316', '#a855f7', '#ec4899', '#14b8a6', '#f0f3fa'];
+const TV_PN_PALETTE = ['#089981', '#065f5b', '#22c55e', '#ef4444', '#f23645', '#2962ff', '#38bdf8', '#eab308', '#f97316', '#a855f7', '#ec4899', '#ffffff'];
+
+function closeAllFloatPopups() {
+  document.querySelectorAll('.tv-pn-float-popup').forEach(el => { el.style.display = 'none'; });
+  const cMenu = document.getElementById('tv-float-color-menu');
+  if (cMenu) cMenu.style.display = 'none';
+}
+
+function renderPriceNoteFloatingToolbar(bar, d) {
+  const lineClr = d.color || '#089981';
+  const bgClr = d.labelBg || '#065f5b';
+  const txtClr = d.textColor || d.labelTextColor || '#ffffff';
+  const isLocked = Boolean(d.locked);
+
+  const buildColorMenu = (fieldKey, activeClr, targetLabel) => {
+    const swatches = TV_PN_PALETTE.map(c =>
+      '<div class="tv-color-swatch ' + (c.toLowerCase() === activeClr.toLowerCase() ? 'active' : '') +
+      '" style="background:' + c + ';" onclick="setPriceNoteQuickColor(\'' + fieldKey + '\',\'' + c + '\',event)"></div>'
+    ).join('');
+    const textTargetHtml = fieldKey === 'text'
+      ? '<div style="grid-column:1/-1;display:flex;gap:4px;margin-bottom:4px;">' +
+        '<button type="button" data-pn-txttarget="both" onclick="setPriceNoteTextColorTarget(\'both\',event)" style="flex:1;padding:2px 4px;font-size:10px;border-radius:4px;border:1px solid #363c4e;background:' + ((window._pnTextColorTarget || 'both') === 'both' ? '#2962ff' : '#131722') + ';color:#f0f3fa;cursor:pointer;">Both</button>' +
+        '<button type="button" data-pn-txttarget="note" onclick="setPriceNoteTextColorTarget(\'note\',event)" style="flex:1;padding:2px 4px;font-size:10px;border-radius:4px;border:1px solid #363c4e;background:' + (window._pnTextColorTarget === 'note' ? '#2962ff' : '#131722') + ';color:#f0f3fa;cursor:pointer;">Note</button>' +
+        '<button type="button" data-pn-txttarget="label" onclick="setPriceNoteTextColorTarget(\'label\',event)" style="flex:1;padding:2px 4px;font-size:10px;border-radius:4px;border:1px solid #363c4e;background:' + (window._pnTextColorTarget === 'label' ? '#2962ff' : '#131722') + ';color:#f0f3fa;cursor:pointer;">Label</button>' +
+        '</div>'
+      : '';
+    return '<div id="tv-pn-pop-' + fieldKey + '" class="tv-pn-float-popup tv-float-color-picker" style="display:none;min-width:120px;" onclick="event.stopPropagation()">' +
+      '<div style="grid-column:1/-1;font-size:10px;color:#868993;margin-bottom:2px;">' + targetLabel + '</div>' +
+      textTargetHtml +
+      swatches +
+      '<div style="grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;margin-top:4px;padding-top:4px;border-top:1px solid #2a2e39;">' +
+      '<span style="font-size:10px;color:#868993;">Custom</span>' +
+      '<input type="color" value="' + activeClr + '" oninput="setPriceNoteQuickColor(\'' + fieldKey + '\',this.value,event,true)" onchange="setPriceNoteQuickColor(\'' + fieldKey + '\',this.value,event)" style="width:28px;height:20px;padding:0;border:1px solid #363c4e;border-radius:4px;background:#131722;cursor:pointer;">' +
+      '</div></div>';
+  };
+
+  const tpls = getSavedPriceNoteTemplates();
+  const tplNames = Object.keys(tpls);
+  const tplRowsHtml = tplNames.length
+    ? '<div style="height:1px;background:#2a2e39;margin:4px 0;"></div>' +
+      tplNames.map(name => {
+        const safeAttr = name.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;');
+        return '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 8px;border-radius:4px;cursor:pointer;" onmouseover="this.style.background=\'#2a2e39\'" onmouseout="this.style.background=\'transparent\'">' +
+          '<span onclick="applySavedPriceNoteTemplate(decodeURIComponent(\'' + encodeURIComponent(name) + '\'),event)" style="flex:1;font-size:12px;color:#d1d4dc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + safeAttr + '</span>' +
+          '<span onclick="deleteSavedPriceNoteTemplate(decodeURIComponent(\'' + encodeURIComponent(name) + '\'),event)" title="Delete template" style="color:#868993;font-size:13px;padding:0 3px;cursor:pointer;" onmouseover="this.style.color=\'#ef4444\'" onmouseout="this.style.color=\'#868993\'">×</span>' +
+          '</div>';
+      }).join('')
+    : '';
+
+  bar.innerHTML =
+    // Drag grip
+    '<div class="tv-float-handle" title="Drag toolbar" onmousedown="startDragFloatingToolbar(event)" style="padding:0 4px;">' +
+    '<svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor"><circle cx="2.5" cy="2.5" r="1.1"/><circle cx="7.5" cy="2.5" r="1.1"/><circle cx="2.5" cy="7" r="1.1"/><circle cx="7.5" cy="7" r="1.1"/><circle cx="2.5" cy="11.5" r="1.1"/><circle cx="7.5" cy="11.5" r="1.1"/></svg>' +
+    '</div>' +
+    // Templates button
+    '<div style="position:relative;">' +
+    '<button class="tv-float-btn" onclick="togglePnFloatPopup(\'tv-pn-pop-tpl\',event)" title="Templates">' +
+    '<svg width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.35"><rect x="2.5" y="2.5" width="5" height="5" rx="1"/><rect x="10.5" y="2.5" width="5" height="5" rx="1"/><rect x="2.5" y="10.5" width="5" height="5" rx="1"/><path d="M13 10.5v5M10.5 13h5" stroke-linecap="round"/></svg>' +
+    '</button>' +
+    '<div id="tv-pn-pop-tpl" class="tv-pn-float-popup" style="display:none;position:absolute;top:100%;left:0;margin-top:6px;min-width:190px;background:#1e222d;border:1px solid #363c4e;border-radius:6px;padding:5px;box-shadow:0 10px 28px rgba(0,0,0,0.65);z-index:60;" onclick="event.stopPropagation()">' +
+    '<div onclick="saveCurrentPriceNoteTemplateAs(event)" style="padding:6px 8px;font-size:12px;color:#d1d4dc;border-radius:4px;cursor:pointer;" onmouseover="this.style.background=\'#2a2e39\'" onmouseout="this.style.background=\'transparent\'">Save As...</div>' +
+    '<div onclick="saveCurrentPriceNoteAsDefault(event)" style="padding:6px 8px;font-size:12px;color:#d1d4dc;border-radius:4px;cursor:pointer;" onmouseover="this.style.background=\'#2a2e39\'" onmouseout="this.style.background=\'transparent\'">Save as Default</div>' +
+    '<div onclick="applyDefaultPriceNoteTemplate(event)" style="padding:6px 8px;font-size:12px;color:#d1d4dc;border-radius:4px;cursor:pointer;" onmouseover="this.style.background=\'#2a2e39\'" onmouseout="this.style.background=\'transparent\'">Apply Default</div>' +
+    tplRowsHtml +
+    '</div>' +
+    '</div>' +
+    // Line color (pencil + underline bar)
+    '<div style="position:relative;">' +
+    '<button class="tv-float-btn" onclick="togglePnFloatPopup(\'tv-pn-pop-line\',event)" title="Line color" style="flex-direction:column;gap:1px;padding:2px 6px;height:26px;">' +
+    '<svg width="13" height="13" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M11.8 3.2l3 3-8.6 8.6H3.2v-3l8.6-8.6z"/><path d="M10.2 4.8l3 3"/></svg>' +
+    '<span style="width:14px;height:3px;border-radius:2px;background:' + lineClr + ';"></span>' +
+    '</button>' +
+    buildColorMenu('line', lineClr, 'Line color') +
+    '</div>' +
+    // Background color (bucket + underline bar)
+    '<div style="position:relative;">' +
+    '<button class="tv-float-btn" onclick="togglePnFloatPopup(\'tv-pn-pop-bg\',event)" title="Label background color" style="flex-direction:column;gap:1px;padding:2px 6px;height:26px;">' +
+    '<svg width="13" height="13" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.35"><path d="M6 3.5l6.5 6.5-4.8 4.8a1.5 1.5 0 0 1-2.1 0L2.7 11.9a1.5 1.5 0 0 1 0-2.1L6 3.5z"/><path d="M4.5 2l3.5 3.5"/><path d="M14.5 12.2s1.5 1.7 1.5 2.6a1.5 1.5 0 0 1-3 0c0-.9 1.5-2.6 1.5-2.6z" fill="currentColor" stroke="none"/></svg>' +
+    '<span style="width:14px;height:3px;border-radius:2px;background:' + bgClr + ';"></span>' +
+    '</button>' +
+    buildColorMenu('bg', bgClr, 'Background color') +
+    '</div>' +
+    // Text color (T + underline bar)
+    '<div style="position:relative;">' +
+    '<button class="tv-float-btn" onclick="togglePnFloatPopup(\'tv-pn-pop-text\',event)" title="Text color" style="flex-direction:column;gap:1px;padding:2px 6px;height:26px;">' +
+    '<span style="font-family:Georgia,serif;font-size:13px;font-weight:600;line-height:13px;">T</span>' +
+    '<span style="width:14px;height:3px;border-radius:2px;background:' + txtClr + ';"></span>' +
+    '</button>' +
+    buildColorMenu('text', txtClr, 'Text color') +
+    '</div>' +
+    // Settings (hexagon gear)
+    '<button class="tv-float-btn" onclick="openPriceNoteDialog(_chartDrawings[getActiveDrawingSymbol()][_selectedDrawingIndex])" title="Settings" style="padding:3px 6px;height:26px;">' +
+    '<svg width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.35"><polygon points="9,2 15,5.5 15,12.5 9,16 3,12.5 3,5.5"/><circle cx="9" cy="9" r="2.6"/></svg>' +
+    '</button>' +
+    // Lock
+    '<button class="tv-float-btn" onclick="toggleDrawingLock(event)" title="' + (isLocked ? 'Unlock' : 'Lock') + '" style="padding:3px 6px;height:26px;color:' + (isLocked ? '#f59e0b' : '#d1d4dc') + ';">' +
+    (isLocked
+      ? '<svg width="14" height="14" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3.5" y="8" width="11" height="7.5" rx="1.5"/><path d="M6 8V5.5a3 3 0 0 1 6 0V8"/><circle cx="9" cy="11.8" r="1" fill="currentColor"/></svg>'
+      : '<svg width="14" height="14" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3.5" y="8" width="11" height="7.5" rx="1.5"/><path d="M6 8V5.2a3 3 0 0 1 5.8-1"/><circle cx="9" cy="11.8" r="1" fill="currentColor"/></svg>') +
+    '</button>' +
+    // Delete (trash)
+    '<button class="tv-float-btn" onclick="deleteSelectedDrawing(event)" title="Remove" style="padding:3px 6px;height:26px;">' +
+    '<svg width="14" height="14" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.35"><path d="M3.5 5h11M7 5V3.2h4V5M5.2 5l.8 10h6l.8-10"/></svg>' +
+    '</button>' +
+    // More (...)
+    '<div style="position:relative;">' +
+    '<button class="tv-float-btn" onclick="togglePnFloatPopup(\'tv-pn-pop-more\',event)" title="More" style="padding:3px 6px;height:26px;">' +
+    '<svg width="14" height="14" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="4" cy="9" r="1.2"/><circle cx="9" cy="9" r="1.2"/><circle cx="14" cy="9" r="1.2"/></svg>' +
+    '</button>' +
+    '<div id="tv-pn-pop-more" class="tv-pn-float-popup" style="display:none;position:absolute;top:100%;right:0;margin-top:6px;min-width:170px;background:#1e222d;border:1px solid #363c4e;border-radius:6px;padding:5px;box-shadow:0 10px 28px rgba(0,0,0,0.65);z-index:60;" onclick="event.stopPropagation()">' +
+    '<div onclick="closeAllFloatPopups();openPriceNoteDialog(_chartDrawings[getActiveDrawingSymbol()][_selectedDrawingIndex],\'text\')" style="padding:6px 8px;font-size:12px;color:#d1d4dc;border-radius:4px;cursor:pointer;" onmouseover="this.style.background=\'#2a2e39\'" onmouseout="this.style.background=\'transparent\'">Edit Note Text...</div>' +
+    '<div onclick="saveCurrentPriceNoteTemplateAs(event)" style="padding:6px 8px;font-size:12px;color:#d1d4dc;border-radius:4px;cursor:pointer;" onmouseover="this.style.background=\'#2a2e39\'" onmouseout="this.style.background=\'transparent\'">Save Template As...</div>' +
+    '<div onclick="openPriceNoteDialog(_chartDrawings[getActiveDrawingSymbol()][_selectedDrawingIndex])" style="padding:6px 8px;font-size:12px;color:#d1d4dc;border-radius:4px;cursor:pointer;" onmouseover="this.style.background=\'#2a2e39\'" onmouseout="this.style.background=\'transparent\'">Settings...</div>' +
+    '<div style="height:1px;background:#2a2e39;margin:4px 0;"></div>' +
+    '<div onclick="deselectDrawing(event)" style="padding:6px 8px;font-size:12px;color:#94a3b8;border-radius:4px;cursor:pointer;" onmouseover="this.style.background=\'#2a2e39\'" onmouseout="this.style.background=\'transparent\'">Deselect</div>' +
+    '</div>' +
+    '</div>';
+}
 
 function updateFloatingToolbar() {
   const bar = document.getElementById('tv-drawing-floating-toolbar');
@@ -2117,6 +2440,17 @@ function updateFloatingToolbar() {
   const stage = document.getElementById('max-chart-stage');
   const stageW = stage ? stage.clientWidth : 800;
   const stageH = stage ? stage.clientHeight : 500;
+
+  if (d.type === 'pricenote') {
+    const barW = 290;
+    const targetLeft = Math.max(10, Math.min(stageW - barW - 10, pt2.x - barW / 2));
+    const targetTop = Math.max(48, Math.min(stageH - 60, minY - 48));
+    bar.style.left = targetLeft + 'px';
+    bar.style.top = targetTop + 'px';
+    bar.style.display = 'flex';
+    renderPriceNoteFloatingToolbar(bar, d);
+    return;
+  }
 
   const isScale = (d.type === 'scale' || d.type === 'measure');
   const hasFill = (d.type === 'rect' || isScale);
@@ -2163,7 +2497,7 @@ function updateFloatingToolbar() {
       '<span>💧 ' + fillPct + '%</span>' +
       '</button>'
     ) : '') +
-    (d.type === 'text' || d.type === 'pricenote' || d.type === 'comment' ? (
+    (d.type === 'text' || d.type === 'comment' ? (
       '<div class="tv-float-sep"></div>' +
       '<button class="tv-float-btn" onclick="editDrawingText(event)" title="Edit Text">' +
       '<span>✎ Edit</span>' +
@@ -2386,7 +2720,7 @@ function startDragFloatingToolbar(e) {
 }
 window.startDragFloatingToolbar = startDragFloatingToolbar;
 
-// Close color picker popup when clicking outside
+// Close color picker & Price Note popups when clicking outside
 window.addEventListener('mousedown', e => {
   const menu = document.getElementById('tv-float-color-menu');
   if (menu && menu.style.display !== 'none') {
@@ -2394,5 +2728,475 @@ window.addEventListener('mousedown', e => {
       menu.style.display = 'none';
     }
   }
+  if (!e.target.closest('.tv-pn-float-popup') && !e.target.closest('.tv-float-btn')) {
+    document.querySelectorAll('.tv-pn-float-popup').forEach(el => { el.style.display = 'none'; });
+  }
 });
+
+function togglePnFloatPopup(id, e) {
+  if (e) e.stopPropagation();
+  const target = document.getElementById(id);
+  if (!target) return;
+  const wasOpen = target.style.display !== 'none' && target.style.display !== '';
+  closeAllFloatPopups();
+  if (!wasOpen) {
+    target.style.display = target.classList.contains('tv-float-color-picker') ? 'grid' : 'block';
+  }
+}
+window.togglePnFloatPopup = togglePnFloatPopup;
+
+function setPriceNoteTextColorTarget(mode, e) {
+  if (e) e.stopPropagation();
+  window._pnTextColorTarget = mode;
+  document.querySelectorAll('[data-pn-txttarget]').forEach(btn => {
+    btn.style.background = btn.getAttribute('data-pn-txttarget') === mode ? '#2962ff' : '#131722';
+  });
+}
+window.setPriceNoteTextColorTarget = setPriceNoteTextColorTarget;
+
+function setPriceNoteQuickColor(fieldKey, hex, e, skipToolbarRebuild) {
+  if (e) e.stopPropagation();
+  const sym = getActiveDrawingSymbol();
+  const d = (_chartDrawings[sym] || [])[_selectedDrawingIndex];
+  if (!d || d.type !== 'pricenote') return;
+  if (fieldKey === 'line') {
+    d.color = hex;
+  } else if (fieldKey === 'bg') {
+    d.labelBg = hex;
+  } else if (fieldKey === 'text') {
+    const mode = window._pnTextColorTarget || 'both';
+    if (mode === 'both' || mode === 'note') d.textColor = hex;
+    if (mode === 'both' || mode === 'label') d.labelTextColor = hex;
+  }
+  if (!skipToolbarRebuild) saveChartDrawings();
+  redrawChartDrawings();
+  if (!skipToolbarRebuild) updateFloatingToolbar();
+}
+window.setPriceNoteQuickColor = setPriceNoteQuickColor;
+
+function toggleDrawingLock(e) {
+  if (e) e.stopPropagation();
+  const sym = getActiveDrawingSymbol();
+  const d = (_chartDrawings[sym] || [])[_selectedDrawingIndex];
+  if (!d) return;
+  d.locked = !d.locked;
+  saveChartDrawings();
+  redrawChartDrawings();
+  updateFloatingToolbar();
+  showChartToast(d.locked ? '🔒 Drawing locked' : '🔓 Drawing unlocked', d.locked ? '#f59e0b' : '#22c55e');
+}
+window.toggleDrawingLock = toggleDrawingLock;
+
+function saveCurrentPriceNoteTemplateAs(e) {
+  if (e) e.stopPropagation();
+  const sym = getActiveDrawingSymbol();
+  const d = (_chartDrawings[sym] || [])[_selectedDrawingIndex];
+  if (!d || d.type !== 'pricenote') return;
+  closeAllFloatPopups();
+  const name = prompt('Save Price Note Template As:', 'Custom Price Note');
+  if (!name || !name.trim()) return;
+  const cleanName = name.trim();
+  const tpls = getSavedPriceNoteTemplates();
+  tpls[cleanName] = extractPriceNoteStyle(d);
+  savePriceNoteTemplatesMap(tpls);
+  updateFloatingToolbar();
+  showChartToast('✔ Saved template "' + cleanName + '"', '#089981');
+}
+window.saveCurrentPriceNoteTemplateAs = saveCurrentPriceNoteTemplateAs;
+
+function saveCurrentPriceNoteAsDefault(e) {
+  if (e) e.stopPropagation();
+  const sym = getActiveDrawingSymbol();
+  const d = (_chartDrawings[sym] || [])[_selectedDrawingIndex];
+  if (!d || d.type !== 'pricenote') return;
+  try { localStorage.setItem(TV_PN_DEFAULT_KEY, JSON.stringify(extractPriceNoteStyle(d))); } catch (_) {}
+  closeAllFloatPopups();
+  showChartToast('✔ Saved as default Price Note style', '#089981');
+}
+window.saveCurrentPriceNoteAsDefault = saveCurrentPriceNoteAsDefault;
+
+function applyDefaultPriceNoteTemplate(e) {
+  if (e) e.stopPropagation();
+  const sym = getActiveDrawingSymbol();
+  const d = (_chartDrawings[sym] || [])[_selectedDrawingIndex];
+  if (!d || d.type !== 'pricenote') return;
+  applyPriceNoteTemplateObj(d, getPriceNoteDefaultStyle());
+  saveChartDrawings();
+  redrawChartDrawings();
+  updateFloatingToolbar();
+  showChartToast('✔ Applied default Price Note template', '#089981');
+}
+window.applyDefaultPriceNoteTemplate = applyDefaultPriceNoteTemplate;
+
+function applySavedPriceNoteTemplate(name, e) {
+  if (e) e.stopPropagation();
+  const sym = getActiveDrawingSymbol();
+  const d = (_chartDrawings[sym] || [])[_selectedDrawingIndex];
+  if (!d || d.type !== 'pricenote') return;
+  const tpls = getSavedPriceNoteTemplates();
+  if (!tpls[name]) return;
+  applyPriceNoteTemplateObj(d, tpls[name]);
+  saveChartDrawings();
+  redrawChartDrawings();
+  updateFloatingToolbar();
+  showChartToast('✔ Applied "' + name + '"', '#089981');
+}
+window.applySavedPriceNoteTemplate = applySavedPriceNoteTemplate;
+
+function deleteSavedPriceNoteTemplate(name, e) {
+  if (e) e.stopPropagation();
+  const tpls = getSavedPriceNoteTemplates();
+  if (!tpls[name]) return;
+  delete tpls[name];
+  savePriceNoteTemplatesMap(tpls);
+  updateFloatingToolbar();
+  showChartToast('🗑 Deleted template "' + name + '"', '#94a3b8');
+}
+window.deleteSavedPriceNoteTemplate = deleteSavedPriceNoteTemplate;
+
+function openPriceNoteDialog(drawing, initialTab) {
+  if (!drawing || drawing.type !== 'pricenote') return;
+  const existing = document.getElementById('tv-pricenote-modal');
+  if (existing) existing.remove();
+  closeAllFloatPopups();
+
+  const state = {
+    labelTextColor: drawing.labelTextColor || '#ffffff',
+    labelFontSize: Number(drawing.labelFontSize || 12),
+    labelBold: drawing.labelBold !== false,
+    labelItalic: Boolean(drawing.labelItalic),
+    labelBg: drawing.labelBg || '#065f5b',
+    labelBorder: drawing.labelBorder || drawing.color || '#089981',
+    color: drawing.color || '#089981',
+    textColor: drawing.textColor || '#ffffff',
+    textSize: Number(drawing.textSize || 11),
+    textBold: drawing.textBold !== false,
+    textItalic: Boolean(drawing.textItalic),
+    noteText: drawing.noteText != null ? String(drawing.noteText) : '',
+    textAlignV: drawing.textAlignV || 'Top',
+    textAlignH: drawing.textAlignH || 'Center',
+    width: Number(drawing.width || 1.5),
+    style: drawing.style || 'solid',
+    p1Price: drawing.p1 && drawing.p1.price != null ? Number(drawing.p1.price) : 0,
+    p1Bar: drawing.p1 && drawing.p1.logical != null ? Math.round(drawing.p1.logical) : 0,
+    p2Price: drawing.p2 && drawing.p2.price != null ? Number(drawing.p2.price) : 0,
+    p2Bar: drawing.p2 && drawing.p2.logical != null ? Math.round(drawing.p2.logical) : 0
+  };
+
+  const overlay = document.createElement('div');
+  overlay.id = 'tv-pricenote-modal';
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:10050;display:flex;align-items:center;justify-content:center;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;';
+
+  const modal = document.createElement('div');
+  modal.style.cssText = 'width:380px;max-width:94vw;background:#1e222d;border:1px solid #2a2e39;border-radius:10px;color:#d1d4dc;box-shadow:0 16px 40px rgba(0,0,0,0.6);overflow:visible;';
+
+  const fontSizes = [10, 11, 12, 14, 16, 18, 20, 24].map(s => `<option value="${s}">${s}</option>`).join('');
+
+  modal.innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px 10px;border-bottom:1px solid #2a2e39;">
+      <div style="font-size:16px;font-weight:600;color:#f0f3fa;">Price note</div>
+      <button id="pn-close-x" style="background:none;border:none;color:#868993;font-size:18px;cursor:pointer;line-height:1;">✕</button>
+    </div>
+    <div style="display:flex;gap:20px;padding:0 18px;border-bottom:1px solid #2a2e39;">
+      <button class="pn-tab" data-tab="style" style="background:none;border:none;border-bottom:2px solid #f0f3fa;color:#f0f3fa;padding:10px 2px;font-size:13px;font-weight:600;cursor:pointer;">Style</button>
+      <button class="pn-tab" data-tab="text" style="background:none;border:none;border-bottom:2px solid transparent;color:#868993;padding:10px 2px;font-size:13px;font-weight:600;cursor:pointer;">Text</button>
+      <button class="pn-tab" data-tab="coords" style="background:none;border:none;border-bottom:2px solid transparent;color:#868993;padding:10px 2px;font-size:13px;font-weight:600;cursor:pointer;">Coordinates</button>
+    </div>
+    <div style="padding:16px 18px;min-height:175px;">
+      <div id="pn-pane-style" style="display:flex;flex-direction:column;gap:12px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <span style="font-size:13px;color:#b2b5be;">Label text</span>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <input id="pn-lbl-color" type="color" value="${state.labelTextColor}" style="width:32px;height:28px;padding:2px;background:#131722;border:1px solid #363a45;border-radius:6px;cursor:pointer;">
+            <select id="pn-lbl-size" style="height:28px;background:#131722;color:#d1d4dc;border:1px solid #363a45;border-radius:6px;padding:0 8px;font-size:12px;">${fontSizes}</select>
+            <button id="pn-lbl-bold" type="button" style="width:28px;height:28px;border-radius:6px;border:1px solid #363a45;background:${state.labelBold ? '#2962ff' : '#131722'};color:#f0f3fa;font-weight:700;cursor:pointer;">B</button>
+            <button id="pn-lbl-italic" type="button" style="width:28px;height:28px;border-radius:6px;border:1px solid #363a45;background:${state.labelItalic ? '#2962ff' : '#131722'};color:#f0f3fa;font-style:italic;cursor:pointer;">I</button>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <span style="font-size:13px;color:#b2b5be;">Label background</span>
+          <input id="pn-lbl-bg" type="color" value="${state.labelBg}" style="width:32px;height:28px;padding:2px;background:#131722;border:1px solid #363a45;border-radius:6px;cursor:pointer;">
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <span style="font-size:13px;color:#b2b5be;">Label border</span>
+          <input id="pn-lbl-border" type="color" value="${state.labelBorder}" style="width:32px;height:28px;padding:2px;background:#131722;border:1px solid #363a45;border-radius:6px;cursor:pointer;">
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <span style="font-size:13px;color:#b2b5be;">Line color</span>
+          <input id="pn-line-color" type="color" value="${state.color}" style="width:32px;height:28px;padding:2px;background:#131722;border:1px solid #363a45;border-radius:6px;cursor:pointer;">
+        </div>
+      </div>
+
+      <div id="pn-pane-text" style="display:none;flex-direction:column;gap:12px;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <input id="pn-txt-color" type="color" value="${state.textColor}" style="width:32px;height:28px;padding:2px;background:#131722;border:1px solid #363a45;border-radius:6px;cursor:pointer;">
+          <select id="pn-txt-size" style="height:28px;background:#131722;color:#d1d4dc;border:1px solid #363a45;border-radius:6px;padding:0 8px;font-size:12px;">${fontSizes}</select>
+          <button id="pn-txt-bold" type="button" style="width:28px;height:28px;border-radius:6px;border:1px solid #363a45;background:${state.textBold ? '#2962ff' : '#131722'};color:#f0f3fa;font-weight:700;cursor:pointer;">B</button>
+          <button id="pn-txt-italic" type="button" style="width:28px;height:28px;border-radius:6px;border:1px solid #363a45;background:${state.textItalic ? '#2962ff' : '#131722'};color:#f0f3fa;font-style:italic;cursor:pointer;">I</button>
+        </div>
+        <textarea id="pn-txt-area" rows="4" placeholder="Add note along line..." style="width:100%;box-sizing:border-box;background:#131722;color:#f0f3fa;border:1px solid #2962ff;border-radius:6px;padding:8px 10px;font-size:13px;resize:vertical;outline:none;"></textarea>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <span style="font-size:13px;color:#b2b5be;">Text alignment</span>
+          <div style="display:flex;gap:8px;">
+            <select id="pn-align-v" style="height:28px;background:#131722;color:#d1d4dc;border:1px solid #363a45;border-radius:6px;padding:0 8px;font-size:12px;">
+              <option value="Top">Top</option>
+              <option value="Middle">Middle</option>
+              <option value="Bottom">Bottom</option>
+            </select>
+            <select id="pn-align-h" style="height:28px;background:#131722;color:#d1d4dc;border:1px solid #363a45;border-radius:6px;padding:0 8px;font-size:12px;">
+              <option value="Left">Left</option>
+              <option value="Center">Center</option>
+              <option value="Right">Right</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div id="pn-pane-coords" style="display:none;flex-direction:column;gap:12px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <span style="font-size:13px;color:#b2b5be;">#1 (price, bar)</span>
+          <div style="display:flex;gap:8px;">
+            <input id="pn-p1-price" type="number" step="0.05" value="${state.p1Price.toFixed(2)}" style="width:92px;height:28px;background:#131722;color:#d1d4dc;border:1px solid #363a45;border-radius:6px;padding:0 8px;font-size:12px;">
+            <input id="pn-p1-bar" type="number" step="1" value="${state.p1Bar}" style="width:78px;height:28px;background:#131722;color:#d1d4dc;border:1px solid #363a45;border-radius:6px;padding:0 8px;font-size:12px;">
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <span style="font-size:13px;color:#b2b5be;">#2 (price, bar)</span>
+          <div style="display:flex;gap:8px;">
+            <input id="pn-p2-price" type="number" step="0.05" value="${state.p2Price.toFixed(2)}" style="width:92px;height:28px;background:#131722;color:#d1d4dc;border:1px solid #363a45;border-radius:6px;padding:0 8px;font-size:12px;">
+            <input id="pn-p2-bar" type="number" step="1" value="${state.p2Bar}" style="width:78px;height:28px;background:#131722;color:#d1d4dc;border:1px solid #363a45;border-radius:6px;padding:0 8px;font-size:12px;">
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 18px;border-top:1px solid #2a2e39;">
+      <div style="position:relative;">
+        <button id="pn-template-btn" type="button" style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:6px;border:1px solid #434651;background:#131722;color:#d1d4dc;font-size:13px;font-weight:500;cursor:pointer;">
+          <span>Template</span>
+          <svg width="10" height="6" viewBox="0 0 10 6" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1 1l4 4 4-4"/></svg>
+        </button>
+        <div id="pn-template-menu" style="display:none;position:absolute;bottom:calc(100% + 6px);left:0;min-width:195px;background:#1e222d;border:1px solid #363c4e;border-radius:8px;padding:5px;box-shadow:0 12px 30px rgba(0,0,0,0.7);z-index:10060;"></div>
+      </div>
+      <div style="display:flex;gap:10px;">
+        <button id="pn-cancel" type="button" style="padding:6px 16px;border-radius:6px;border:1px solid #434651;background:transparent;color:#d1d4dc;font-size:13px;font-weight:500;cursor:pointer;">Cancel</button>
+        <button id="pn-ok" type="button" style="padding:6px 18px;border-radius:6px;border:none;background:#f0f3fa;color:#131722;font-size:13px;font-weight:600;cursor:pointer;">Ok</button>
+      </div>
+    </div>
+  `;
+
+  overlay.appendChild(modal);
+  document.body.appendChild(overlay);
+
+  const readModalStyle = () => ({
+    labelTextColor: modal.querySelector('#pn-lbl-color').value,
+    labelFontSize: Number(modal.querySelector('#pn-lbl-size').value) || 12,
+    labelBold: state.labelBold,
+    labelItalic: state.labelItalic,
+    labelBg: modal.querySelector('#pn-lbl-bg').value,
+    labelBorder: modal.querySelector('#pn-lbl-border').value,
+    color: modal.querySelector('#pn-line-color').value,
+    textColor: modal.querySelector('#pn-txt-color').value,
+    textSize: Number(modal.querySelector('#pn-txt-size').value) || 11,
+    textBold: state.textBold,
+    textItalic: state.textItalic,
+    textAlignV: modal.querySelector('#pn-align-v').value,
+    textAlignH: modal.querySelector('#pn-align-h').value,
+    width: state.width,
+    style: state.style
+  });
+
+  const applyStyleToModalInputs = tpl => {
+    const clean = extractPriceNoteStyle(tpl);
+    state.labelBold = clean.labelBold;
+    state.labelItalic = clean.labelItalic;
+    state.textBold = clean.textBold;
+    state.textItalic = clean.textItalic;
+    state.width = clean.width;
+    state.style = clean.style;
+
+    modal.querySelector('#pn-lbl-color').value = clean.labelTextColor;
+    modal.querySelector('#pn-lbl-size').value = String(clean.labelFontSize);
+    modal.querySelector('#pn-lbl-bold').style.background = clean.labelBold ? '#2962ff' : '#131722';
+    modal.querySelector('#pn-lbl-italic').style.background = clean.labelItalic ? '#2962ff' : '#131722';
+    modal.querySelector('#pn-lbl-bg').value = clean.labelBg;
+    modal.querySelector('#pn-lbl-border').value = clean.labelBorder;
+    modal.querySelector('#pn-line-color').value = clean.color;
+
+    modal.querySelector('#pn-txt-color').value = clean.textColor;
+    modal.querySelector('#pn-txt-size').value = String(clean.textSize);
+    modal.querySelector('#pn-txt-bold').style.background = clean.textBold ? '#2962ff' : '#131722';
+    modal.querySelector('#pn-txt-italic').style.background = clean.textItalic ? '#2962ff' : '#131722';
+    modal.querySelector('#pn-align-v').value = clean.textAlignV;
+    modal.querySelector('#pn-align-h').value = clean.textAlignH;
+  };
+
+  modal.querySelector('#pn-lbl-size').value = String(state.labelFontSize);
+  modal.querySelector('#pn-txt-size').value = String(state.textSize);
+  modal.querySelector('#pn-txt-area').value = state.noteText;
+  modal.querySelector('#pn-align-v').value = state.textAlignV;
+  modal.querySelector('#pn-align-h').value = state.textAlignH;
+
+  const tabs = modal.querySelectorAll('.pn-tab');
+  const panes = {
+    style: modal.querySelector('#pn-pane-style'),
+    text: modal.querySelector('#pn-pane-text'),
+    coords: modal.querySelector('#pn-pane-coords')
+  };
+  const activateTab = target => {
+    tabs.forEach(t => {
+      const active = t.getAttribute('data-tab') === target;
+      t.style.color = active ? '#f0f3fa' : '#868993';
+      t.style.borderBottomColor = active ? '#f0f3fa' : 'transparent';
+    });
+    Object.keys(panes).forEach(k => {
+      panes[k].style.display = k === target ? 'flex' : 'none';
+    });
+    if (target === 'text') modal.querySelector('#pn-txt-area').focus();
+  };
+  tabs.forEach(btn => {
+    btn.addEventListener('click', () => activateTab(btn.getAttribute('data-tab')));
+  });
+  if (initialTab && panes[initialTab]) activateTab(initialTab);
+
+  const tplBtn = modal.querySelector('#pn-template-btn');
+  const tplMenu = modal.querySelector('#pn-template-menu');
+  const renderModalTemplateMenu = () => {
+    tplMenu.innerHTML = '';
+    const mkItem = (label, onClick) => {
+      const row = document.createElement('div');
+      row.textContent = label;
+      row.style.cssText = 'padding:6px 10px;font-size:12px;color:#d1d4dc;border-radius:4px;cursor:pointer;';
+      row.onmouseenter = () => { row.style.background = '#2a2e39'; };
+      row.onmouseleave = () => { row.style.background = 'transparent'; };
+      row.onclick = e => {
+        e.stopPropagation();
+        tplMenu.style.display = 'none';
+        onClick();
+      };
+      tplMenu.appendChild(row);
+    };
+
+    mkItem('Save As...', () => {
+      const name = prompt('Save Price Note Template As:', 'Custom Price Note');
+      if (!name || !name.trim()) return;
+      const cleanName = name.trim();
+      const map = getSavedPriceNoteTemplates();
+      map[cleanName] = readModalStyle();
+      savePriceNoteTemplatesMap(map);
+      showChartToast('✔ Saved template "' + cleanName + '"', '#089981');
+    });
+
+    mkItem('Save as Default', () => {
+      try { localStorage.setItem(TV_PN_DEFAULT_KEY, JSON.stringify(readModalStyle())); } catch (_) {}
+      showChartToast('✔ Saved as default Price Note style', '#089981');
+    });
+
+    mkItem('Apply Default', () => {
+      applyStyleToModalInputs(getPriceNoteDefaultStyle());
+    });
+
+    const saved = getSavedPriceNoteTemplates();
+    const names = Object.keys(saved);
+    if (names.length) {
+      const sep = document.createElement('div');
+      sep.style.cssText = 'height:1px;background:#2a2e39;margin:4px 0;';
+      tplMenu.appendChild(sep);
+
+      names.forEach(name => {
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 10px;border-radius:4px;cursor:pointer;';
+        row.onmouseenter = () => { row.style.background = '#2a2e39'; };
+        row.onmouseleave = () => { row.style.background = 'transparent'; };
+
+        const labelSpan = document.createElement('span');
+        labelSpan.textContent = name;
+        labelSpan.style.cssText = 'flex:1;font-size:12px;color:#d1d4dc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+        labelSpan.onclick = e => {
+          e.stopPropagation();
+          applyStyleToModalInputs(saved[name]);
+          tplMenu.style.display = 'none';
+        };
+
+        const delSpan = document.createElement('span');
+        delSpan.textContent = '×';
+        delSpan.title = 'Delete template';
+        delSpan.style.cssText = 'color:#868993;font-size:14px;padding:0 3px;cursor:pointer;';
+        delSpan.onmouseenter = () => { delSpan.style.color = '#ef4444'; };
+        delSpan.onmouseleave = () => { delSpan.style.color = '#868993'; };
+        delSpan.onclick = e => {
+          e.stopPropagation();
+          const map = getSavedPriceNoteTemplates();
+          delete map[name];
+          savePriceNoteTemplatesMap(map);
+          renderModalTemplateMenu();
+        };
+
+        row.appendChild(labelSpan);
+        row.appendChild(delSpan);
+        tplMenu.appendChild(row);
+      });
+    }
+  };
+
+  tplBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    const isOpen = tplMenu.style.display !== 'none';
+    if (!isOpen) {
+      renderModalTemplateMenu();
+      tplMenu.style.display = 'block';
+    } else {
+      tplMenu.style.display = 'none';
+    }
+  });
+
+  modal.addEventListener('click', e => {
+    if (!e.target.closest('#pn-template-btn') && !e.target.closest('#pn-template-menu')) {
+      tplMenu.style.display = 'none';
+    }
+  });
+
+  const bindToggle = (sel, key) => {
+    const btn = modal.querySelector(sel);
+    btn.addEventListener('click', () => {
+      state[key] = !state[key];
+      btn.style.background = state[key] ? '#2962ff' : '#131722';
+    });
+  };
+  bindToggle('#pn-lbl-bold', 'labelBold');
+  bindToggle('#pn-lbl-italic', 'labelItalic');
+  bindToggle('#pn-txt-bold', 'textBold');
+  bindToggle('#pn-txt-italic', 'textItalic');
+
+  const close = () => overlay.remove();
+  modal.querySelector('#pn-close-x').addEventListener('click', close);
+  modal.querySelector('#pn-cancel').addEventListener('click', close);
+  overlay.addEventListener('mousedown', e => {
+    if (e.target === overlay) close();
+  });
+
+  modal.querySelector('#pn-ok').addEventListener('click', () => {
+    const appliedStyle = readModalStyle();
+    applyPriceNoteTemplateObj(drawing, appliedStyle);
+    drawing.noteText = modal.querySelector('#pn-txt-area').value;
+
+    const p1Price = parseFloat(modal.querySelector('#pn-p1-price').value);
+    const p1Bar = parseFloat(modal.querySelector('#pn-p1-bar').value);
+    const p2Price = parseFloat(modal.querySelector('#pn-p2-price').value);
+    const p2Bar = parseFloat(modal.querySelector('#pn-p2-bar').value);
+    if (drawing.p1) {
+      if (Number.isFinite(p1Price)) drawing.p1.price = p1Price;
+      if (Number.isFinite(p1Bar)) drawing.p1.logical = p1Bar;
+    }
+    if (drawing.p2) {
+      if (Number.isFinite(p2Price)) drawing.p2.price = p2Price;
+      if (Number.isFinite(p2Bar)) drawing.p2.logical = p2Bar;
+    }
+
+    saveChartDrawings();
+    redrawChartDrawings();
+    updateFloatingToolbar();
+    close();
+  });
+}
+window.openPriceNoteDialog = openPriceNoteDialog;
 

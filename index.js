@@ -11990,6 +11990,9 @@ window.addEventListener('keydown', e => {
   const isPrevKey = e.key === 'ArrowUp' || e.key === 'ArrowLeft' || (e.code === 'Space' && e.shiftKey) || e.key === 'PageUp';
 
   if (isNextKey || isPrevKey) {
+    if (e.key && e.key.startsWith('Arrow') && typeof _selectedDrawingIndex !== 'undefined' && _selectedDrawingIndex != null) {
+      return;
+    }
     if (isMaxOpen) {
       e.preventDefault();
       e.stopPropagation();
