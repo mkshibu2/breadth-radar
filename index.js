@@ -58,8 +58,24 @@ function _msSaveStore(sym, data) {
   } catch (e) { }
 }
 
+function _isLocalProxyAvailable() {
+  try {
+    const downUntil = Number(sessionStorage.getItem('_localProxyDownUntil') || 0);
+    if (downUntil && Date.now() < downUntil) return false;
+  } catch (e) { }
+  return true;
+}
+
+function _markLocalProxyDown() {
+  try { sessionStorage.setItem('_localProxyDownUntil', String(Date.now() + 5 * 60 * 1000)); } catch (e) { }
+}
+
 function _getMsEndpoints(sym) {
-  const urls = [`http://localhost:9090/ms-ratings?symbol=${encodeURIComponent(sym)}`];
+  const urls = [];
+  const isLocalHost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.protocol === 'file:';
+  if (isLocalHost && _isLocalProxyAvailable()) {
+    urls.push(`http://localhost:9090/ms-ratings?symbol=${encodeURIComponent(sym)}`);
+  }
   try {
     const cfUrl = (localStorage.getItem('nse_cf_worker_url') || 'https://mradar-sync-api.shibu-mk.workers.dev').trim().replace(/\/+$/, '');
     if (cfUrl) urls.push(`${cfUrl}/api/ms-ratings?symbol=${encodeURIComponent(sym)}`);
@@ -101,7 +117,9 @@ async function fetchMsRatings(symbol) {
           _msSaveStore(sym, json);
           return json;
         }
-      } catch (e) { }
+      } catch (e) {
+        if (url.startsWith('http://localhost:9090')) _markLocalProxyDown();
+      }
     }
     return null;
   })();
@@ -118,8 +136,8 @@ function msScoreMeta(kind, rawVal) {
   if (kind === 'eps' || kind === 'price') {
     const n = parseInt(val, 10);
     if (isNaN(n)) return { label: '—', displayVal: val, pct: 0, tone: 'fair' };
-    const tone = n >= 80 ? 'great' : n >= 60 ? 'good' : n >= 40 ? 'fair' : 'poor';
-    const label = n >= 80 ? 'GREAT' : n >= 60 ? 'GOOD' : n >= 40 ? 'FAIR' : 'POOR';
+    const tone = n >= 80 ? 'great' : n >= 70 ? 'good' : n >= 60 ? 'fair' : 'poor';
+    const label = n >= 80 ? 'GREAT' : n >= 70 ? 'GOOD' : n >= 60 ? 'FAIR' : 'POOR';
     return { label, displayVal: String(n), pct: Math.min(100, Math.max(4, n)), tone };
   }
 
@@ -141,8 +159,8 @@ function msScoreMeta(kind, rawVal) {
     const rank = parts ? parseInt(parts[1], 10) : parseInt(val, 10);
     const total = parts ? parseInt(parts[2], 10) : 197;
     if (isNaN(rank)) return { label: '—', displayVal: val, pct: 0, tone: 'fair' };
-    const tone = rank <= 40 ? 'great' : rank <= 80 ? 'good' : rank <= 130 ? 'fair' : 'poor';
-    const label = rank <= 40 ? 'GREAT' : rank <= 80 ? 'GOOD' : rank <= 130 ? 'FAIR' : 'POOR';
+    const tone = rank <= 20 ? 'great' : rank <= 40 ? 'good' : rank <= 60 ? 'fair' : 'poor';
+    const label = rank <= 20 ? 'GREAT' : rank <= 40 ? 'GOOD' : rank <= 60 ? 'FAIR' : 'POOR';
     const pct = Math.min(100, Math.max(6, Math.round(((total - rank + 1) / total) * 100)));
     return { label, displayVal: String(rank), pct, tone };
   }
@@ -4156,7 +4174,7 @@ window.syncWatchlistPriceInDom = syncWatchlistPriceInDom;
 
 async function sccWatchlistFetchSymbolData(symbol) {
   const sym = symbol.toUpperCase().replace(/\.(NS|BO)$/i, '').trim();
-  if (!sym) return;
+  if (!sym || sym === 'NSE' || sym === 'BSE') return;
   if (_chartDataSource === 'fyers' && typeof fetchFyersQuote === 'function' && typeof fyersGetCreds === 'function') {
     const creds = fyersGetCreds();
     if (creds && creds.appId && creds.token) {
@@ -4350,7 +4368,7 @@ async function vcpbFetch(force) {
     vcpbShowState('vcpb-needs-config'); return;
   }
   if (!force) { const cached = vcpbGetCached(); if (cached) { vcpbRender(cached); } else { vcpbShowState('vcpb-loading'); } } else { vcpbShowState('vcpb-loading'); }
-  let resp; let localSuccess = false; let jsonUrl = baseUrl + '/sector_breadth.json?_=' + Date.now(); if (window.location.protocol === 'file:') { try { const localUrl = 'http://localhost:9090/local/sector_breadth.json?_=' + Date.now(); resp = await fetch(localUrl, { cache: 'no-store' }); if (resp.ok) { localSuccess = true; jsonUrl = 'http://localhost:9090/local/sector_breadth.json'; } } catch (e) { } }
+  let resp; let localSuccess = false; let jsonUrl = baseUrl + '/sector_breadth.json?_=' + Date.now(); if (window.location.protocol === 'file:' && _isLocalProxyAvailable()) { try { const localUrl = 'http://localhost:9090/local/sector_breadth.json?_=' + Date.now(); resp = await fetch(localUrl, { cache: 'no-store' }); if (resp.ok) { localSuccess = true; jsonUrl = 'http://localhost:9090/local/sector_breadth.json'; } } catch (e) { _markLocalProxyDown(); } }
   if (!localSuccess) { try { resp = await fetch(jsonUrl, { cache: 'no-store' }); if (!resp.ok && jsonUrl.includes('localhost:9090')) throw new Error('Local proxy down'); } catch (e) { jsonUrl = 'https://mkshibu2.github.io/breadth-radar/sector_breadth.json?_=' + Date.now(); resp = await fetch(jsonUrl, { cache: 'no-store' }); } }
   const srcEl = document.getElementById('vcpb-source-url'); if (srcEl) srcEl.textContent = jsonUrl.split('?')[0]; try { if (!resp.ok) throw new Error('HTTP ' + resp.status + ' — file not found. Has the scanner run today?'); const data = await resp.json(); if (!data.sectors || !Array.isArray(data.sectors)) throw new Error('Unexpected JSON format.'); vcpbSetCached(data); vcpbAccumulateHistory(data); vcpbRender(data); sdFetchCsv(force); } catch (e) {
     const cached = vcpbGetCached(); if (cached && !force) { vcpbRender(cached); return; }
@@ -6765,6 +6783,27 @@ async function triggerAllDataUpdate(btn) {
   }
 }
 window.triggerAllDataUpdate = triggerAllDataUpdate;
+
+async function cpCleanGit(btn) {
+  if (!_mradarIsOwner) return;
+  const orig = btn ? btn.innerHTML : '🧹 Clean Git';
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Cleaning…'; }
+  try {
+    const res = await fetch('http://localhost:9090/clean-git', { signal: AbortSignal.timeout ? AbortSignal.timeout(45000) : undefined });
+    const j = await res.json();
+    if (!res.ok || !j.success) throw new Error((j && j.error) || ('HTTP ' + res.status));
+    if (typeof showChartToast === 'function') {
+      showChartToast(`🧹 Git compacted: <b>${j.gitMb} MB</b> (.git) · Total: <b>${j.totalMb} MB</b>`, '#2dd4bf');
+    } else {
+      alert(`Git compacted: ${j.gitMb} MB (.git) | Total: ${j.totalMb} MB`);
+    }
+  } catch (err) {
+    alert('Clean Git works in local mode only (start proxy.js / launch_dashboard.bat on your PC).\n\n' + err.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = orig; }
+  }
+}
+window.cpCleanGit = cpCleanGit;
 async function checkMradarOwner() {
   if (_mradarOwnerChecked) return _mradarIsOwner;
   _mradarOwnerChecked = true;
@@ -7645,7 +7684,7 @@ function filterStocksGetCached() { if (_filterStocksCache) return _filterStocksC
 function filterStocksSetCached(data) { _filterStocksCache = data; try { localStorage.setItem(LS_FILTER_STOCKS_CSV, JSON.stringify(data)); } catch (e) { } }
 async function sdFetchSectorStocksBackground() {
   const baseUrl = vcpbGetUrl(); if (!baseUrl) return; try {
-    let resp; let localSuccess = false; if (window.location.protocol === 'file:') { try { const localUrl = 'http://localhost:9090/local/sector_stocks.json?_=' + Date.now(); resp = await fetch(localUrl, { cache: 'no-store' }); if (resp.ok) localSuccess = true; } catch (e) { } }
+    let resp; let localSuccess = false; if (window.location.protocol === 'file:' && _isLocalProxyAvailable()) { try { const localUrl = 'http://localhost:9090/local/sector_stocks.json?_=' + Date.now(); resp = await fetch(localUrl, { cache: 'no-store' }); if (resp.ok) localSuccess = true; } catch (e) { _markLocalProxyDown(); } }
     if (!localSuccess) { try { resp = await fetch(baseUrl + '/sector_stocks.json?_=' + Date.now(), { cache: 'no-store' }); if (!resp.ok && baseUrl.includes('localhost:9090')) throw new Error('Local down'); } catch (e) { resp = await fetch('https://mkshibu2.github.io/breadth-radar/sector_stocks.json?_=' + Date.now(), { cache: 'no-store' }); } }
     if (resp && resp.ok) { const fresh = await resp.json(); sectorDrillSetCached(fresh); calculateRSRatings(fresh); console.log('[Background] Fetched and cached sector stocks'); if (typeof sccComputeClusters === 'function') { sccComputeClusters(); const clPane = document.getElementById('scc-pane-clusters'); if (clPane && clPane.style.display !== 'none' && typeof sccRenderClusters === 'function') sccRenderClusters(); } sccWatchlistRender(); sccWatchlistFetchAll(); }
   } catch (e) { console.warn('[Background] Failed to fetch sector stocks:', e); }
@@ -7945,7 +7984,7 @@ function _maxFetchAndDraw(symbol) {
   });
 }
 function applyMaxChartIndicators(chart, priceSeries, cleanCandles, tf, cs, niftyCandles, containerEl) {
-  if (!chart || !priceSeries || !cleanCandles || !cleanCandles.length) return { volSeries: null };
+  if (!chart || !priceSeries || !cleanCandles || !cleanCandles.length) return { volSeries: null, st: _winConfig ? _winConfig.style : {}, vt: null };
 
   const volContainer = containerEl || document.getElementById('max-chart-lw-container');
   const volSeries = (typeof renderMradarVolumeOverlay === 'function')
@@ -8037,7 +8076,7 @@ function applyMaxChartIndicators(chart, priceSeries, cleanCandles, tf, cs, nifty
     });
   }
 
-  return { volSeries };
+  return { volSeries, st, vt };
 }
 
 function drawMaxChartLightweight() {
@@ -8118,7 +8157,7 @@ function drawMaxChartLightweight() {
   _maxLwPriceSeries = priceSeries;
 
   const isWeekly = (_sdChartsInterval === 'W');
-  const { volSeries } = applyMaxChartIndicators(_maxLwChart, priceSeries, cleanCandles, _sdChartsInterval, _cs, _maxNiftyCandles);
+  const { volSeries, st, vt } = applyMaxChartIndicators(_maxLwChart, priceSeries, cleanCandles, _sdChartsInterval, _cs, _maxNiftyCandles);
 
   // Floating OHLC tooltip
   const tipEl = document.getElementById('max-chart-ohlc-tip');
@@ -8224,6 +8263,13 @@ function drawMaxChartLightweight() {
       saveUserChartZoomPreference(range, cleanCandles.length, _sdChartsInterval);
       redrawChartDrawings();
       if (typeof updateFloatingToolbar === 'function') updateFloatingToolbar();
+      _syncTileRangeFrom(1, range);
+    });
+    _maxLwChart.timeScale().subscribeVisibleTimeRangeChange(() => {
+      redrawChartDrawings();
+    });
+    _maxLwChart.subscribeCrosshairMove(param => {
+      _syncTileCrosshairFrom(1, param);
     });
   } catch (e) { }
 
@@ -8325,7 +8371,7 @@ async function sectorDrillOpen(sectorName, tabToOpen = 'vcp') {
   const overlay = document.getElementById('sector-drill-overlay'); const title = document.getElementById('sd-title'); const body = document.getElementById('sd-body'); if (!overlay || !title || !body) return; _sdCurrentSector = sectorName; _sdCurrentData = null; _sdFilter = 'all'; _sdChartsSource = 'vcp'; _sdChartsPage = 0; _sdAutoChartsLimit = 12; _sdSearchQuery = ''; const searchInput = document.getElementById('sd-search-input'); if (searchInput) searchInput.value = ''; const clearBtn = document.getElementById('sd-search-clear'); if (clearBtn) clearBtn.style.display = 'none'; title.textContent = sectorName; body.innerHTML = '<div style="padding:30px;text-align:center;color:var(--dim);font-size:11px">Loading…</div>'; overlay.style.display = 'flex'; let data = sectorDrillGetCached(); const today = new Date().toISOString().slice(0, 10); if (!data || data.scan_date !== today) {
     const baseUrl = vcpbGetUrl(); if (baseUrl) {
       try {
-        let resp; let localSuccess = false; if (window.location.protocol === 'file:') { try { const localUrl = 'http://localhost:9090/local/sector_stocks.json?_=' + Date.now(); resp = await fetch(localUrl, { cache: 'no-store' }); if (resp.ok) localSuccess = true; } catch (e) { } }
+        let resp; let localSuccess = false; if (window.location.protocol === 'file:' && _isLocalProxyAvailable()) { try { const localUrl = 'http://localhost:9090/local/sector_stocks.json?_=' + Date.now(); resp = await fetch(localUrl, { cache: 'no-store' }); if (resp.ok) localSuccess = true; } catch (e) { _markLocalProxyDown(); } }
         if (!localSuccess) { try { resp = await fetch(baseUrl + '/sector_stocks.json?_=' + Date.now(), { cache: 'no-store' }); if (!resp.ok && baseUrl.includes('localhost:9090')) throw new Error('Local down'); } catch (e) { resp = await fetch('https://mkshibu2.github.io/breadth-radar/sector_stocks.json?_=' + Date.now(), { cache: 'no-store' }); } }
         if (resp && resp.ok) { const fresh = await resp.json(); sectorDrillSetCached(fresh); data = fresh; sccWatchlistRender(); sccWatchlistFetchAll(); }
       } catch (e) { }
@@ -8357,7 +8403,7 @@ async function sdFetchCsv(force = false) {
   if (!n500CsvGetCached()) {
     try {
       async function fetchOneCsv(filename) {
-        let resp; let localSuccess = false; if (window.location.protocol === 'file:') { try { const localUrl = `http://localhost:9090/local/${filename}?_=` + Date.now(); resp = await fetch(localUrl, { cache: 'no-store' }); if (resp.ok) localSuccess = true; } catch (e) { } }
+        let resp; let localSuccess = false; if (window.location.protocol === 'file:' && _isLocalProxyAvailable()) { try { const localUrl = `http://localhost:9090/local/${filename}?_=` + Date.now(); resp = await fetch(localUrl, { cache: 'no-store' }); if (resp.ok) localSuccess = true; } catch (e) { _markLocalProxyDown(); } }
         if (!localSuccess) { resp = await fetch(baseUrl + `/${filename}?_=` + Date.now(), { cache: 'no-store' }); }
         if (resp && resp.ok) { return await resp.text(); }
         throw new Error(`Failed to fetch ${filename}`);
@@ -8584,7 +8630,7 @@ async function _fetchYfDataWithSymbol(yfSymbol, range, interval) {
     const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.protocol === 'file:';
 
     // 1. If running locally, try local proxy server first (fastest failover, <20ms if up)
-    if (isLocal) {
+    if (isLocal && _isLocalProxyAvailable()) {
       try {
         const localTarget = `https://query1.finance.yahoo.com/v8/finance/chart/${yfSymbol}?range=${range}&interval=${interval}`;
         const candles = await _fetchProxyCandles(`http://localhost:9090/?url=${encodeURIComponent(localTarget)}`, 1200);
@@ -8597,6 +8643,7 @@ async function _fetchYfDataWithSymbol(yfSymbol, range, interval) {
         if (e && (String(e.message) === 'HTTP 404' || String(e.message) === 'YF_NOT_FOUND')) {
           return null;
         }
+        _markLocalProxyDown();
         // Local proxy not running or transient error, proceed to cloud proxies
       }
     }
@@ -8673,6 +8720,7 @@ function getYfSymbolCandidates(symbol) {
   const candidates = [];
 
   const base = clean.replace(/\.(RR|IV|BZ|SM|GB|E1|BE)$/i, '');
+  if (base === 'NSE' || base === 'BSE') return [];
   const hasSeries = (base !== clean);
 
   if (hasSeries) {
@@ -9226,12 +9274,75 @@ function maxChartChangeTimeframe(interval) {
 }
 window.maxChartChangeTimeframe = maxChartChangeTimeframe;
 
+const TV_CHART_TYPE_ICONS = {
+  candlestick: `<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><line x1="6" y1="3" x2="6" y2="17"/><rect x="4" y="6" width="4" height="7" fill="currentColor" rx="0.5"/><line x1="14" y1="4" x2="14" y2="16"/><rect x="12" y="7" width="4" height="5" fill="none" rx="0.5"/></svg>`,
+  ohlc: `<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="6" y1="3" x2="6" y2="17"/><line x1="3.5" y1="12" x2="6" y2="12"/><line x1="6" y1="7" x2="8.5" y2="7"/><line x1="14" y1="4" x2="14" y2="16"/><line x1="11.5" y1="8" x2="14" y2="8"/><line x1="14" y1="13" x2="16.5" y2="13"/></svg>`
+};
+
+function closeMaxChartHeaderMenus() {
+  const tm = document.getElementById('max-chart-type-menu');
+  if (tm) tm.style.display = 'none';
+  const lm = document.getElementById('max-chart-layout-menu');
+  if (lm) lm.style.display = 'none';
+}
+window.closeMaxChartHeaderMenus = closeMaxChartHeaderMenus;
+
+if (!window._maxChartHeaderMenusWired) {
+  window._maxChartHeaderMenusWired = true;
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#max-chart-type-wrap') && !e.target.closest('#max-chart-type-menu') &&
+        !e.target.closest('#max-chart-layout-wrap') && !e.target.closest('#max-chart-layout-menu')) {
+      closeMaxChartHeaderMenus();
+    }
+  });
+}
+
+function _positionHeaderPopover(btn, menu) {
+  if (!btn || !menu) return;
+  const r = btn.getBoundingClientRect();
+  menu.style.display = 'block';
+  const mw = menu.offsetWidth || 200;
+  const left = Math.max(8, Math.min(window.innerWidth - mw - 8, r.left));
+  menu.style.top = (r.bottom + 6) + 'px';
+  menu.style.left = left + 'px';
+}
+
+function toggleMaxChartTypeMenu(ev) {
+  if (ev) ev.stopPropagation();
+  let menu = document.getElementById('max-chart-type-menu');
+  if (!menu) {
+    menu = document.createElement('div');
+    menu.id = 'max-chart-type-menu';
+    menu.className = 'tv-hdr-popover tv-type-popover';
+    menu.innerHTML = `
+      <button class="tv-type-opt" data-type="candlestick" onclick="maxChartChangeType('candlestick');closeMaxChartHeaderMenus();">
+        ${TV_CHART_TYPE_ICONS.candlestick}<span>Candles</span>
+      </button>
+      <button class="tv-type-opt" data-type="ohlc" onclick="maxChartChangeType('ohlc');closeMaxChartHeaderMenus();">
+        ${TV_CHART_TYPE_ICONS.ohlc}<span>Bars</span>
+      </button>`;
+    document.body.appendChild(menu);
+  }
+  const isOpen = menu.style.display === 'block';
+  closeMaxChartHeaderMenus();
+  if (!isOpen) {
+    menu.querySelectorAll('.tv-type-opt').forEach(b => b.classList.toggle('active', b.dataset.type === (_sdChartType || 'candlestick')));
+    _positionHeaderPopover(document.getElementById('max-chart-type-btn'), menu);
+  }
+}
+window.toggleMaxChartTypeMenu = toggleMaxChartTypeMenu;
+
 function maxChartChangeType(type) {
   _sdChartType = type;
   const sel = document.getElementById('max-chart-type');
   if (sel && sel.value !== type) sel.value = type;
+  const iconEl = document.getElementById('max-chart-type-icon');
+  if (iconEl) iconEl.innerHTML = TV_CHART_TYPE_ICONS[type] || TV_CHART_TYPE_ICONS.candlestick;
   if (_sdMaximizedChartSymbol) {
     drawMaxChart();
+    if (typeof _maxChartLayout !== 'undefined' && _maxChartLayout !== '1' && typeof maxChartRefreshSubTiles === 'function') {
+      maxChartRefreshSubTiles();
+    }
   }
 }
 window.maxChartChangeType = maxChartChangeType;
@@ -9563,7 +9674,7 @@ function _maxIntervalToRange(tf) {
   return { range: '5y', interval: '1d' };
 }
 
-function maxChartSetTileTimeframe(tileNum, interval) {
+function maxChartSetTileTimeframe(tileNum, interval, _fromSync = false) {
   const idx = Math.max(0, Math.min(3, (tileNum || 1) - 1));
   _layoutTimeframes[idx] = interval;
   if (tileNum === _activeLayoutTile || _maxChartLayout === '1') {
@@ -9578,6 +9689,12 @@ function maxChartSetTileTimeframe(tileNum, interval) {
   } else {
     const sym = _layoutSymbols[idx];
     if (sym) maxChartRenderSubTile(tileNum, sym);
+  }
+  if (!_fromSync && _layoutSync.interval && _maxChartLayout !== '1') {
+    const def = TV_LAYOUT_DEFS[_maxChartLayout] || TV_LAYOUT_DEFS['1'];
+    for (let t = 1; t <= def.count; t++) {
+      if (t !== tileNum) maxChartSetTileTimeframe(t, interval, true);
+    }
   }
 }
 window.maxChartSetTileTimeframe = maxChartSetTileTimeframe;
@@ -9620,7 +9737,7 @@ function maxChartSetActiveTile(tileNum) {
 window.maxChartSetActiveTile = maxChartSetActiveTile;
 
 // Set symbol for a specific tile
-function maxChartSetTileSymbol(tileNum, symbol) {
+function maxChartSetTileSymbol(tileNum, symbol, _fromSync = false) {
   if (!symbol) return;
   const sUpper = symbol.toUpperCase().replace('.NS', '').trim();
   _layoutSymbols[tileNum - 1] = sUpper;
@@ -9635,8 +9752,16 @@ function maxChartSetTileSymbol(tileNum, symbol) {
   } else {
     maxChartRenderSubTile(tileNum, sUpper);
   }
-  maxChartSetActiveTile(tileNum);
-  showChartToast('Tile ' + tileNum + ' → <b>' + sUpper + '</b>', '#2962ff');
+  if (!_fromSync) {
+    if (_layoutSync.symbol && _maxChartLayout !== '1') {
+      const def = TV_LAYOUT_DEFS[_maxChartLayout] || TV_LAYOUT_DEFS['1'];
+      for (let t = 1; t <= def.count; t++) {
+        if (t !== tileNum) maxChartSetTileSymbol(t, sUpper, true);
+      }
+    }
+    maxChartSetActiveTile(tileNum);
+    showChartToast('Tile ' + tileNum + ' → <b>' + sUpper + '</b>', '#2962ff');
+  }
 }
 window.maxChartSetTileSymbol = maxChartSetTileSymbol;
 
@@ -9653,91 +9778,213 @@ function maxChartOnStockSelected(symbol) {
 }
 window.maxChartOnStockSelected = maxChartOnStockSelected;
 
-// Switch Layout (1, 2h, 2v, 4)
+let _layoutSync = { symbol: false, interval: true, crosshair: true, time: false, dateRange: false };
+try {
+  const savedSync = JSON.parse(localStorage.getItem('nse_chart_layout_sync_v1') || 'null');
+  if (savedSync && typeof savedSync === 'object') _layoutSync = { ..._layoutSync, ...savedSync };
+} catch (e) { }
+
+const TV_LAYOUT_DEFS = {
+  // Row 1
+  '1': { count: 1, group: 1, panes: [{ t: '0%', l: '0%', w: '100%', h: '100%' }], icon: '<rect x="1.5" y="1.5" width="15" height="15" rx="1.5"/>' },
+  // Row 2
+  '2h': { count: 2, group: 2, panes: [{ t: '0%', l: '0%', w: '50%', h: '100%' }, { t: '0%', l: '50%', w: '50%', h: '100%', bl: 1 }], icon: '<rect x="1.5" y="1.5" width="15" height="15" rx="1.5"/><line x1="9" y1="1.5" x2="9" y2="16.5"/>' },
+  '2v': { count: 2, group: 2, panes: [{ t: '0%', l: '0%', w: '100%', h: '50%' }, { t: '50%', l: '0%', w: '100%', h: '50%', bt: 1 }], icon: '<rect x="1.5" y="1.5" width="15" height="15" rx="1.5"/><line x1="1.5" y1="9" x2="16.5" y2="9"/>' },
+  // Row 3
+  '3r': { count: 3, group: 3, panes: [{ t: '0%', l: '0%', w: '100%', h: '33.33%' }, { t: '33.33%', l: '0%', w: '100%', h: '33.33%', bt: 1 }, { t: '66.66%', l: '0%', w: '100%', h: '33.34%', bt: 1 }], icon: '<rect x="1.5" y="1.5" width="15" height="15" rx="1.5"/><line x1="1.5" y1="6.5" x2="16.5" y2="6.5"/><line x1="1.5" y1="11.5" x2="16.5" y2="11.5"/>' },
+  '3c': { count: 3, group: 3, panes: [{ t: '0%', l: '0%', w: '33.33%', h: '100%' }, { t: '0%', l: '33.33%', w: '33.33%', h: '100%', bl: 1 }, { t: '0%', l: '66.66%', w: '33.34%', h: '100%', bl: 1 }], icon: '<rect x="1.5" y="1.5" width="15" height="15" rx="1.5"/><line x1="6.5" y1="1.5" x2="6.5" y2="16.5"/><line x1="11.5" y1="1.5" x2="11.5" y2="16.5"/>' },
+  '3l1r2': { count: 3, group: 3, panes: [{ t: '0%', l: '0%', w: '50%', h: '100%' }, { t: '0%', l: '50%', w: '50%', h: '50%', bl: 1 }, { t: '50%', l: '50%', w: '50%', h: '50%', bl: 1, bt: 1 }], icon: '<rect x="1.5" y="1.5" width="15" height="15" rx="1.5"/><line x1="9" y1="1.5" x2="9" y2="16.5"/><line x1="9" y1="9" x2="16.5" y2="9"/>' },
+  '3l2r1': { count: 3, group: 3, panes: [{ t: '0%', l: '0%', w: '50%', h: '50%' }, { t: '50%', l: '0%', w: '50%', h: '50%', bt: 1 }, { t: '0%', l: '50%', w: '50%', h: '100%', bl: 1 }], icon: '<rect x="1.5" y="1.5" width="15" height="15" rx="1.5"/><line x1="9" y1="1.5" x2="9" y2="16.5"/><line x1="1.5" y1="9" x2="9" y2="9"/>' },
+  '3t1b2': { count: 3, group: 3, panes: [{ t: '0%', l: '0%', w: '100%', h: '50%' }, { t: '50%', l: '0%', w: '50%', h: '50%', bt: 1 }, { t: '50%', l: '50%', w: '50%', h: '50%', bt: 1, bl: 1 }], icon: '<rect x="1.5" y="1.5" width="15" height="15" rx="1.5"/><line x1="1.5" y1="9" x2="16.5" y2="9"/><line x1="9" y1="9" x2="9" y2="16.5"/>' },
+  '3t2b1': { count: 3, group: 3, panes: [{ t: '0%', l: '0%', w: '50%', h: '50%' }, { t: '0%', l: '50%', w: '50%', h: '50%', bl: 1 }, { t: '50%', l: '0%', w: '100%', h: '50%', bt: 1 }], icon: '<rect x="1.5" y="1.5" width="15" height="15" rx="1.5"/><line x1="1.5" y1="9" x2="16.5" y2="9"/><line x1="9" y1="1.5" x2="9" y2="9"/>' },
+  // Row 4
+  '4': { count: 4, group: 4, panes: [{ t: '0%', l: '0%', w: '50%', h: '50%' }, { t: '0%', l: '50%', w: '50%', h: '50%', bl: 1 }, { t: '50%', l: '0%', w: '50%', h: '50%', bt: 1 }, { t: '50%', l: '50%', w: '50%', h: '50%', bl: 1, bt: 1 }], icon: '<rect x="1.5" y="1.5" width="15" height="15" rx="1.5"/><line x1="9" y1="1.5" x2="9" y2="16.5"/><line x1="1.5" y1="9" x2="16.5" y2="9"/>' },
+  '4c': { count: 4, group: 4, panes: [{ t: '0%', l: '0%', w: '25%', h: '100%' }, { t: '0%', l: '25%', w: '25%', h: '100%', bl: 1 }, { t: '0%', l: '50%', w: '25%', h: '100%', bl: 1 }, { t: '0%', l: '75%', w: '25%', h: '100%', bl: 1 }], icon: '<rect x="1.5" y="1.5" width="15" height="15" rx="1.5"/><line x1="5.25" y1="1.5" x2="5.25" y2="16.5"/><line x1="9" y1="1.5" x2="9" y2="16.5"/><line x1="12.75" y1="1.5" x2="12.75" y2="16.5"/>' },
+  '4r': { count: 4, group: 4, panes: [{ t: '0%', l: '0%', w: '100%', h: '25%' }, { t: '25%', l: '0%', w: '100%', h: '25%', bt: 1 }, { t: '50%', l: '0%', w: '100%', h: '25%', bt: 1 }, { t: '75%', l: '0%', w: '100%', h: '25%', bt: 1 }], icon: '<rect x="1.5" y="1.5" width="15" height="15" rx="1.5"/><line x1="1.5" y1="5.25" x2="16.5" y2="5.25"/><line x1="1.5" y1="9" x2="16.5" y2="9"/><line x1="1.5" y1="12.75" x2="16.5" y2="12.75"/>' },
+  '4l1r3': { count: 4, group: 4, panes: [{ t: '0%', l: '0%', w: '50%', h: '100%' }, { t: '0%', l: '50%', w: '50%', h: '33.33%', bl: 1 }, { t: '33.33%', l: '50%', w: '50%', h: '33.33%', bl: 1, bt: 1 }, { t: '66.66%', l: '50%', w: '50%', h: '33.34%', bl: 1, bt: 1 }], icon: '<rect x="1.5" y="1.5" width="15" height="15" rx="1.5"/><line x1="9" y1="1.5" x2="9" y2="16.5"/><line x1="9" y1="6.5" x2="16.5" y2="6.5"/><line x1="9" y1="11.5" x2="16.5" y2="11.5"/>' },
+  '4l3r1': { count: 4, group: 4, panes: [{ t: '0%', l: '0%', w: '50%', h: '33.33%' }, { t: '33.33%', l: '0%', w: '50%', h: '33.33%', bt: 1 }, { t: '66.66%', l: '0%', w: '50%', h: '33.34%', bt: 1 }, { t: '0%', l: '50%', w: '50%', h: '100%', bl: 1 }], icon: '<rect x="1.5" y="1.5" width="15" height="15" rx="1.5"/><line x1="9" y1="1.5" x2="9" y2="16.5"/><line x1="1.5" y1="6.5" x2="9" y2="6.5"/><line x1="1.5" y1="11.5" x2="9" y2="11.5"/>' },
+  '4t1b3': { count: 4, group: 4, panes: [{ t: '0%', l: '0%', w: '100%', h: '50%' }, { t: '50%', l: '0%', w: '33.33%', h: '50%', bt: 1 }, { t: '50%', l: '33.33%', w: '33.33%', h: '50%', bt: 1, bl: 1 }, { t: '50%', l: '66.66%', w: '33.34%', h: '50%', bt: 1, bl: 1 }], icon: '<rect x="1.5" y="1.5" width="15" height="15" rx="1.5"/><line x1="1.5" y1="9" x2="16.5" y2="9"/><line x1="6.5" y1="9" x2="6.5" y2="16.5"/><line x1="11.5" y1="9" x2="11.5" y2="16.5"/>' },
+  '4t3b1': { count: 4, group: 4, panes: [{ t: '0%', l: '0%', w: '33.33%', h: '50%' }, { t: '0%', l: '33.33%', w: '33.33%', h: '50%', bl: 1 }, { t: '0%', l: '66.66%', w: '33.34%', h: '50%', bl: 1 }, { t: '50%', l: '0%', w: '100%', h: '50%', bt: 1 }], icon: '<rect x="1.5" y="1.5" width="15" height="15" rx="1.5"/><line x1="1.5" y1="9" x2="16.5" y2="9"/><line x1="6.5" y1="1.5" x2="6.5" y2="9"/><line x1="11.5" y1="1.5" x2="11.5" y2="9"/>' }
+};
+
+function toggleLayoutSyncOption(key, checked) {
+  _layoutSync[key] = !!checked;
+  try { localStorage.setItem('nse_chart_layout_sync_v1', JSON.stringify(_layoutSync)); } catch (e) { }
+  if (checked && key === 'symbol' && _maxChartLayout !== '1') {
+    const sym = _layoutSymbols[_activeLayoutTile - 1] || _sdMaximizedChartSymbol;
+    if (sym) maxChartSetTileSymbol(_activeLayoutTile || 1, sym);
+  }
+  if (checked && key === 'interval' && _maxChartLayout !== '1') {
+    const tf = _layoutTimeframes[_activeLayoutTile - 1] || _sdChartsInterval || 'D';
+    maxChartSetTileTimeframe(_activeLayoutTile || 1, tf);
+  }
+}
+window.toggleLayoutSyncOption = toggleLayoutSyncOption;
+
+function toggleMaxChartLayoutMenu(ev) {
+  if (ev) ev.stopPropagation();
+  let menu = document.getElementById('max-chart-layout-menu');
+  if (!menu) {
+    menu = document.createElement('div');
+    menu.id = 'max-chart-layout-menu';
+    menu.className = 'tv-hdr-popover tv-layout-popover';
+    const rows = [1, 2, 3, 4].map(g => {
+      const btns = Object.entries(TV_LAYOUT_DEFS)
+        .filter(([, def]) => def.group === g)
+        .map(([id, def]) => `<button class="tv-layout-grid-btn" data-layout="${id}" title="Layout ${id}" onclick="maxChartSetLayout('${id}');closeMaxChartHeaderMenus();"><svg width="22" height="22" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3">${def.icon}</svg></button>`)
+        .join('');
+      return `<div class="tv-layout-row"><span class="tv-layout-row-num">${g}</span><div class="tv-layout-row-btns">${btns}</div></div>`;
+    }).join('');
+    const syncRows = [
+      ['symbol', 'Symbol'],
+      ['interval', 'Interval'],
+      ['crosshair', 'Crosshair'],
+      ['time', 'Time'],
+      ['dateRange', 'Date range']
+    ].map(([k, lbl]) => `
+      <label class="tv-layout-sync-row">
+        <span>${lbl}</span>
+        <input type="checkbox" data-sync="${k}" ${_layoutSync[k] ? 'checked' : ''} onchange="toggleLayoutSyncOption('${k}', this.checked)">
+      </label>`).join('');
+    menu.innerHTML = `
+      <div class="tv-layout-grid-section">${rows}</div>
+      <div class="tv-layout-sync-divider"></div>
+      <div class="tv-layout-sync-title">SYNC IN LAYOUT</div>
+      <div class="tv-layout-sync-list">${syncRows}</div>`;
+    document.body.appendChild(menu);
+  }
+  const isOpen = menu.style.display === 'block';
+  closeMaxChartHeaderMenus();
+  if (!isOpen) {
+    menu.querySelectorAll('.tv-layout-grid-btn').forEach(b => b.classList.toggle('active', b.dataset.layout === (_maxChartLayout || '1')));
+    menu.querySelectorAll('input[data-sync]').forEach(inp => { inp.checked = !!_layoutSync[inp.dataset.sync]; });
+    _positionHeaderPopover(document.getElementById('max-chart-layout-btn'), menu);
+  }
+}
+window.toggleMaxChartLayoutMenu = toggleMaxChartLayoutMenu;
+
+let _isSyncingTileRange = false;
+let _isSyncingTileCrosshair = false;
+function _getActiveTileCharts() {
+  const list = [];
+  if (_maxLwChart) list.push({ tile: 1, chart: _maxLwChart, series: typeof _maxLwPriceSeries !== 'undefined' ? _maxLwPriceSeries : null });
+  const def = TV_LAYOUT_DEFS[_maxChartLayout] || TV_LAYOUT_DEFS['1'];
+  for (let i = 2; i <= def.count; i++) {
+    if (_subLwCharts[i]) list.push({ tile: i, chart: _subLwCharts[i], series: _subLwSeries[i] || null });
+  }
+  return list;
+}
+function _syncTileRangeFrom(sourceTile, range) {
+  if (_isSyncingTileRange || !range || _maxChartLayout === '1') return;
+  if (!_layoutSync.time && !_layoutSync.dateRange) return;
+  _isSyncingTileRange = true;
+  try {
+    for (const item of _getActiveTileCharts()) {
+      if (item.tile === sourceTile) continue;
+      try { item.chart.timeScale().setVisibleLogicalRange(range); } catch (e) { }
+    }
+  } finally {
+    _isSyncingTileRange = false;
+  }
+}
+function _syncTileCrosshairFrom(sourceTile, param) {
+  if (_isSyncingTileCrosshair || _maxChartLayout === '1' || !_layoutSync.crosshair) return;
+  _isSyncingTileCrosshair = true;
+  try {
+    for (const item of _getActiveTileCharts()) {
+      if (item.tile === sourceTile || !item.series) continue;
+      try {
+        if (!param || !param.time) {
+          item.chart.clearCrosshairPosition();
+        } else {
+          const price = param.seriesData && param.seriesData.size ? Array.from(param.seriesData.values())[0]?.close ?? 0 : 0;
+          item.chart.setCrosshairPosition(price, param.time, item.series);
+        }
+      } catch (e) { }
+    }
+  } finally {
+    _isSyncingTileCrosshair = false;
+  }
+}
+
+// Switch Layout (1, 2h, 2v, 3*, 4*)
 function maxChartSetLayout(layout) {
-  _maxChartLayout = layout;
+  const def = TV_LAYOUT_DEFS[layout] || TV_LAYOUT_DEFS['1'];
+  _maxChartLayout = TV_LAYOUT_DEFS[layout] ? layout : '1';
   const stage = document.getElementById('max-chart-stage');
-  const c1 = document.getElementById('max-chart-lw-container');
-  const c2 = document.getElementById('max-chart-lw-container-2');
-  const c3 = document.getElementById('max-chart-lw-container-3');
-  const c4 = document.getElementById('max-chart-lw-container-4');
+  const containers = [
+    document.getElementById('max-chart-lw-container'),
+    document.getElementById('max-chart-lw-container-2'),
+    document.getElementById('max-chart-lw-container-3'),
+    document.getElementById('max-chart-lw-container-4')
+  ];
+  const c1 = containers[0];
   if (!stage || !c1) return;
 
-  const select = document.getElementById('max-chart-layout-select');
-  if (select && select.value !== layout) select.value = layout;
+  const iconEl = document.getElementById('max-chart-layout-icon');
+  if (iconEl) iconEl.innerHTML = `<svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5">${def.icon}</svg>`;
 
-  // Make sure c1 is clickable to focus Tile 1
   if (!c1._tileWired) {
     c1._tileWired = true;
-    c1.addEventListener('mousedown', () => maxChartSetActiveTile(1), true);
-    if (c2) c2.addEventListener('mousedown', () => maxChartSetActiveTile(2), true);
-    if (c3) c3.addEventListener('mousedown', () => maxChartSetActiveTile(3), true);
-    if (c4) c4.addEventListener('mousedown', () => maxChartSetActiveTile(4), true);
+    containers.forEach((el, idx) => {
+      if (el) el.addEventListener('mousedown', () => maxChartSetActiveTile(idx + 1), true);
+    });
   }
 
-  if (layout === '1') {
-    c1.style.width = '100%'; c1.style.height = '100%'; c1.style.top = '0'; c1.style.left = '0';
-    if (c2) c2.style.display = 'none';
-    if (c3) c3.style.display = 'none';
-    if (c4) c4.style.display = 'none';
+  if (def.count > 1) {
+    if (_sdMaximizedChartSymbol) _layoutSymbols[0] = _sdMaximizedChartSymbol.toUpperCase().replace('.NS', '');
+    _layoutTimeframes[0] = _sdChartsInterval || _layoutTimeframes[0] || 'D';
+  }
+
+  containers.forEach((el, idx) => {
+    if (!el) return;
+    const p = def.panes[idx];
+    if (!p) {
+      el.style.display = 'none';
+      return;
+    }
+    el.style.display = 'block';
+    el.style.top = p.t;
+    el.style.left = p.l;
+    el.style.width = p.w;
+    el.style.height = p.h;
+    el.style.borderLeft = p.bl ? '1px solid #2a2e39' : 'none';
+    el.style.borderTop = p.bt ? '1px solid #2a2e39' : 'none';
+  });
+
+  if (def.count === 1) {
     const h1 = document.getElementById('tv-tile-hdr-1');
     if (h1) h1.style.display = 'none';
     maxChartSetActiveTile(1);
-  } else if (layout === '2h') {
-    if (_sdMaximizedChartSymbol) _layoutSymbols[0] = _sdMaximizedChartSymbol.toUpperCase().replace('.NS', '');
-    _layoutTimeframes[0] = _sdChartsInterval || _layoutTimeframes[0] || 'D';
-    c1.style.width = '50%'; c1.style.height = '100%'; c1.style.top = '0'; c1.style.left = '0';
-    if (c2) { c2.style.display = 'block'; c2.style.width = '50%'; c2.style.height = '100%'; c2.style.top = '0'; c2.style.left = '50%'; c2.style.borderLeft = '1px solid #2a2e39'; }
-    if (c3) c3.style.display = 'none';
-    if (c4) c4.style.display = 'none';
-    maxChartAttachTileHeader(1, _layoutSymbols[0]);
-  } else if (layout === '2v') {
-    if (_sdMaximizedChartSymbol) _layoutSymbols[0] = _sdMaximizedChartSymbol.toUpperCase().replace('.NS', '');
-    _layoutTimeframes[0] = _sdChartsInterval || _layoutTimeframes[0] || 'D';
-    c1.style.width = '100%'; c1.style.height = '50%'; c1.style.top = '0'; c1.style.left = '0';
-    if (c2) { c2.style.display = 'block'; c2.style.width = '100%'; c2.style.height = '50%'; c2.style.top = '50%'; c2.style.left = '0'; c2.style.borderTop = '1px solid #2a2e39'; }
-    if (c3) c3.style.display = 'none';
-    if (c4) c4.style.display = 'none';
-    maxChartAttachTileHeader(1, _layoutSymbols[0]);
-  } else if (layout === '4') {
-    if (_sdMaximizedChartSymbol) _layoutSymbols[0] = _sdMaximizedChartSymbol.toUpperCase().replace('.NS', '');
-    _layoutTimeframes[0] = _sdChartsInterval || _layoutTimeframes[0] || 'D';
-    c1.style.width = '50%'; c1.style.height = '50%'; c1.style.top = '0'; c1.style.left = '0';
-    if (c2) { c2.style.display = 'block'; c2.style.width = '50%'; c2.style.height = '50%'; c2.style.top = '0'; c2.style.left = '50%'; c2.style.borderLeft = '1px solid #2a2e39'; }
-    if (c3) { c3.style.display = 'block'; c3.style.width = '50%'; c3.style.height = '50%'; c3.style.top = '50%'; c3.style.left = '0'; c3.style.borderTop = '1px solid #2a2e39'; }
-    if (c4) { c4.style.display = 'block'; c4.style.width = '50%'; c4.style.height = '50%'; c4.style.top = '50%'; c4.style.left = '50%'; c4.style.borderLeft = '1px solid #2a2e39'; c4.style.borderTop = '1px solid #2a2e39'; }
+  } else {
     maxChartAttachTileHeader(1, _layoutSymbols[0]);
   }
 
-  // Resize main chart
   if (typeof _maxLwChart !== 'undefined' && _maxLwChart) {
     const rect = c1.getBoundingClientRect();
     _maxLwChart.applyOptions({ width: rect.width, height: rect.height });
   }
 
-  // Populate sub-charts if multi-chart layout
-  if (layout !== '1') {
-    // Populate default list if empty
+  if (def.count > 1) {
     let wl = _sccWatchlistSymbols || [];
     if (!wl.length) wl = ['AVALON', 'RELIANCE', 'TCS', 'HDFCBANK', 'CARBORUNIV', 'AEGISVOPAK'];
     const curSym = (_layoutSymbols[0] || _sdMaximizedChartSymbol || '').toUpperCase().replace('.NS', '');
     const pool = wl.filter(s => s.toUpperCase() !== curSym);
 
-    if (!_layoutSymbols[1]) _layoutSymbols[1] = pool[0] || 'RELIANCE';
-    if (!_layoutSymbols[2]) _layoutSymbols[2] = pool[1] || 'TCS';
-    if (!_layoutSymbols[3]) _layoutSymbols[3] = pool[2] || 'HDFCBANK';
+    if (!_layoutSymbols[1]) _layoutSymbols[1] = _layoutSync.symbol ? curSym : (pool[0] || 'RELIANCE');
+    if (!_layoutSymbols[2]) _layoutSymbols[2] = _layoutSync.symbol ? curSym : (pool[1] || 'TCS');
+    if (!_layoutSymbols[3]) _layoutSymbols[3] = _layoutSync.symbol ? curSym : (pool[2] || 'HDFCBANK');
 
-    if (layout === '2h' || layout === '2v') {
-      maxChartRenderSubTile(2, _layoutSymbols[1]);
-    } else if (layout === '4') {
-      maxChartRenderSubTile(2, _layoutSymbols[1]);
-      maxChartRenderSubTile(3, _layoutSymbols[2]);
-      maxChartRenderSubTile(4, _layoutSymbols[3]);
+    for (let t = 2; t <= def.count; t++) {
+      const sym = _layoutSync.symbol ? curSym : _layoutSymbols[t - 1];
+      if (_layoutSync.symbol) _layoutSymbols[t - 1] = curSym;
+      if (_layoutSync.interval) _layoutTimeframes[t - 1] = _layoutTimeframes[0];
+      maxChartRenderSubTile(t, sym);
     }
-    maxChartSetActiveTile(_activeLayoutTile || 1);
+    maxChartSetActiveTile(Math.min(_activeLayoutTile || 1, def.count));
   }
   if (typeof renderMaxChartEpsTable === 'function') {
-    renderMaxChartEpsTable(layout === '1' ? _sdMaximizedChartSymbol : (_layoutSymbols[0] || _sdMaximizedChartSymbol));
+    renderMaxChartEpsTable(def.count === 1 ? _sdMaximizedChartSymbol : (_layoutSymbols[0] || _sdMaximizedChartSymbol));
   }
   maxChartResetView();
 }
@@ -9966,6 +10213,13 @@ async function maxChartRenderSubTile(tileNum, symbol) {
         chart.timeScale().subscribeVisibleLogicalRangeChange(range => {
           saveUserChartZoomPreference(range, clean.length, tf);
           redrawChartDrawings();
+          _syncTileRangeFrom(tileNum, range);
+        });
+        chart.timeScale().subscribeVisibleTimeRangeChange(() => {
+          redrawChartDrawings();
+        });
+        chart.subscribeCrosshairMove(param => {
+          _syncTileCrosshairFrom(tileNum, param);
         });
       } catch (e) { }
     }
@@ -9973,12 +10227,9 @@ async function maxChartRenderSubTile(tileNum, symbol) {
 }
 
 function maxChartRefreshSubTiles() {
-  if (_maxChartLayout === '2h' || _maxChartLayout === '2v') {
-    maxChartRenderSubTile(2, _layoutSymbols[1]);
-  } else if (_maxChartLayout === '4') {
-    for (let t = 2; t <= 4; t++) {
-      maxChartRenderSubTile(t, _layoutSymbols[t - 1]);
-    }
+  const def = TV_LAYOUT_DEFS[_maxChartLayout] || TV_LAYOUT_DEFS['1'];
+  for (let t = 2; t <= def.count; t++) {
+    maxChartRenderSubTile(t, _layoutSymbols[t - 1]);
   }
 }
 

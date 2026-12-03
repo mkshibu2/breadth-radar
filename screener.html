@@ -5073,7 +5073,7 @@
         if (kind === 'eps' || kind === 'price') {
           var n = parseInt(v, 10);
           if (isNaN(n)) return { label: '—', val: v, pct: 0, tone: 'fair' };
-          return { label: n >= 80 ? 'GREAT' : n >= 60 ? 'GOOD' : n >= 40 ? 'FAIR' : 'POOR', val: String(n), pct: Math.max(4, Math.min(100, n)), tone: n >= 80 ? 'great' : n >= 60 ? 'good' : n >= 40 ? 'fair' : 'poor' };
+          return { label: n >= 80 ? 'GREAT' : n >= 70 ? 'GOOD' : n >= 60 ? 'FAIR' : 'POOR', val: String(n), pct: Math.max(4, Math.min(100, n)), tone: n >= 80 ? 'great' : n >= 70 ? 'good' : n >= 60 ? 'fair' : 'poor' };
         }
         if (kind === 'demand') {
           var u = v.toUpperCase();
@@ -5084,7 +5084,7 @@
         var r = p ? parseInt(p[1], 10) : parseInt(v, 10);
         var tot = p ? parseInt(p[2], 10) : 197;
         if (isNaN(r)) return { label: '—', val: v, pct: 0, tone: 'fair' };
-        return { label: r <= 40 ? 'GREAT' : r <= 80 ? 'GOOD' : r <= 130 ? 'FAIR' : 'POOR', val: String(r), pct: Math.max(6, Math.min(100, Math.round(((tot - r + 1) / tot) * 100))), tone: r <= 40 ? 'great' : r <= 80 ? 'good' : r <= 130 ? 'fair' : 'poor' };
+        return { label: r <= 20 ? 'GREAT' : r <= 40 ? 'GOOD' : r <= 60 ? 'FAIR' : 'POOR', val: String(r), pct: Math.max(6, Math.min(100, Math.round(((tot - r + 1) / tot) * 100))), tone: r <= 20 ? 'great' : r <= 40 ? 'good' : r <= 60 ? 'fair' : 'poor' };
       }
 
       var items = [

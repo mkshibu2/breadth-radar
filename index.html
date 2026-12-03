@@ -173,12 +173,37 @@
     .lp-field input:focus { border-color: var(--teal); }
 
     @media (max-width: 960px) {
-      .lp-hero-inner, .lp-preview-grid { grid-template-columns: 1fr; }
+      .lp-hero { min-height: auto; padding: 18px clamp(14px, 4vw, 28px) 24px; align-items: flex-start; }
+      .lp-badge { margin-bottom: 12px; }
+      .lp-hero-inner, .lp-preview-grid { grid-template-columns: 1fr; gap: 20px; }
       .lp-suite-grid { grid-template-columns: 1fr 1fr; }
-      .lp-links { display: none; }
+      .lp-nav { height: auto; flex-wrap: wrap; padding: 10px clamp(14px, 4vw, 32px) 6px; gap: 6px; }
+      .lp-links {
+        order: 3;
+        width: 100%;
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: 8px;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding: 6px 0 2px;
+        border-top: 1px solid rgba(148, 163, 184, 0.12);
+        font-size: 11.5px;
+      }
+      .lp-links::-webkit-scrollbar { display: none; }
+      .lp-links a {
+        flex-shrink: 0;
+        white-space: nowrap;
+        padding: 3px 10px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(148, 163, 184, 0.14);
+      }
     }
     @media (max-width: 560px) {
-      .lp-nav { height: auto; padding: 10px 14px; flex-wrap: wrap; gap: 8px; }
+      .lp-nav { padding: 8px 12px 5px; gap: 6px; }
       .lp-actions { width: 100%; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
       .lp-actions .lp-btn { padding: 6px 10px; font-size: 11.5px; }
       .lp-suite-grid { grid-template-columns: 1fr; }
@@ -388,7 +413,7 @@
       var sec = document.getElementById('lp-google-section');
       var wrap = document.getElementById('lp-google-btn-wrap');
       if (!sec || !wrap) return;
-      if (!_publicGoogleClientId) { sec.style.display = 'none'; return; }
+      if (!_publicGoogleClientId || window.location.protocol !== 'https:') { sec.style.display = 'none'; return; }
       sec.style.display = 'block';
       if (!(window.google && google.accounts && google.accounts.id)) {
         setTimeout(_renderGoogleSignInBtn, 300);
@@ -454,7 +479,6 @@
           _publicGoogleClientId = (cfg.googleClientId || '').trim();
           var w = document.getElementById('auth-invite-wrap');
           if (w) w.style.display = (_authMode === 'register' && _publicInviteOnly) ? 'block' : 'none';
-          _renderGoogleSignInBtn();
         }
       })
       .catch(function () { });
@@ -699,7 +723,7 @@
         })
         .catch(function () { });
 
-      var bUrl = (window.location.protocol === 'file:') ? 'http://localhost:9090/local/sector_breadth.json?_=' + Date.now() : './sector_breadth.json?_=' + Date.now();
+      var bUrl = (window.location.protocol === 'file:') ? 'https://mkshibu2.github.io/breadth-radar/sector_breadth.json?_=' + Date.now() : './sector_breadth.json?_=' + Date.now();
       fetch(bUrl, { cache: 'no-store' })
         .then(function (r) { return r.ok ? r.json() : fetch('https://mkshibu2.github.io/breadth-radar/sector_breadth.json').then(function (r2) { return r2.ok ? r2.json() : null; }); })
         .catch(function () { return fetch('https://mkshibu2.github.io/breadth-radar/sector_breadth.json').then(function (r2) { return r2.ok ? r2.json() : null; }).catch(function () { return null; }); })

@@ -1221,17 +1221,19 @@
             <option value="M">M</option>
           </select>
 
-          <!-- Layout select (Multi-Chart Layouts) -->
-          <div style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;">
-            <span style="font-size:10px;color:var(--dim);font-weight:600;">Layout:</span>
-            <select id="max-chart-layout-select" onchange="maxChartSetLayout(this.value)"
-              title="Layout Switcher (Number of Charts)"
-              style="background:var(--bg4);border:1px solid var(--border);color:var(--text);font-size:11px;font-weight:600;padding:0 6px;border-radius:4px;outline:none;height:28px;cursor:pointer;">
-              <option value="1" selected>1 Chart</option>
-              <option value="2h">2 ◫ Horiz</option>
-              <option value="2v">2 ⊟ Vert</option>
-              <option value="4">4 ⊞ Grid</option>
-            </select>
+          <!-- Layout switcher (TV-style icon + popover) -->
+          <div class="tv-hdr-dropdown-wrap" id="max-chart-layout-wrap" style="position:relative;flex-shrink:0;">
+            <button id="max-chart-layout-btn" onclick="toggleMaxChartLayoutMenu(event)" class="tv-header-icon-btn tv-hdr-layout-btn"
+              title="Select Layout">
+              <span id="max-chart-layout-icon" style="display:inline-flex;align-items:center;">
+                <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <rect x="2.5" y="2.5" width="13" height="13" rx="2" />
+                </svg>
+              </span>
+              <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="opacity:0.7;">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
           </div>
 
           <!-- Data Source select (Yahoo Finance vs Fyers Free API vs Dhan HQ API) -->
@@ -1242,11 +1244,23 @@
             <option value="dhan">Dhan HQ (API)</option>
           </select>
 
-          <select id="max-chart-type" onchange="maxChartChangeType(this.value)"
-            style="background:var(--bg4);border:1px solid var(--border);color:var(--text);font-size:11px;font-weight:600;padding:0 6px;border-radius:4px;outline:none;height:28px;cursor:pointer;flex-shrink:0;">
-            <option value="candlestick" selected>Candles</option>
-            <option value="ohlc">Bars</option>
-          </select>
+          <!-- Chart Type icon-only switcher (Candles / Bars) -->
+          <div class="tv-hdr-dropdown-wrap" id="max-chart-type-wrap" style="position:relative;flex-shrink:0;">
+            <button id="max-chart-type-btn" onclick="toggleMaxChartTypeMenu(event)" class="tv-header-icon-btn tv-hdr-type-btn"
+              title="Chart Style: Candles / Bars">
+              <span id="max-chart-type-icon" style="display:inline-flex;align-items:center;">
+                <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                  <line x1="6" y1="3" x2="6" y2="17" />
+                  <rect x="4" y="6" width="4" height="7" fill="currentColor" rx="0.5" />
+                  <line x1="14" y1="4" x2="14" y2="16" />
+                  <rect x="12" y="7" width="4" height="5" fill="none" rx="0.5" />
+                </svg>
+              </span>
+              <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="opacity:0.7;">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+          </div>
 
           <!-- Chart Settings Gear (TV style) -->
           <button id="max-chart-settings-btn" onclick="openChartSettingsModal()" class="tv-header-icon-btn"

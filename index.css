@@ -1434,6 +1434,205 @@ body {
   gap: 2px;
 }
 
+.tv-hdr-layout-btn,
+.tv-hdr-type-btn {
+  width: auto !important;
+  padding: 0 6px !important;
+  gap: 3px;
+  background: var(--bg4) !important;
+  border-color: var(--border) !important;
+  color: var(--text) !important;
+}
+
+.tv-hdr-popover {
+  position: fixed;
+  z-index: 99999;
+  background: #1e222d;
+  border: 1px solid #363c4e;
+  border-radius: 8px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.8);
+  color: #d1d4dc;
+  user-select: none;
+}
+
+.tv-type-popover {
+  min-width: 140px;
+  padding: 5px;
+}
+
+.tv-type-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: #d1d4dc;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+.tv-type-opt:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.tv-type-opt.active {
+  background: rgba(41, 98, 255, 0.22);
+  color: #60a5fa;
+}
+
+.tv-layout-popover {
+  width: 280px;
+  max-width: calc(100vw - 16px);
+  padding: 10px 12px;
+}
+
+.tv-layout-grid-section {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.tv-layout-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.tv-layout-row-num {
+  width: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #787b86;
+  line-height: 28px;
+  flex-shrink: 0;
+  text-align: center;
+}
+
+.tv-layout-row-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tv-layout-grid-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: #9598a1;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.tv-layout-grid-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #f0f3fa;
+}
+
+.tv-layout-grid-btn.active {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: #f0f3fa;
+  color: #ffffff;
+}
+
+.tv-layout-sync-divider {
+  height: 1px;
+  background: #2a2e39;
+  margin: 10px 0 8px;
+}
+
+.tv-layout-sync-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  color: #787b86;
+  margin-bottom: 6px;
+}
+
+.tv-layout-sync-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tv-layout-sync-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 2px;
+  font-size: 12px;
+  color: #d1d4dc;
+  cursor: pointer;
+}
+
+.tv-layout-sync-row input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: #f0f3fa;
+  cursor: pointer;
+}
+
+@media (min-width: 769px) {
+  #chart-max-header {
+    gap: clamp(3px, 0.45vw, 8px) !important;
+    padding: 5px clamp(6px, 0.8vw, 14px) !important;
+  }
+  #chart-max-header #max-chart-symbol {
+    font-size: clamp(14px, 1.35vw, 20px) !important;
+  }
+  #chart-max-header #max-chart-tv-link,
+  #chart-max-header #max-chart-ms-link,
+  #chart-max-header #max-chart-main-wl-btn,
+  #chart-max-header #max-chart-shortlist-btn,
+  #chart-max-header #max-chart-wl-toggle-btn {
+    font-size: clamp(10px, 0.8vw, 12px) !important;
+    padding: 0 clamp(5px, 0.55vw, 9px) !important;
+    height: clamp(24px, 2vw, 28px) !important;
+  }
+  #chart-max-header select {
+    font-size: clamp(10px, 0.8vw, 11px) !important;
+    padding: 0 clamp(3px, 0.4vw, 6px) !important;
+    height: clamp(24px, 2vw, 28px) !important;
+  }
+  #chart-max-header .tv-header-icon-btn,
+  #chart-max-header #max-chart-refresh-btn,
+  #chart-max-header #max-chart-close-btn {
+    height: clamp(24px, 2vw, 28px) !important;
+    min-width: clamp(24px, 2vw, 28px) !important;
+  }
+  #chart-max-header #max-chart-search {
+    width: clamp(76px, 8vw, 120px) !important;
+    height: clamp(24px, 2vw, 28px) !important;
+    font-size: clamp(10px, 0.8vw, 11px) !important;
+  }
+  #chart-max-header .ms-ratings-bar.inline {
+    flex: 0 1 auto !important;
+    min-width: max-content !important;
+    gap: clamp(6px, 0.9vw, 14px) !important;
+    padding: 0 clamp(2px, 0.35vw, 4px) !important;
+  }
+  #chart-max-header .ms-ratings-bar.inline .ms-rating-item {
+    min-width: clamp(62px, 6.2vw, 92px) !important;
+  }
+  #chart-max-header .ms-ratings-bar.inline .ms-rating-label {
+    font-size: clamp(8px, 0.65vw, 9px) !important;
+  }
+  #chart-max-header .ms-ratings-bar.inline .ms-rating-val {
+    font-size: clamp(9.5px, 0.82vw, 11px) !important;
+    white-space: nowrap !important;
+  }
+}
+
 .tv-snapshot-item {
   display: flex;
   align-items: center;

@@ -170,6 +170,42 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  // 2b-ii. Compact local .git/ and remove __pycache__ (/clean-git)
+  if (parsedUrl.pathname === '/clean-git') {
+    const { exec } = require('child_process');
+    const fs = require('fs');
+    const path = require('path');
+    const dirSizeMb = (dir) => {
+      let total = 0;
+      const walk = (p) => {
+        for (const ent of fs.readdirSync(p, { withFileTypes: true })) {
+          const full = path.join(p, ent.name);
+          if (ent.isDirectory()) walk(full);
+          else try { total += fs.statSync(full).size; } catch (e) { }
+        }
+      };
+      if (fs.existsSync(dir)) walk(dir);
+      return Math.round((total / (1024 * 1024)) * 100) / 100;
+    };
+    try {
+      const pyc = path.join(__dirname, '__pycache__');
+      if (fs.existsSync(pyc)) fs.rmSync(pyc, { recursive: true, force: true });
+    } catch (e) { }
+    console.log('[Proxy Clean Git] Running git gc --prune=now...');
+    exec('git gc --prune=now', { cwd: __dirname }, (error) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      if (error) {
+        res.end(JSON.stringify({ success: false, error: error.message }));
+      } else {
+        const gitMb = dirSizeMb(path.join(__dirname, '.git'));
+        const totalMb = dirSizeMb(__dirname);
+        console.log(`[Proxy Clean Git] Done. .git/: ${gitMb} MB | Total: ${totalMb} MB`);
+        res.end(JSON.stringify({ success: true, gitMb, totalMb }));
+      }
+    });
+    return;
+  }
+
   // 2c. Serve local JSON files (/local/*.json or /exact_quarterly_financials.json) directly with CORS
   if (parsedUrl.pathname === '/exact_quarterly_financials.json' || parsedUrl.pathname.startsWith('/local/')) {
     const fs = require('fs');

@@ -572,6 +572,51 @@ function initChartDrawingCanvas() {
         requestAnimationFrame(redrawChartDrawings);
       }
     });
+
+    // Mobile pinch-zoom, touch-pan, and inertial scroll sync (capture phase so LWC child canvas cannot swallow it)
+    let _touchInertiaRaf = null;
+    const _stopTouchInertia = () => {
+      if (_touchInertiaRaf) { cancelAnimationFrame(_touchInertiaRaf); _touchInertiaRaf = null; }
+    };
+    const _runTouchInertia = (durationMs) => {
+      _stopTouchInertia();
+      const endAt = performance.now() + durationMs;
+      const tick = () => {
+        redrawChartDrawings();
+        if (typeof updateFloatingToolbar === 'function') updateFloatingToolbar();
+        if (performance.now() < endAt) {
+          _touchInertiaRaf = requestAnimationFrame(tick);
+        } else {
+          _touchInertiaRaf = null;
+        }
+      };
+      _touchInertiaRaf = requestAnimationFrame(tick);
+    };
+
+    stage.addEventListener('touchstart', () => {
+      _stopTouchInertia();
+      requestAnimationFrame(redrawChartDrawings);
+    }, { passive: true, capture: true });
+
+    stage.addEventListener('touchmove', () => {
+      requestAnimationFrame(() => {
+        redrawChartDrawings();
+        if (typeof updateFloatingToolbar === 'function') updateFloatingToolbar();
+      });
+    }, { passive: true, capture: true });
+
+    stage.addEventListener('touchend', () => {
+      _runTouchInertia(400);
+    }, { passive: true, capture: true });
+
+    stage.addEventListener('touchcancel', () => {
+      _runTouchInertia(200);
+    }, { passive: true, capture: true });
+
+    if (window.visualViewport && !window._drawViewportWired) {
+      window._drawViewportWired = true;
+      window.visualViewport.addEventListener('resize', () => requestAnimationFrame(redrawChartDrawings), { passive: true });
+    }
   }
 
   if (stage && !stage._hoverWired) {
