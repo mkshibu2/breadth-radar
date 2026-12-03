@@ -199,7 +199,15 @@ def main():
 
     stocks = data.get('stocks', [])
 
-    symbols = [s['symbol'] for s in stocks]
+    symbols = [s['symbol'] for s in stocks if s.get('symbol')]
+    symbol_set = set(symbols)
+    stale_keys = [k for k in store.keys() if k not in symbol_set]
+    if stale_keys:
+        for k in stale_keys:
+            del store[k]
+        print(f"Pruned {len(stale_keys)} stale symbols not in active universe ({len(store)} remaining)")
+        save_exact_store(store)
+
     to_fetch = [s for s in symbols if s not in store or not store[s] or len(store[s]) == 0]
 
     print(f"Total universe symbols: {len(symbols)}, needing fundamental fetch: {len(to_fetch)}")

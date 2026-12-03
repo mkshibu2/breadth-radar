@@ -408,6 +408,73 @@ export default {
       }
     }
 
+    if (path === '/api/dhan/generate-consent' && request.method === 'POST') {
+      try {
+        const body = await request.json();
+        const clientId = String(body.clientId || '').trim();
+        const appId = String(body.apiKey || body.appId || env.DHAN_PARTNER_ID || '').trim();
+        const appSecret = String(body.apiSecret || body.appSecret || env.DHAN_PARTNER_SECRET || '').trim();
+        if (!clientId || !appId || !appSecret) {
+          return jsonResponse({ ok: false, error: 'Missing clientId, apiKey, or apiSecret' }, 400);
+        }
+        const dRes = await fetch(
+          `https://auth.dhan.co/app/generate-consent?client_id=${encodeURIComponent(clientId)}`,
+          {
+            method: 'POST',
+            headers: {
+              'Accept': 'application/json',
+              'app_id': appId,
+              'app_secret': appSecret,
+            },
+          }
+        );
+        const dJson = await dRes.json().catch(() => ({}));
+        if (!dRes.ok || !dJson.consentAppId) {
+          return jsonResponse({ ok: false, error: dJson.errorMessage || dJson.error || `Dhan HTTP ${dRes.status}` }, 502);
+        }
+        return jsonResponse({ ok: true, consentAppId: dJson.consentAppId });
+      } catch (err) {
+        return jsonResponse({ ok: false, error: err.message }, 502);
+      }
+    }
+
+    if (path === '/api/dhan/consume-token' && request.method === 'POST') {
+      try {
+        const body = await request.json();
+        const tokenId = String(body.tokenId || '').trim();
+        const appId = String(body.apiKey || body.appId || env.DHAN_PARTNER_ID || '').trim();
+        const appSecret = String(body.apiSecret || body.appSecret || env.DHAN_PARTNER_SECRET || '').trim();
+        if (!tokenId || !appId || !appSecret) {
+          return jsonResponse({ ok: false, error: 'Missing tokenId, apiKey, or apiSecret' }, 400);
+        }
+        const dRes = await fetch(
+          `https://auth.dhan.co/app/consumeApp-consent?tokenId=${encodeURIComponent(tokenId)}`,
+          {
+            method: 'POST',
+            headers: {
+              'Accept': 'application/json',
+              'app_id': appId,
+              'app_secret': appSecret,
+            },
+          }
+        );
+        const dJson = await dRes.json().catch(() => ({}));
+        const accessToken = dJson.accessToken || dJson.access_token || dJson.token;
+        if (!dRes.ok || !accessToken) {
+          return jsonResponse({ ok: false, error: dJson.errorMessage || dJson.error || `Dhan HTTP ${dRes.status}` }, 502);
+        }
+        return jsonResponse({
+          ok: true,
+          accessToken,
+          dhanClientId: dJson.dhanClientId || '',
+          dhanClientName: dJson.dhanClientName || '',
+          expiryTime: dJson.expiryTime || '',
+        });
+      } catch (err) {
+        return jsonResponse({ ok: false, error: err.message }, 502);
+      }
+    }
+
     // ── OWNER ADMIN ENDPOINTS (restricted strictly to userId === 'default') ──
     if (path.startsWith('/api/admin/')) {
       if (userId !== 'default') {

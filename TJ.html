@@ -7707,7 +7707,7 @@
           </div>
           <div style="display: flex; gap: 6px;">
             <button class="btn primary" id="m_execPlannedBtn" style="flex: 2; justify-content: center; background: var(--green); border-color: var(--green); font-size: 11px; padding: 4px 8px; font-weight:600;">
-              ⚡ Execute / Mark as Bought
+              ⚡ Mark as Bought
             </button>
             <button class="btn ghost" id="m_editPlannedBtn" style="flex: 1; justify-content: center; font-size: 11px; padding: 4px 6px;">
               ✏️ Edit
@@ -10793,7 +10793,6 @@
           <div style="border-top: 1px solid var(--line-soft); margin-top: 12px; padding-top: 10px; display: flex; flex-direction: column; gap: 8px;">
             <div style="display: flex; justify-content: flex-start; gap: 8px; flex-wrap: wrap;">
               <button class="btn ghost" id="showConnDetailsBtn" style="padding: 4px 12px; font-size: 11.5px; height: 28px; width: auto;">Show Connection Details</button>
-              <button class="btn ghost" id="copyToGsheetBtn" style="padding: 4px 12px; font-size: 11.5px; height: 28px; width: auto; color: var(--teal); border-color: rgba(45,212,191,0.35);">Copy Data to Google Sheet (Gmail)</button>
               <button class="btn ghost danger" id="disconnectBtn" style="padding: 4px 12px; font-size: 11.5px; height: 28px; width: auto;">Disconnect (Backend-GS)</button>
             </div>
             <div id="connDetailsBox" style="display: none; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px; font-size: 11px;">
@@ -10898,23 +10897,6 @@
         const showing = box.style.display !== 'none';
         box.style.display = showing ? 'none' : 'block';
         $('#showConnDetailsBtn').textContent = showing ? 'Show Connection Details' : 'Hide Connection Details';
-      };
-      $('#copyToGsheetBtn').onclick = async () => {
-        const btn = $('#copyToGsheetBtn');
-        const origText = btn.textContent;
-        btn.disabled = true;
-        btn.textContent = 'Copying to Google Sheet…';
-        try {
-          const tok = await _ensureGoogleAccessToken(true);
-          const sheetId = await _gsheetFindOrCreate(tok);
-          await _gsheetWriteAll(sheetId);
-          toast('All TJ data copied to M.Radar / M.Radar Trade Journal in your Google Drive!', 'ok');
-        } catch (err) {
-          toast('Google Sheet copy failed: ' + err.message, 'err');
-        } finally {
-          btn.disabled = false;
-          btn.textContent = origText;
-        }
       };
       $('#disconnectBtn').onclick = () => {
         if (confirm('Disconnect? You will need the URL and token again to reconnect.')) {
