@@ -343,9 +343,9 @@ function sccTab(tab) {
 // ==============================================================================
 // UNIFIED ROBUST CHARTING CONTROLS (SHARED ACROSS SCREENER, SECTORS & CHART STUDIO)
 // ==============================================================================
-let _chartUserZoomSpanDaily = 90;
-let _chartUserZoomSpanWeekly = 52;
-let _chartUserZoomSpanIntraday = 65;
+let _chartUserZoomSpanDaily = 250;
+let _chartUserZoomSpanWeekly = 104;
+let _chartUserZoomSpanIntraday = 120;
 let _chartUserZoomOffset = 8;
 let _isProgrammaticZoom = false;
 const _sccPanelCandles = [];
@@ -398,7 +398,7 @@ function applyPreservedChartZoom(chartInstance, candleCount, timeframe) {
   const isIntraday = (timeframe === '15m' || timeframe === '1H' || timeframe === '60m');
 
   let targetSpan = isWeekly ? _chartUserZoomSpanWeekly : (isIntraday ? _chartUserZoomSpanIntraday : _chartUserZoomSpanDaily);
-  targetSpan = Math.max(15, targetSpan || (isWeekly ? 52 : 90));
+  targetSpan = Math.max(15, targetSpan || (isWeekly ? 104 : 250));
 
   const offset = (_chartUserZoomOffset != null && isFinite(_chartUserZoomOffset)) ? _chartUserZoomOffset : 8;
   const to = (candleCount - 1) + offset;
@@ -9418,7 +9418,47 @@ function maxChartChangeType(type) {
 }
 window.maxChartChangeType = maxChartChangeType;
 
+function _applyRangeToAllMaxCharts(transformFn) {
+  const targets = [];
+  if (_maxLwChart) targets.push(_maxLwChart);
+  for (let i = 2; i <= 4; i++) {
+    if (_subLwCharts && _subLwCharts[i]) targets.push(_subLwCharts[i]);
+  }
+  targets.forEach(ch => {
+    try {
+      const ts = ch.timeScale();
+      const range = ts.getVisibleLogicalRange();
+      if (!range) return;
+      const next = transformFn(range);
+      if (next && isFinite(next.from) && isFinite(next.to) && next.to > next.from) {
+        ts.setVisibleLogicalRange(next);
+      }
+    } catch (e) { }
+  });
+  if (typeof redrawChartDrawings === 'function') redrawChartDrawings();
+  if (typeof updateFloatingToolbar === 'function') updateFloatingToolbar();
+}
+
+function maxChartZoom(dir) {
+  _applyRangeToAllMaxCharts(r => {
+    const span = r.to - r.from;
+    const factor = dir > 0 ? 0.78 : 1.28;
+    const nextSpan = Math.max(12, Math.min(2500, span * factor));
+    return { from: r.to - nextSpan, to: r.to };
+  });
+}
+window.maxChartZoom = maxChartZoom;
+
 function maxChartResetView() {
+  _chartUserZoomSpanDaily = 250;
+  _chartUserZoomSpanWeekly = 104;
+  _chartUserZoomSpanIntraday = 120;
+  _chartUserZoomOffset = 8;
+  try {
+    localStorage.removeItem('nse_screener_zoom_daily');
+    localStorage.removeItem('nse_screener_zoom_weekly');
+    localStorage.removeItem('nse_screener_zoom_offset');
+  } catch (e) { }
   if (_maxLwChart) {
     try {
       resetChartPriceScale(_maxLwChart, 'right');

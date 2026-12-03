@@ -6870,6 +6870,52 @@ thead th[onclick]:hover {
   transform: translateX(-50%) translateY(0);
 }
 
+.tv-bottom-nav-bar {
+  position: absolute;
+  bottom: 30px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 18;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  pointer-events: auto;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+#max-chart-stage:hover .tv-bottom-nav-bar,
+.tv-bottom-nav-bar:hover {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .tv-bottom-nav-bar {
+    opacity: 0.9;
+  }
+}
+
+.tv-bottom-nav-btn {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(19, 23, 34, 0.88);
+  border: 1px solid #2a2e39;
+  border-radius: 6px;
+  color: #cbd5e1;
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.tv-bottom-nav-btn:hover {
+  background: #2a2e39;
+  border-color: #475569;
+  color: #ffffff;
+}
+
 
 /* ── TRADINGVIEW MULTI-CHART TILE HEADERS & CONTROLS ── */
 .tv-tile-header {

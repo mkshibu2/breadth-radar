@@ -11,6 +11,7 @@ let _dragOrigin = null; // { x, y, logical, price }
 let _dragStartDrawing = null; // clone of drawing at drag start
 let _floatBarOffset = { x: 0, y: 0 };
 let _isDrawMouseDown = false;
+let _drawMousePos = null;
 
 function getDefaultFibLevels() {
   return [
@@ -958,8 +959,25 @@ function initChartDrawingCanvas() {
     }
   });
 
-  // MOUSE MOVE on window (for smooth preview and modifying drag)
+  // MOUSE MOVE on window (for smooth preview, crosshair, and modifying drag)
   window.addEventListener('mousemove', e => {
+    const drawCvs = document.getElementById('max-chart-draw-canvas');
+    let trackedCrosshair = false;
+    if (drawCvs && drawCvs.style.display !== 'none' && drawCvs.style.pointerEvents === 'all') {
+      const r = drawCvs.getBoundingClientRect();
+      const mx = e.clientX - r.left;
+      const my = e.clientY - r.top;
+      if (mx >= 0 && my >= 0 && mx <= r.width && my <= r.height) {
+        _drawMousePos = { x: mx, y: my };
+        trackedCrosshair = true;
+      } else if (_drawMousePos) {
+        _drawMousePos = null;
+        redrawChartDrawings();
+      }
+    } else if (_drawMousePos) {
+      _drawMousePos = null;
+    }
+
     // A. Preview while drawing
     if (_drawStep === 1 && _activeDrawing && _activeDrawing.type === 'path' && _activeDrawing.points && _activeDrawing.points.length >= 2) {
       const coords = getEventCoords(e);
@@ -1074,6 +1092,11 @@ function initChartDrawingCanvas() {
 
       redrawChartDrawings();
       updateFloatingToolbar();
+      return;
+    }
+
+    if (trackedCrosshair) {
+      redrawChartDrawings();
     }
   });
 
@@ -2026,6 +2049,39 @@ function redrawChartDrawings() {
       drawScaleTag(pt2.y, p2Val);
       ctx.restore();
     }
+  }
+
+  // Draw live crosshair on drawing canvas when pointerEvents === 'all' (tool active or drawing selected)
+  if (_drawMousePos && canvas.style.pointerEvents === 'all') {
+    const cs = (typeof getMradarChartSettings === 'function') ? getMradarChartSettings() : {};
+    let chClr = cs.crosshairColor || '#5ba3f5';
+    let chAlpha = 0.4;
+    let chStyle = Number(cs.crosshairStyle != null ? cs.crosshairStyle : 2);
+    try {
+      if (typeof _maxLwChart !== 'undefined' && _maxLwChart && typeof _maxLwChart.options === 'function') {
+        const lwCh = _maxLwChart.options().crosshair;
+        if (lwCh && lwCh.vertLine) {
+          if (lwCh.vertLine.color) { chClr = lwCh.vertLine.color; chAlpha = 1; }
+          if (lwCh.vertLine.style != null) chStyle = Number(lwCh.vertLine.style);
+        }
+      }
+    } catch (e) { }
+    const cx = Math.round(_drawMousePos.x) + 0.5;
+    const cy = Math.round(_drawMousePos.y) + 0.5;
+    ctx.save();
+    ctx.strokeStyle = chClr;
+    ctx.globalAlpha = chAlpha;
+    ctx.lineWidth = 1;
+    if (chStyle === 0) ctx.setLineDash([]);
+    else if (chStyle === 3) ctx.setLineDash([2, 3]);
+    else ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(0, cy);
+    ctx.lineTo(W, cy);
+    ctx.moveTo(cx, 0);
+    ctx.lineTo(cx, H);
+    ctx.stroke();
+    ctx.restore();
   }
 }
 window.redrawChartDrawings = redrawChartDrawings;

@@ -829,8 +829,11 @@
     if (typeof global.updateChartPanel === 'function' && global.ACTIVE_STOCK_SYMBOL) {
       global.updateChartPanel(global.ACTIVE_STOCK_SYMBOL);
     }
-    if (typeof global.renderMaxLwChart === 'function' && global._maxCandles) {
-      global.renderMaxLwChart();
+    if (typeof global.maxChartRefresh === 'function') {
+      const ov = document.getElementById('max-chart-overlay');
+      if (ov && (ov.classList.contains('open') || ov.style.display === 'flex' || ov.style.display === 'block')) {
+        global.maxChartRefresh();
+      }
     }
     if (typeof global.sccChartRebuildGrid === 'function') {
       const p = document.getElementById('scc-pane-chart');
