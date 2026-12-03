@@ -1584,6 +1584,7 @@ body {
 
 @media (min-width: 769px) {
   #chart-max-header {
+    flex-wrap: nowrap !important;
     gap: clamp(3px, 0.45vw, 8px) !important;
     padding: 5px clamp(6px, 0.8vw, 14px) !important;
   }
@@ -1604,6 +1605,11 @@ body {
     padding: 0 clamp(3px, 0.4vw, 6px) !important;
     height: clamp(24px, 2vw, 28px) !important;
   }
+  #chart-max-header #max-chart-datasource {
+    width: 78px !important;
+    max-width: 78px !important;
+    text-overflow: ellipsis;
+  }
   #chart-max-header .tv-header-icon-btn,
   #chart-max-header #max-chart-refresh-btn,
   #chart-max-header #max-chart-close-btn {
@@ -1620,6 +1626,9 @@ body {
     min-width: max-content !important;
     gap: clamp(6px, 0.9vw, 14px) !important;
     padding: 0 clamp(2px, 0.35vw, 4px) !important;
+  }
+  #chart-max-header .ms-ratings-bar.inline .ms-ratings-meta {
+    display: none !important;
   }
   #chart-max-header .ms-ratings-bar.inline .ms-rating-item {
     min-width: clamp(62px, 6.2vw, 92px) !important;
