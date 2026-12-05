@@ -602,8 +602,12 @@
     if (typeof onCrosshairMove === 'function') {
       chart.subscribeCrosshairMove(param => onCrosshairMove(param, ctx));
     } else if (statsEl) {
+      let _lastStatsKey = null;
       const updateStats = (bar) => {
         if (!statsEl || !bar) return;
+        const barKey = `${bar.time}|${bar.open}|${bar.close}`;
+        if (barKey === _lastStatsKey) return;
+        _lastStatsKey = barKey;
         const isUp = bar.close >= bar.open;
         const color = isUp ? 'var(--lime)' : 'var(--red)';
         const pct = (((bar.close - bar.open) / bar.open) * 100).toFixed(1);
@@ -631,9 +635,14 @@
       }
     }
 
+    let _zoomSaveTimer = null;
     chart.timeScale().subscribeVisibleLogicalRangeChange(range => {
       if (typeof global.saveUserChartZoomPreference === 'function') {
-        global.saveUserChartZoomPreference(range, cleanCandles.length, tf);
+        if (_zoomSaveTimer) clearTimeout(_zoomSaveTimer);
+        _zoomSaveTimer = setTimeout(() => {
+          _zoomSaveTimer = null;
+          global.saveUserChartZoomPreference(range, cleanCandles.length, tf);
+        }, 250);
       }
     });
 
@@ -652,22 +661,34 @@
       if (observersMap[mapKey]) {
         try { observersMap[mapKey].disconnect(); } catch (e) { }
       }
+      let _resizeRaf = null;
+      let _lastW = 0;
+      let _lastH = 0;
       observersMap[mapKey] = new ResizeObserver(entries => {
         const activeChart = chartsMap ? chartsMap[mapKey] : chart;
         if (!entries || !entries.length || !activeChart) return;
         const cr = entries[0].contentRect;
-        if (cr.width > 0 && cr.height > 0) {
-          activeChart.applyOptions({ width: cr.width, height: cr.height });
-          if (typeof global.resetChartPriceScale === 'function') global.resetChartPriceScale(activeChart, 'right');
+        const nextW = Math.round(cr.width);
+        const nextH = Math.round(cr.height);
+        if (nextW <= 0 || nextH <= 0 || (nextW === _lastW && nextH === _lastH)) return;
+        _lastW = nextW;
+        _lastH = nextH;
+        if (_resizeRaf) cancelAnimationFrame(_resizeRaf);
+        _resizeRaf = requestAnimationFrame(() => {
+          _resizeRaf = null;
+          const liveChart = chartsMap ? chartsMap[mapKey] : chart;
+          if (!liveChart) return;
+          liveChart.applyOptions({ width: cr.width, height: cr.height });
+          if (typeof global.resetChartPriceScale === 'function') global.resetChartPriceScale(liveChart, 'right');
           const cached = candlesMap ? candlesMap[mapKey] : cleanCandles;
           if (cached && cached.length > 0 && typeof global.applyPreservedChartZoom === 'function') {
             if (global.applyPreservedChartZoom.length === 2) {
               global.applyPreservedChartZoom(cached.length, isWeekly);
             } else {
-              global.applyPreservedChartZoom(activeChart, cached.length, tf);
+              global.applyPreservedChartZoom(liveChart, cached.length, tf);
             }
           }
-        }
+        });
       });
       observersMap[mapKey].observe(container);
     }

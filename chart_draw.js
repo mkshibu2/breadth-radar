@@ -56,32 +56,75 @@ try {
   _chartDrawings = {};
 }
 
-function syncCanvasSize() {
+let _cachedStageRect = null;
+let _drawRedrawRaf = null;
+let _drawRedrawToolbarPending = false;
+
+function getCachedStageRect(forceMeasure) {
+  const canvas = document.getElementById('max-chart-draw-canvas');
+  if (!canvas) return null;
+  const stage = document.getElementById('max-chart-stage') || canvas.parentElement;
+  if (!stage) return null;
+  if (forceMeasure || !_cachedStageRect || _cachedStageRect.width <= 0 || _cachedStageRect.height <= 0 || _cachedStageRect._stage !== stage) {
+    const rect = stage.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const W = Math.round(rect.width || stage.clientWidth || 800);
+    const H = Math.round(rect.height || stage.clientHeight || 500);
+    _cachedStageRect = { width: W, height: H, left: rect.left, top: rect.top, dpr, _stage: stage };
+  }
+  return _cachedStageRect;
+}
+
+function syncCanvasSize(forceMeasure) {
   const canvas = document.getElementById('max-chart-draw-canvas');
   if (!canvas) return;
-  const stage = document.getElementById('max-chart-stage') || canvas.parentElement;
-  if (!stage) return;
-  const rect = stage.getBoundingClientRect();
-  const dpr = window.devicePixelRatio || 1;
-  const W = Math.round(rect.width || stage.clientWidth || 800);
-  const H = Math.round(rect.height || stage.clientHeight || 500);
-  const tw = Math.round(W * dpr);
-  const th = Math.round(H * dpr);
+  const info = getCachedStageRect(Boolean(forceMeasure));
+  if (!info) return;
+  const tw = Math.round(info.width * info.dpr);
+  const th = Math.round(info.height * info.dpr);
   if (canvas.width !== tw || canvas.height !== th) {
     canvas.width = tw;
     canvas.height = th;
-    canvas.style.width = W + 'px';
-    canvas.style.height = H + 'px';
+    canvas.style.width = info.width + 'px';
+    canvas.style.height = info.height + 'px';
   }
 }
 window.syncCanvasSize = syncCanvasSize;
 
+function scheduleDrawingRedraw(alsoPositionToolbar) {
+  if (alsoPositionToolbar) _drawRedrawToolbarPending = true;
+  if (_drawRedrawRaf) return;
+  _drawRedrawRaf = requestAnimationFrame(() => {
+    _drawRedrawRaf = null;
+    const doToolbar = _drawRedrawToolbarPending;
+    _drawRedrawToolbarPending = false;
+    redrawChartDrawings();
+    if (doToolbar && typeof positionFloatingToolbar === 'function') {
+      positionFloatingToolbar();
+    }
+  });
+}
+window.scheduleDrawingRedraw = scheduleDrawingRedraw;
+
+let _lsSaveDrawingsTimer = null;
 let _cloudPushDrawingsDebounce = null;
-function saveChartDrawings(syncCloud = true) {
+
+function flushLocalDrawingsSave() {
+  if (_lsSaveDrawingsTimer) {
+    clearTimeout(_lsSaveDrawingsTimer);
+    _lsSaveDrawingsTimer = null;
+  }
   try {
     localStorage.setItem('nse_chart_drawings_v2', JSON.stringify(_chartDrawings));
+    localStorage.setItem('_chartDrawingsUpdatedAt', Date.now().toString());
+  } catch (e) { }
+}
+
+function saveChartDrawings(syncCloud = true) {
+  try {
+    if (_lsSaveDrawingsTimer) clearTimeout(_lsSaveDrawingsTimer);
+    _lsSaveDrawingsTimer = setTimeout(flushLocalDrawingsSave, 200);
     const now = Date.now();
-    localStorage.setItem('_chartDrawingsUpdatedAt', now.toString());
     if (syncCloud) {
       const activeSym = (typeof getActiveDrawingSymbol === 'function') ? getActiveDrawingSymbol() : null;
       if (activeSym) {
@@ -115,6 +158,7 @@ function saveChartDrawings(syncCloud = true) {
   } catch (e) { }
 }
 window.addEventListener('pagehide', () => {
+  flushLocalDrawingsSave();
   if (_cloudPushDrawingsDebounce) {
     clearTimeout(_cloudPushDrawingsDebounce);
     _cloudPushDrawingsDebounce = null;
@@ -215,6 +259,7 @@ function setDrawingTool(tool) {
   }
 
   initChartDrawingCanvas();
+  syncCanvasSize(true);
 
   document.querySelectorAll('.tv-draw-btn').forEach(b => b.classList.remove('active'));
   const btn = document.getElementById('draw-tool-' + tool);
@@ -473,11 +518,11 @@ function initChartDrawingCanvas() {
   if (!canvas || canvas._wired) return;
   canvas._wired = true;
   canvas.style.display = 'block';
-  syncCanvasSize();
+  syncCanvasSize(true);
 
   const getEventCoords = e => {
-    syncCanvasSize();
-    const rect = canvas.getBoundingClientRect();
+    const info = getCachedStageRect(false);
+    const rect = info && info.width > 0 ? info : canvas.getBoundingClientRect();
     const clientX = e.clientX != null ? e.clientX : (e.touches && e.touches[0] ? e.touches[0].clientX : (window._lastTouchX || 0));
     const clientY = e.clientY != null ? e.clientY : (e.touches && e.touches[0] ? e.touches[0].clientY : (window._lastTouchY || 0));
     const x = Math.max(0, Math.min(rect.width, clientX - rect.left));
@@ -546,28 +591,40 @@ function initChartDrawingCanvas() {
   const stage = document.getElementById('max-chart-stage') || canvas.parentElement;
   if (stage && !stage._dragScaleWired) {
     stage._dragScaleWired = true;
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(() => {
+        getCachedStageRect(true);
+        scheduleDrawingRedraw(true);
+      });
+      ro.observe(stage);
+    }
+    window.addEventListener('resize', () => {
+      getCachedStageRect(true);
+      scheduleDrawingRedraw(true);
+    }, { passive: true });
+
     stage.addEventListener('wheel', () => {
-      requestAnimationFrame(redrawChartDrawings);
+      scheduleDrawingRedraw(true);
     }, { passive: true });
 
     let isPriceScaleDragging = false;
     stage.addEventListener('mousedown', e => {
-      const rect = stage.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const chartPlotW = rect.width - 65;
+      const info = getCachedStageRect(true);
+      const x = info ? (e.clientX - info.left) : 0;
+      const chartPlotW = (info ? info.width : 800) - 65;
       if (x >= chartPlotW || e.shiftKey || e.button === 0) {
         isPriceScaleDragging = true;
       }
     });
     window.addEventListener('mousemove', () => {
       if (isPriceScaleDragging) {
-        requestAnimationFrame(redrawChartDrawings);
+        scheduleDrawingRedraw(true);
       }
     });
     window.addEventListener('mouseup', () => {
       if (isPriceScaleDragging) {
         isPriceScaleDragging = false;
-        requestAnimationFrame(redrawChartDrawings);
+        scheduleDrawingRedraw(true);
       }
     });
 
@@ -581,7 +638,7 @@ function initChartDrawingCanvas() {
       const endAt = performance.now() + durationMs;
       const tick = () => {
         redrawChartDrawings();
-        if (typeof updateFloatingToolbar === 'function') updateFloatingToolbar();
+        if (typeof positionFloatingToolbar === 'function') positionFloatingToolbar();
         if (performance.now() < endAt) {
           _touchInertiaRaf = requestAnimationFrame(tick);
         } else {
@@ -593,14 +650,11 @@ function initChartDrawingCanvas() {
 
     stage.addEventListener('touchstart', () => {
       _stopTouchInertia();
-      requestAnimationFrame(redrawChartDrawings);
+      scheduleDrawingRedraw(true);
     }, { passive: true, capture: true });
 
     stage.addEventListener('touchmove', () => {
-      requestAnimationFrame(() => {
-        redrawChartDrawings();
-        if (typeof updateFloatingToolbar === 'function') updateFloatingToolbar();
-      });
+      scheduleDrawingRedraw(true);
     }, { passive: true, capture: true });
 
     stage.addEventListener('touchend', () => {
@@ -613,40 +667,47 @@ function initChartDrawingCanvas() {
 
     if (window.visualViewport && !window._drawViewportWired) {
       window._drawViewportWired = true;
-      window.visualViewport.addEventListener('resize', () => requestAnimationFrame(redrawChartDrawings), { passive: true });
+      window.visualViewport.addEventListener('resize', () => {
+        getCachedStageRect(true);
+        scheduleDrawingRedraw(true);
+      }, { passive: true });
     }
   }
 
   if (stage && !stage._hoverWired) {
     stage._hoverWired = true;
+    let _hoverRaf = null;
+    let _lastHoverClientX = 0;
+    let _lastHoverClientY = 0;
     stage.addEventListener('mousemove', e => {
       if (_currentDrawTool !== 'select' || _dragMode) return;
-      const rect = canvas.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
+      _lastHoverClientX = e.clientX;
+      _lastHoverClientY = e.clientY;
+      if (_hoverRaf) return;
+      _hoverRaf = requestAnimationFrame(() => {
+        _hoverRaf = null;
+        if (_currentDrawTool !== 'select' || _dragMode) return;
+        const rect = getCachedStageRect(false) || canvas.getBoundingClientRect();
+        const x = _lastHoverClientX - rect.left;
+        const y = _lastHoverClientY - rect.top;
 
-      const hit = hitTestChartDrawings(x, y);
-      if (hit) {
-        canvas.style.pointerEvents = 'all';
-        canvas.style.zIndex = '25'; // Elevated above legend when hovering
-        if (hit.drawing && hit.drawing.locked) canvas.style.cursor = 'pointer';
-        else if (hit.handle === 'body') canvas.style.cursor = 'move';
-        else if (hit.handle === 'nw' || hit.handle === 'se') canvas.style.cursor = 'nwse-resize';
-        else if (hit.handle === 'ne' || hit.handle === 'sw') canvas.style.cursor = 'nesw-resize';
-        else if (hit.handle === 'p2' && hit.drawing.type === 'pricenote') canvas.style.cursor = 'move';
-        else canvas.style.cursor = 'pointer';
-      } else {
-        if (_selectedDrawingIndex != null) {
+        const hit = hitTestChartDrawings(x, y);
+        if (hit) {
           canvas.style.pointerEvents = 'all';
-          canvas.style.cursor = 'default';
-          canvas.style.zIndex = '12';
+          canvas.style.zIndex = '25';
+          if (hit.drawing && hit.drawing.locked) canvas.style.cursor = 'pointer';
+          else if (hit.handle === 'body') canvas.style.cursor = 'move';
+          else if (hit.handle === 'nw' || hit.handle === 'se') canvas.style.cursor = 'nwse-resize';
+          else if (hit.handle === 'ne' || hit.handle === 'sw') canvas.style.cursor = 'nesw-resize';
+          else if (hit.handle === 'p2' && hit.drawing.type === 'pricenote') canvas.style.cursor = 'move';
+          else canvas.style.cursor = 'pointer';
         } else {
-          canvas.style.pointerEvents = 'none';
+          canvas.style.pointerEvents = _selectedDrawingIndex != null ? 'all' : 'none';
           canvas.style.cursor = 'default';
           canvas.style.zIndex = '12';
         }
-      }
-    });
+      });
+    }, { passive: true });
   }
 
   // Touch Support for mobile / tablet / stylus
@@ -977,7 +1038,7 @@ function initChartDrawingCanvas() {
     if (e._fromDrawForward) return;
     const drawCvs = document.getElementById('max-chart-draw-canvas');
     if (drawCvs && drawCvs.style.display !== 'none' && drawCvs.style.pointerEvents === 'all') {
-      const r = drawCvs.getBoundingClientRect();
+      const r = getCachedStageRect(false) || drawCvs.getBoundingClientRect();
       if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
         try {
           const stack = document.elementsFromPoint(e.clientX, e.clientY);
@@ -1055,7 +1116,7 @@ function initChartDrawingCanvas() {
         logical: coords.logical,
         price: coords.price
       };
-      redrawChartDrawings();
+      scheduleDrawingRedraw(false);
       return;
     }
     if (_drawStep === 1 && _activeDrawing && _drawStart) {
@@ -1069,7 +1130,7 @@ function initChartDrawingCanvas() {
       if (_activeDrawing.type === 'curve' || _activeDrawing.type === 'fib_ext') {
         _activeDrawing.p3 = { ..._activeDrawing.p2 };
       }
-      redrawChartDrawings();
+      scheduleDrawingRedraw(false);
       return;
     }
     if (_drawStep === 2 && _activeDrawing && (_activeDrawing.type === 'curve' || _activeDrawing.type === 'fib_ext')) {
@@ -1080,7 +1141,7 @@ function initChartDrawingCanvas() {
         logical: coords.logical,
         price: coords.price
       };
-      redrawChartDrawings();
+      scheduleDrawingRedraw(false);
       return;
     }
 
@@ -1158,8 +1219,7 @@ function initChartDrawingCanvas() {
         }
       }
 
-      redrawChartDrawings();
-      updateFloatingToolbar();
+      scheduleDrawingRedraw(true);
     }
   });
 
@@ -1328,8 +1388,7 @@ function initChartDrawingCanvas() {
         if (Array.isArray(d.points)) d.points.forEach(nudgePt);
 
         saveChartDrawings();
-        redrawChartDrawings();
-        updateFloatingToolbar();
+        scheduleDrawingRedraw(true);
       }
     }
   }, true);
@@ -1406,13 +1465,13 @@ window.drawTvAnchor = drawTvAnchor;
 function redrawChartDrawings() {
   const canvas = document.getElementById('max-chart-draw-canvas');
   if (!canvas) return;
-  syncCanvasSize();
+  syncCanvasSize(false);
 
   const ctx = canvas.getContext('2d');
-  const dpr = window.devicePixelRatio || 1;
-  const rect = canvas.getBoundingClientRect();
-  const W = rect.width || canvas.clientWidth || 800;
-  const H = rect.height || canvas.clientHeight || 500;
+  const info = getCachedStageRect(false);
+  const dpr = (info && info.dpr) || window.devicePixelRatio || 1;
+  const W = (info && info.width) || canvas.clientWidth || 800;
+  const H = (info && info.height) || canvas.clientHeight || 500;
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
@@ -1422,6 +1481,11 @@ function redrawChartDrawings() {
   const saved = _chartDrawings[sym] || [];
   const drawings = saved.concat(_activeDrawing ? [_activeDrawing] : []);
   if (!drawings.length) return;
+
+  let visRange = null;
+  if (timeScale && typeof timeScale.getVisibleLogicalRange === 'function') {
+    try { visRange = timeScale.getVisibleLogicalRange(); } catch (_) {}
+  }
 
   // Calculate actual plot area width excluding right price scale column
   let chartPlotW = W - 65;
@@ -1443,6 +1507,19 @@ function redrawChartDrawings() {
     if (!d || (!d.p1 && (!d.points || !d.points.length))) continue;
 
     const isSelected = (idx === _selectedDrawingIndex);
+    // Viewport culling: skip bounded drawings strictly outside visible bar range (+15 bar margin for text/badges)
+    if (!isSelected && d !== _activeDrawing && visRange && isFinite(visRange.from) && isFinite(visRange.to)
+        && d.type !== 'ray_h' && d.type !== 'ray' && (!d.extend || d.extend === 'none')) {
+      const logPts = d.points && d.points.length ? d.points : [d.p1, d.p2, d.p3].filter(Boolean);
+      if (logPts.length > 0 && logPts.every(p => p.logical != null && isFinite(p.logical))) {
+        let minL = Infinity, maxL = -Infinity;
+        for (let k = 0; k < logPts.length; k++) {
+          if (logPts[k].logical < minL) minL = logPts[k].logical;
+          if (logPts[k].logical > maxL) maxL = logPts[k].logical;
+        }
+        if (maxL < visRange.from - 15 || minL > visRange.to + 15) continue;
+      }
+    }
     const color = d.color || '#38bdf8';
     const width = d.width || 1;
     const style = d.style || 'solid';
@@ -2412,9 +2489,9 @@ function renderPriceNoteFloatingToolbar(bar, d) {
     '</div>';
 }
 
-function updateFloatingToolbar() {
+function positionFloatingToolbar() {
   const bar = document.getElementById('tv-drawing-floating-toolbar');
-  if (!bar) return;
+  if (!bar || bar.style.display === 'none') return;
 
   const sym = getActiveDrawingSymbol();
   const drawings = _chartDrawings[sym] || [];
@@ -2437,30 +2514,48 @@ function updateFloatingToolbar() {
   const midX = (pt1.x + pt2.x) / 2;
   const minY = Math.min(pt1.y, pt2.y);
 
+  const info = getCachedStageRect(false);
   const stage = document.getElementById('max-chart-stage');
-  const stageW = stage ? stage.clientWidth : 800;
-  const stageH = stage ? stage.clientHeight : 500;
+  const stageW = (info && info.width) || (stage ? stage.clientWidth : 800);
+  const stageH = (info && info.height) || (stage ? stage.clientHeight : 500);
+
+  const isScale = (d.type === 'scale' || d.type === 'measure');
+  const hasFill = (d.type === 'rect' || isScale);
+  const barW = d.type === 'pricenote' ? 290 : (hasFill ? 230 : 200);
+  const anchorX = d.type === 'pricenote' ? pt2.x : midX;
+  const topPad = d.type === 'pricenote' ? 48 : 44;
+  const targetLeft = Math.round(Math.max(10, Math.min(stageW - barW - 10, anchorX - barW / 2)));
+  const targetTop = Math.round(Math.max(48, Math.min(stageH - 60, minY - topPad)));
+
+  const leftPx = targetLeft + 'px';
+  const topPx = targetTop + 'px';
+  if (bar.style.left !== leftPx) bar.style.left = leftPx;
+  if (bar.style.top !== topPx) bar.style.top = topPx;
+}
+window.positionFloatingToolbar = positionFloatingToolbar;
+
+function updateFloatingToolbar() {
+  const bar = document.getElementById('tv-drawing-floating-toolbar');
+  if (!bar) return;
+
+  const sym = getActiveDrawingSymbol();
+  const drawings = _chartDrawings[sym] || [];
+  if (_selectedDrawingIndex == null || !drawings[_selectedDrawingIndex]) {
+    bar.style.display = 'none';
+    return;
+  }
+
+  const d = drawings[_selectedDrawingIndex];
+  bar.style.display = 'flex';
+  positionFloatingToolbar();
 
   if (d.type === 'pricenote') {
-    const barW = 290;
-    const targetLeft = Math.max(10, Math.min(stageW - barW - 10, pt2.x - barW / 2));
-    const targetTop = Math.max(48, Math.min(stageH - 60, minY - 48));
-    bar.style.left = targetLeft + 'px';
-    bar.style.top = targetTop + 'px';
-    bar.style.display = 'flex';
     renderPriceNoteFloatingToolbar(bar, d);
     return;
   }
 
   const isScale = (d.type === 'scale' || d.type === 'measure');
   const hasFill = (d.type === 'rect' || isScale);
-  const barW = hasFill ? 230 : 200;
-  const targetLeft = Math.max(10, Math.min(stageW - barW - 10, midX - barW / 2));
-  const targetTop = Math.max(48, Math.min(stageH - 60, minY - 44));
-
-  bar.style.left = targetLeft + 'px';
-  bar.style.top = targetTop + 'px';
-  bar.style.display = 'flex';
 
   const clr = d.color || (isScale ? '#22c55e' : '#38bdf8');
   const width = d.width || 1;
