@@ -848,14 +848,15 @@ function initChartDrawingCanvas() {
 
     // 1. Single-click tool: Horizontal Ray
     if (_currentDrawTool === 'ray_h') {
-      commitNewDrawing({
+      const rayObj = applyDefaultDrawingTemplate({
         type: 'ray_h',
         p1: { x: coords.x, y: coords.y, logical: coords.logical, price: coords.price },
         color: '#38bdf8',
         width: 1.5,
         style: 'solid'
       });
-      showChartToast('✔ Placed Horizontal Ray at ₹ ' + (coords.price != null ? coords.price.toFixed(1) : ''), '#38bdf8');
+      commitNewDrawing(rayObj);
+      showChartToast('✔ Placed Horizontal Ray at ₹ ' + (coords.price != null ? coords.price.toFixed(1) : ''), rayObj.color || '#38bdf8');
       return;
     }
 
@@ -895,7 +896,7 @@ function initChartDrawingCanvas() {
       if (text && text.trim()) {
         const offsetLogical = coords.logical != null ? coords.logical + 4 : null;
         const offsetPrice = coords.price != null ? coords.price * 1.025 : null;
-        commitNewDrawing({
+        commitNewDrawing(applyDefaultDrawingTemplate({
           type: 'comment',
           p1: { x: coords.x, y: coords.y, logical: coords.logical, price: coords.price },
           p2: { x: coords.x + 45, y: coords.y - 40, logical: offsetLogical, price: offsetPrice },
@@ -903,7 +904,7 @@ function initChartDrawingCanvas() {
           color: '#38bdf8',
           width: 1,
           style: 'solid'
-        });
+        }));
         showChartToast('✔ Placed Comment', '#38bdf8');
       } else {
         setDrawingTool('select');
@@ -915,14 +916,14 @@ function initChartDrawingCanvas() {
     if (_currentDrawTool === 'text') {
       const text = prompt('Enter annotation text:', 'Key Level / Breakout');
       if (text && text.trim()) {
-        commitNewDrawing({
+        commitNewDrawing(applyDefaultDrawingTemplate({
           type: 'text',
           p1: { x: coords.x, y: coords.y, logical: coords.logical, price: coords.price },
           text: text.trim(),
           color: '#f0f3fa',
           width: 1,
           style: 'solid'
-        });
+        }));
       } else {
         setDrawingTool('select');
       }
@@ -933,7 +934,7 @@ function initChartDrawingCanvas() {
     if (_currentDrawTool === 'path') {
       if (_drawStep === 0) {
         _drawStep = 1;
-        _activeDrawing = {
+        _activeDrawing = applyDefaultDrawingTemplate({
           type: 'path',
           points: [
             { x: coords.x, y: coords.y, logical: coords.logical, price: coords.price },
@@ -942,7 +943,7 @@ function initChartDrawingCanvas() {
           color: '#38bdf8',
           width: 1,
           style: 'solid'
-        };
+        });
         redrawChartDrawings();
         showChartToast('Path: Click to add vertices, double-click or Enter to finish', '#38bdf8');
       } else if (_activeDrawing && _activeDrawing.points && _activeDrawing.points.length >= 2) {
@@ -970,7 +971,7 @@ function initChartDrawingCanvas() {
       if (_drawStep === 0) {
         _drawStep = 1;
         _drawStart = { x: coords.x, y: coords.y, logical: coords.logical, price: coords.price };
-        _activeDrawing = {
+        _activeDrawing = applyDefaultDrawingTemplate({
           type: _currentDrawTool,
           p1: _drawStart,
           p2: _drawStart,
@@ -986,7 +987,7 @@ function initChartDrawingCanvas() {
           showLabels: true,
           labelPos: 'left',
           levelsFormat: 'values'
-        };
+        });
         redrawChartDrawings();
         const nextPrompt = _currentDrawTool === 'curve' ? '〰 Click 2nd endpoint' : '🔢 Click 2nd point (Peak)';
         showChartToast(nextPrompt, '#38bdf8');
@@ -1018,7 +1019,7 @@ function initChartDrawingCanvas() {
         price: coords.price,
         time: Date.now()
       };
-      _activeDrawing = {
+      _activeDrawing = applyDefaultDrawingTemplate({
         type: _currentDrawTool,
         p1: _drawStart,
         p2: _drawStart,
@@ -1043,7 +1044,7 @@ function initChartDrawingCanvas() {
         showDate: false,
         showBorders: true,
         badgePos: 'auto'
-      };
+      });
       redrawChartDrawings();
     } else if (_drawStep === 1) {
       // Second click in Click-Move-Click mode!
@@ -1057,27 +1058,10 @@ function initChartDrawingCanvas() {
       if (dist >= 4) {
         const placedType = _activeDrawing.type;
         const placedColor = _activeDrawing.color;
-        const isScale = (placedType === 'scale' || placedType === 'measure');
         commitNewDrawing({
-          type: placedType,
+          ..._activeDrawing,
           p1: _activeDrawing.p1,
           p2: p2,
-          color: placedColor,
-          width: isScale ? 1 : (_activeDrawing.width || 1),
-          style: _activeDrawing.style || 'solid',
-          fillOpacity: isScale ? 0.05 : (_activeDrawing.fillOpacity != null ? _activeDrawing.fillOpacity : 0),
-          showBackground: isScale ? true : false,
-          extend: _activeDrawing.extend || 'none',
-          statsType: _activeDrawing.statsType || 'percent',
-          fontSize: _activeDrawing.fontSize || 11,
-          labelColor: _activeDrawing.labelColor || '#868993',
-          showLabelBg: Boolean(_activeDrawing.showLabelBg),
-          showPrice: _activeDrawing.showPrice !== false,
-          showPercent: _activeDrawing.showPercent !== false,
-          showBars: _activeDrawing.showBars !== false,
-          showDate: _activeDrawing.showDate !== false,
-          showBorders: _activeDrawing.showBorders !== false,
-          badgePos: _activeDrawing.badgePos || 'auto'
         });
         showChartToast('✔ Placed ' + placedType, placedColor);
       } else {
@@ -1711,6 +1695,27 @@ function redrawChartDrawings() {
       continue;
     }
 
+function applyCrispLineStyle(ctx, style, wNum) {
+  const w = Number(wNum || 1);
+  if (style === 'dashed') {
+    ctx.lineCap = 'butt';
+    ctx.setLineDash([7, 4]);
+  } else if (style === 'dotted') {
+    ctx.lineCap = 'round';
+    ctx.setLineDash([Math.max(1.5, w * 0.8), Math.max(3.5, w * 2.2)]);
+  } else {
+    ctx.lineCap = 'butt';
+    ctx.setLineDash([]);
+  }
+}
+
+function getCrispHorzY(y, wNum) {
+  const w = Number(wNum || 1);
+  const iw = Math.round(w);
+  const isEvenPx = Math.abs(w - iw) < 0.2 && (iw % 2 === 0);
+  return Math.round(y) + (isEvenPx ? 0 : 0.5);
+}
+
     // 1. Horizontal Ray (ray_h)
     if (d.type === 'ray_h') {
       const pt = toPx(d.p1);
@@ -1718,20 +1723,29 @@ function redrawChartDrawings() {
       const y = pt.y;
       if (y >= 0 && y <= H) {
         const wNum = Number(width || 1.5);
-        const snapY = Math.round(y) + (Math.round(wNum) % 2 === 1 ? 0.5 : 0);
+        const snapY = getCrispHorzY(y, wNum);
         const snapX = Math.round(x);
         ctx.globalAlpha = 1;
         ctx.strokeStyle = color;
         ctx.lineWidth = wNum;
-        if (style === 'dashed') ctx.setLineDash([6, 4]);
-        else if (style === 'dotted') ctx.setLineDash([2, 3]);
-        else ctx.setLineDash([]);
+        applyCrispLineStyle(ctx, style, wNum);
+
+        // Compute right edge badge bounds first so the ray terminates cleanly at the badge edge
+        const pTxt = d.p1.price != null ? ('₹ ' + d.p1.price.toFixed(1)) : '';
+        let tw = 0;
+        let lineEndX = chartPlotW;
+        if (pTxt) {
+          ctx.font = 'bold 10px -apple-system,BlinkMacSystemFont,sans-serif';
+          tw = ctx.measureText(pTxt).width;
+          lineEndX = Math.max(snapX, chartPlotW - tw - 16);
+        }
 
         ctx.beginPath();
         ctx.moveTo(snapX, snapY);
-        ctx.lineTo(chartPlotW, snapY);
+        ctx.lineTo(lineEndX, snapY);
         ctx.stroke();
         ctx.setLineDash([]);
+        ctx.lineCap = 'butt';
 
         // Origin anchor dot
         ctx.fillStyle = color;
@@ -1740,17 +1754,16 @@ function redrawChartDrawings() {
         ctx.fill();
 
         // Right edge price tag (clamped inside chart plot area)
-        const pTxt = d.p1.price != null ? ('₹ ' + d.p1.price.toFixed(1)) : '';
         if (pTxt) {
-          ctx.font = 'bold 10px -apple-system,BlinkMacSystemFont,sans-serif';
-          const tw = ctx.measureText(pTxt).width;
+          const bx = Math.round(chartPlotW - tw - 16) + 0.5;
+          const by = Math.round(snapY - 10) + 0.5;
           ctx.fillStyle = '#1e222d';
-          ctx.fillRect(chartPlotW - tw - 16, snapY - 10, tw + 14, 20);
+          ctx.fillRect(bx, by, tw + 14, 20);
           ctx.strokeStyle = color;
           ctx.lineWidth = 1;
-          ctx.strokeRect(chartPlotW - tw - 16, snapY - 10, tw + 14, 20);
+          ctx.strokeRect(bx, by, tw + 14, 20);
           ctx.fillStyle = color;
-          ctx.fillText(pTxt, chartPlotW - tw - 9, snapY + 3.5);
+          ctx.fillText(pTxt, bx + 7, snapY + 3.5);
         }
 
         if (isSelected) {
@@ -1899,9 +1912,8 @@ function redrawChartDrawings() {
       continue;
     }
 
-    if (style === 'dashed') ctx.setLineDash([6, 4]);
-    else if (style === 'dotted') ctx.setLineDash([2, 3]);
-    else ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+    applyCrispLineStyle(ctx, style, width);
 
     if (d.type === 'trendline') {
       ctx.strokeStyle = color;
@@ -1920,14 +1932,18 @@ function redrawChartDrawings() {
         drawAnchorHandle(ctx, x2, y2);
       }
     } else if (d.type === 'ray') {
+      const rayW = Math.max(1.5, Number(width || 1.5));
       ctx.globalAlpha = 1;
-      ctx.lineCap = 'round';
       ctx.strokeStyle = color;
-      ctx.lineWidth = Math.max(1.5, Number(width || 1.5));
+      ctx.lineWidth = rayW;
+      applyCrispLineStyle(ctx, style, rayW);
+      if (style === 'solid') ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(x1, y1);
       ctx.lineTo(x2, y2);
       ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.lineCap = 'butt';
 
       const angle = Math.atan2(y2 - y1, x2 - x1);
       const headLen = 11;
@@ -2396,9 +2412,114 @@ function redrawChartDrawings() {
 }
 window.redrawChartDrawings = redrawChartDrawings;
 
-// ── PRICE NOTE TEMPLATES & FLOATING WIDGET HELPERS ──
+// ── UNIVERSAL DRAWING TEMPLATES ENGINE (ALL DRAWING TOOLS) ──
+const TV_ALL_TEMPLATES_KEY = 'tv_drawing_templates_v1';
+const TV_ALL_DEFAULTS_KEY = 'tv_drawing_defaults_v1';
 const TV_PN_TEMPLATES_KEY = 'tv_pricenote_templates_v1';
 const TV_PN_DEFAULT_KEY = 'tv_pricenote_default_v1';
+
+function normDrawingTplType(t) {
+  return (t === 'measure') ? 'scale' : (t || 'trendline');
+}
+
+const TV_TEMPLATE_STYLE_KEYS = [
+  'color', 'width', 'style', 'fillOpacity', 'showBackground', 'extend',
+  'statsType', 'fontSize', 'labelColor', 'showLabelBg', 'labelBgColor',
+  'showPrice', 'showPercent', 'showBars', 'showDate', 'showBorders', 'badgePos',
+  'showTrendline', 'showLabels', 'labelPos', 'levelsFormat', 'showValues', 'showPercents', 'showPrices', 'reverse', 'levels',
+  'labelBg', 'labelBorder', 'labelTextColor', 'labelFontSize', 'labelBold', 'labelItalic',
+  'textColor', 'textSize', 'textBold', 'textItalic', 'textAlignV', 'textAlignH'
+];
+
+function extractDrawingTemplateStyle(d) {
+  if (!d) return {};
+  if (d.type === 'pricenote') return extractPriceNoteStyle(d);
+  const out = {};
+  TV_TEMPLATE_STYLE_KEYS.forEach(k => {
+    if (d[k] !== undefined) {
+      out[k] = (k === 'levels' && Array.isArray(d[k])) ? JSON.parse(JSON.stringify(d[k])) : d[k];
+    }
+  });
+  return out;
+}
+
+function getAllToolTemplatesMap() {
+  try {
+    const raw = localStorage.getItem(TV_ALL_TEMPLATES_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function getToolSavedTemplates(toolType) {
+  const norm = normDrawingTplType(toolType);
+  if (norm === 'pricenote') return getSavedPriceNoteTemplates();
+  const all = getAllToolTemplatesMap();
+  const map = all[norm];
+  return (map && typeof map === 'object' && !Array.isArray(map)) ? map : {};
+}
+
+function saveToolTemplatesMap(toolType, map) {
+  const norm = normDrawingTplType(toolType);
+  if (norm === 'pricenote') {
+    savePriceNoteTemplatesMap(map);
+    return;
+  }
+  const all = getAllToolTemplatesMap();
+  all[norm] = map;
+  try { localStorage.setItem(TV_ALL_TEMPLATES_KEY, JSON.stringify(all)); } catch (_) {}
+}
+
+function getToolDefaultTemplate(toolType) {
+  const norm = normDrawingTplType(toolType);
+  if (norm === 'pricenote') return getPriceNoteDefaultStyle();
+  try {
+    const raw = localStorage.getItem(TV_ALL_DEFAULTS_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    if (parsed && parsed[norm]) return parsed[norm];
+  } catch (_) {}
+  return null;
+}
+
+function saveToolDefaultTemplate(toolType, tpl) {
+  const norm = normDrawingTplType(toolType);
+  if (norm === 'pricenote') {
+    try { localStorage.setItem(TV_PN_DEFAULT_KEY, JSON.stringify(extractPriceNoteStyle(tpl))); } catch (_) {}
+    return;
+  }
+  try {
+    const raw = localStorage.getItem(TV_ALL_DEFAULTS_KEY);
+    const all = (raw ? JSON.parse(raw) : {}) || {};
+    all[norm] = extractDrawingTemplateStyle(tpl);
+    localStorage.setItem(TV_ALL_DEFAULTS_KEY, JSON.stringify(all));
+  } catch (_) {}
+}
+
+function applyDrawingTemplateStyle(target, tpl) {
+  if (!target || !tpl) return target;
+  if (target.type === 'pricenote') {
+    applyPriceNoteTemplateObj(target, tpl);
+    return target;
+  }
+  const cloned = {};
+  TV_TEMPLATE_STYLE_KEYS.forEach(k => {
+    if (tpl[k] !== undefined) {
+      cloned[k] = (k === 'levels' && Array.isArray(tpl[k])) ? JSON.parse(JSON.stringify(tpl[k])) : tpl[k];
+    }
+  });
+  Object.assign(target, cloned);
+  return target;
+}
+
+function applyDefaultDrawingTemplate(baseObj) {
+  if (!baseObj || !baseObj.type) return baseObj;
+  const def = getToolDefaultTemplate(baseObj.type);
+  if (def) applyDrawingTemplateStyle(baseObj, def);
+  return baseObj;
+}
+
 const TV_PN_FACTORY_DEFAULT = {
   color: '#089981',
   labelBg: '#065f5b',
@@ -2675,8 +2796,32 @@ function updateFloatingToolbar() {
     swatchesHtml += '<div class="tv-color-swatch ' + (c.toLowerCase() === clr.toLowerCase() ? 'active' : '') + '" style="background:' + c + ';" onclick="setDrawingColor(\'' + c + '\')"></div>';
   }
 
+  const genTpls = getToolSavedTemplates(d.type);
+  const genTplNames = Object.keys(genTpls);
+  const genTplRowsHtml = genTplNames.length
+    ? '<div style="height:1px;background:#2a2e39;margin:4px 0;"></div>' +
+      genTplNames.map(name => {
+        const safeAttr = name.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;');
+        return '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 8px;border-radius:4px;cursor:pointer;" onmouseover="this.style.background=\'#2a2e39\'" onmouseout="this.style.background=\'transparent\'">' +
+          '<span onclick="applySavedDrawingTemplate(decodeURIComponent(\'' + encodeURIComponent(name) + '\'),event)" style="flex:1;font-size:12px;color:#d1d4dc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + safeAttr + '</span>' +
+          '<span onclick="deleteSavedDrawingTemplate(decodeURIComponent(\'' + encodeURIComponent(name) + '\'),event)" title="Delete template" style="color:#868993;font-size:13px;padding:0 3px;cursor:pointer;" onmouseover="this.style.color=\'#ef4444\'" onmouseout="this.style.color=\'#868993\'">×</span>' +
+          '</div>';
+      }).join('')
+    : '';
+
   bar.innerHTML =
     '<div class="tv-float-handle" title="Drag toolbar" onmousedown="startDragFloatingToolbar(event)">⠿</div>' +
+    '<div style="position:relative;">' +
+    '<button class="tv-float-btn" onclick="togglePnFloatPopup(\'tv-float-tpl-menu\',event)" title="Templates">' +
+    '<svg width="14" height="14" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.35"><rect x="2.5" y="2.5" width="5" height="5" rx="1"/><rect x="10.5" y="2.5" width="5" height="5" rx="1"/><rect x="2.5" y="10.5" width="5" height="5" rx="1"/><path d="M13 10.5v5M10.5 13h5" stroke-linecap="round"/></svg>' +
+    '</button>' +
+    '<div id="tv-float-tpl-menu" class="tv-pn-float-popup" style="display:none;position:absolute;top:100%;left:0;margin-top:6px;min-width:190px;background:#1e222d;border:1px solid #363c4e;border-radius:6px;padding:5px;box-shadow:0 10px 28px rgba(0,0,0,0.65);z-index:60;" onclick="event.stopPropagation()">' +
+    '<div onclick="saveCurrentDrawingTemplateAs(event)" style="padding:6px 8px;font-size:12px;color:#d1d4dc;border-radius:4px;cursor:pointer;" onmouseover="this.style.background=\'#2a2e39\'" onmouseout="this.style.background=\'transparent\'">Save As...</div>' +
+    '<div onclick="saveCurrentDrawingAsDefault(event)" style="padding:6px 8px;font-size:12px;color:#d1d4dc;border-radius:4px;cursor:pointer;" onmouseover="this.style.background=\'#2a2e39\'" onmouseout="this.style.background=\'transparent\'">Save as Default</div>' +
+    '<div onclick="applyDefaultDrawingTemplateSelected(event)" style="padding:6px 8px;font-size:12px;color:#d1d4dc;border-radius:4px;cursor:pointer;" onmouseover="this.style.background=\'#2a2e39\'" onmouseout="this.style.background=\'transparent\'">Apply Default</div>' +
+    genTplRowsHtml +
+    '</div>' +
+    '</div>' +
     '<div style="position:relative;">' +
     '<button class="tv-float-btn" onclick="toggleDrawingColorPicker(event)" title="Color">' +
     '<span class="tv-float-color-dot" style="background:' + clr + ';"></span>' +
@@ -2872,6 +3017,209 @@ function editDrawingText(e) {
   }
 }
 window.editDrawingText = editDrawingText;
+
+function saveCurrentDrawingTemplateAs(e, overrideDrawing) {
+  if (e) e.stopPropagation();
+  const sym = getActiveDrawingSymbol();
+  const d = overrideDrawing || (_chartDrawings[sym] || [])[_selectedDrawingIndex];
+  if (!d) return;
+  closeAllFloatPopups();
+  const prettyMap = {
+    trendline: 'Trend Line',
+    scale: 'Price Range',
+    measure: 'Price Range',
+    ray_h: 'Horizontal Ray',
+    ray: 'Arrow Ray',
+    pricenote: 'Price Note',
+    fib: 'Fib Retracement',
+    fib_ext: 'Fib Extension',
+    curve: 'Curve',
+    rect: 'Rectangle',
+    path: 'Path',
+    text: 'Text',
+    comment: 'Comment'
+  };
+  const label = prettyMap[d.type] || 'Drawing';
+  const name = prompt(`Save ${label} Template As:`, `Custom ${label}`);
+  if (!name || !name.trim()) return;
+  const cleanName = name.trim();
+  const tpls = getToolSavedTemplates(d.type);
+  tpls[cleanName] = extractDrawingTemplateStyle(d);
+  saveToolTemplatesMap(d.type, tpls);
+  updateFloatingToolbar();
+  showChartToast('✔ Saved "' + cleanName + '" (' + label + ')', '#089981');
+}
+window.saveCurrentDrawingTemplateAs = saveCurrentDrawingTemplateAs;
+
+function saveCurrentDrawingAsDefault(e, overrideDrawing) {
+  if (e) e.stopPropagation();
+  const sym = getActiveDrawingSymbol();
+  const d = overrideDrawing || (_chartDrawings[sym] || [])[_selectedDrawingIndex];
+  if (!d) return;
+  saveToolDefaultTemplate(d.type, d);
+  closeAllFloatPopups();
+  showChartToast('✔ Saved as default template', '#089981');
+}
+window.saveCurrentDrawingAsDefault = saveCurrentDrawingAsDefault;
+
+function applyDefaultDrawingTemplateSelected(e) {
+  if (e) e.stopPropagation();
+  const sym = getActiveDrawingSymbol();
+  const d = (_chartDrawings[sym] || [])[_selectedDrawingIndex];
+  if (!d) return;
+  const def = getToolDefaultTemplate(d.type);
+  if (def) {
+    applyDrawingTemplateStyle(d, def);
+  } else {
+    d.width = (d.type === 'ray_h' || d.type === 'ray') ? 1.5 : 1;
+    d.style = 'solid';
+    d.color = d.type === 'scale' ? '#089981' : d.type === 'ray' ? '#eab308' : '#38bdf8';
+  }
+  saveChartDrawings();
+  redrawChartDrawings();
+  updateFloatingToolbar();
+  closeAllFloatPopups();
+  showChartToast('✔ Applied default template', '#089981');
+}
+window.applyDefaultDrawingTemplateSelected = applyDefaultDrawingTemplateSelected;
+
+function applySavedDrawingTemplate(name, e) {
+  if (e) e.stopPropagation();
+  const sym = getActiveDrawingSymbol();
+  const d = (_chartDrawings[sym] || [])[_selectedDrawingIndex];
+  if (!d) return;
+  const tpls = getToolSavedTemplates(d.type);
+  if (!tpls[name]) return;
+  applyDrawingTemplateStyle(d, tpls[name]);
+  saveChartDrawings();
+  redrawChartDrawings();
+  updateFloatingToolbar();
+  closeAllFloatPopups();
+  showChartToast('✔ Applied "' + name + '"', '#089981');
+}
+window.applySavedDrawingTemplate = applySavedDrawingTemplate;
+
+function deleteSavedDrawingTemplate(name, e) {
+  if (e) e.stopPropagation();
+  const sym = getActiveDrawingSymbol();
+  const d = (_chartDrawings[sym] || [])[_selectedDrawingIndex];
+  if (!d) return;
+  const tpls = getToolSavedTemplates(d.type);
+  if (!tpls[name]) return;
+  delete tpls[name];
+  saveToolTemplatesMap(d.type, tpls);
+  updateFloatingToolbar();
+  showChartToast('🗑 Deleted template "' + name + '"', '#94a3b8');
+}
+window.deleteSavedDrawingTemplate = deleteSavedDrawingTemplate;
+
+function toggleCoordsDialogTemplateMenu(e) {
+  if (e) e.stopPropagation();
+  const sym = getActiveDrawingSymbol();
+  const d = window._activeCoordsDrawing || (_chartDrawings[sym] || [])[_selectedDrawingIndex];
+  if (!d) return;
+
+  const btn = e && e.currentTarget ? e.currentTarget : document.getElementById('tv-coords-tpl-btn');
+  if (!btn) return;
+  const wrap = btn.parentElement;
+  if (!wrap) return;
+  let menu = document.getElementById('tv-coords-tpl-menu');
+  if (menu && menu.style.display === 'block') {
+    menu.style.display = 'none';
+    return;
+  }
+  if (!menu) {
+    menu = document.createElement('div');
+    menu.id = 'tv-coords-tpl-menu';
+    menu.className = 'tv-pn-float-popup';
+    menu.style.cssText = 'display:none;position:absolute;bottom:calc(100% + 6px);left:0;min-width:195px;background:#1e222d;border:1px solid #363c4e;border-radius:8px;padding:5px;box-shadow:0 12px 30px rgba(0,0,0,0.7);z-index:10060;';
+    menu.onclick = ev => ev.stopPropagation();
+    wrap.style.position = 'relative';
+    wrap.appendChild(menu);
+  }
+
+  const syncFromDialogInputs = () => {
+    const colInp = document.getElementById('tv-coord-color');
+    if (colInp) d.color = colInp.value;
+    const widthInp = document.getElementById('tv-coord-width');
+    if (widthInp) d.width = parseFloat(widthInp.value) || 1;
+    const styleInp = document.getElementById('tv-coord-style');
+    if (styleInp) d.style = styleInp.value;
+    if (d.type === 'scale' || d.type === 'measure') {
+      const bgInp = document.getElementById('tv-scale-show-bg');
+      const opInp = document.getElementById('tv-scale-fill-opacity');
+      if (bgInp) d.showBackground = bgInp.checked;
+      if (opInp) d.fillOpacity = bgInp && !bgInp.checked ? 0 : ((parseFloat(opInp.value) || 5) / 100);
+      const extInp = document.getElementById('tv-scale-extend');
+      if (extInp) d.extend = extInp.value;
+      const statsInp = document.getElementById('tv-scale-stats-type');
+      if (statsInp) d.statsType = statsInp.value;
+    }
+  };
+
+  menu.innerHTML = '';
+  const mkRow = (txt, fn) => {
+    const r = document.createElement('div');
+    r.textContent = txt;
+    r.style.cssText = 'padding:6px 10px;font-size:12px;color:#d1d4dc;border-radius:4px;cursor:pointer;';
+    r.onmouseenter = () => { r.style.background = '#2a2e39'; };
+    r.onmouseleave = () => { r.style.background = 'transparent'; };
+    r.onclick = ev => { ev.stopPropagation(); menu.style.display = 'none'; fn(); };
+    menu.appendChild(r);
+  };
+
+  mkRow('Save As...', () => {
+    syncFromDialogInputs();
+    saveCurrentDrawingTemplateAs(null, d);
+  });
+  mkRow('Save as Default', () => {
+    syncFromDialogInputs();
+    saveCurrentDrawingAsDefault(null, d);
+  });
+  mkRow('Apply Default', () => {
+    applyDefaultDrawingTemplateSelected(null);
+    if (typeof openCoordsDialog === 'function') openCoordsDialog(d);
+  });
+
+  const saved = getToolSavedTemplates(d.type);
+  const names = Object.keys(saved);
+  if (names.length) {
+    const sep = document.createElement('div');
+    sep.style.cssText = 'height:1px;background:#2a2e39;margin:4px 0;';
+    menu.appendChild(sep);
+    names.forEach(name => {
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 10px;border-radius:4px;cursor:pointer;';
+      row.onmouseenter = () => { row.style.background = '#2a2e39'; };
+      row.onmouseleave = () => { row.style.background = 'transparent'; };
+      const span = document.createElement('span');
+      span.textContent = name;
+      span.style.cssText = 'flex:1;font-size:12px;color:#d1d4dc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+      span.onclick = ev => {
+        ev.stopPropagation();
+        applySavedDrawingTemplate(name, null);
+        menu.style.display = 'none';
+        if (typeof openCoordsDialog === 'function') openCoordsDialog(d);
+      };
+      const del = document.createElement('span');
+      del.textContent = '×';
+      del.style.cssText = 'color:#868993;font-size:14px;padding:0 3px;cursor:pointer;';
+      del.onmouseenter = () => { del.style.color = '#ef4444'; };
+      del.onmouseleave = () => { del.style.color = '#868993'; };
+      del.onclick = ev => {
+        ev.stopPropagation();
+        deleteSavedDrawingTemplate(name, null);
+        menu.style.display = 'none';
+        toggleCoordsDialogTemplateMenu({ stopPropagation: () => {}, currentTarget: btn });
+      };
+      row.appendChild(span);
+      row.appendChild(del);
+      menu.appendChild(row);
+    });
+  }
+  menu.style.display = 'block';
+}
+window.toggleCoordsDialogTemplateMenu = toggleCoordsDialogTemplateMenu;
 
 function deleteSelectedDrawing(e) {
   if (e) e.stopPropagation();

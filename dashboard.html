@@ -1276,9 +1276,9 @@
   <script src="radar_fundamentals.js"></script>
   <script src="radar_themes.js"></script>
   <script src="chart_core.js?v=1.0.5"></script>
-  <script src="chart_draw.js?v=1.0.8"></script>
+  <script src="chart_draw.js?v=1.0.9"></script>
   <script src="screener_presets.js?v=1.0.0"></script>
-  <script src="index.js?v=3.2.4"></script>
+  <script src="index.js?v=3.2.6"></script>
 
   <div id="sector-drill-overlay"
     style="display:none;position:fixed;inset:0;background:rgba(3,3,5,.85);z-index:5000;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)"
@@ -1831,10 +1831,12 @@
           <div id="tv-coords-fields" style="display:flex;flex-direction:column;gap:10px;font-size:12px;max-height:calc(88vh - 125px);overflow-y:auto;padding-right:6px;"></div>
           <div
             style="display:flex;align-items:center;justify-content:space-between;margin-top:20px;border-top:1px solid #2a2e39;padding-top:14px;">
-            <button type="button"
-              onclick="if(typeof showChartToast==='function')showChartToast('Template saved as default', '#22c55e')"
-              style="background:#2a2e39;border:1px solid #363c4e;color:#d1d4dc;padding:6px 12px;border-radius:6px;font-size:12px;font-weight:500;cursor:pointer;">Template
-              ⌄</button>
+            <div style="position:relative;">
+              <button id="tv-coords-tpl-btn" type="button"
+                onclick="if(typeof toggleCoordsDialogTemplateMenu==='function')toggleCoordsDialogTemplateMenu(event)"
+                style="background:#2a2e39;border:1px solid #363c4e;color:#d1d4dc;padding:6px 12px;border-radius:6px;font-size:12px;font-weight:500;cursor:pointer;">Template
+                ⌄</button>
+            </div>
             <div style="display:flex;gap:8px;">
               <button type="button" onclick="closeCoordsDialog()"
                 style="background:#2a2e39;border:none;color:#d1d4dc;padding:6px 14px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">Cancel</button>

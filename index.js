@@ -2128,7 +2128,7 @@ async function sccChartRenderPanel(index) {
     const lwEl = document.getElementById(`scc-chart-lw-${index}`);
     if (lwEl) {
       const cleanSym = symbol.toUpperCase().replace(/\.(NS|BO)$/i, '').trim();
-      const tvSym = 'NSE:' + cleanSym;
+      const tvSym = (cleanSym === 'NSE') ? 'BSE:NSE' : ('NSE:' + cleanSym);
       lwEl.style.display = 'block';
       lwEl.innerHTML = `
         <div style="width:100%;height:100%;position:relative;background:#131722;">
@@ -4176,7 +4176,7 @@ window.syncWatchlistPriceInDom = syncWatchlistPriceInDom;
 
 async function sccWatchlistFetchSymbolData(symbol) {
   const sym = symbol.toUpperCase().replace(/\.(NS|BO)$/i, '').trim();
-  if (!sym || sym === 'NSE' || sym === 'BSE') return;
+  if (!sym) return;
   if (_chartDataSource === 'fyers' && typeof fetchFyersQuote === 'function' && typeof fyersGetCreds === 'function') {
     const creds = fyersGetCreds();
     if (creds && creds.appId && creds.token) {
@@ -8066,7 +8066,7 @@ function _maxFetchAndDraw(symbol) {
     if (container) {
       const cleanSym = symbol.toUpperCase().replace(/\.(NS|BO)$/i, '').trim();
       const baseSym = cleanSym.replace(/\.(RR|IV|BZ|SM|GB|E1|BE)$/i, '');
-      const tvSym = symbol.startsWith('^') ? symbol : (baseSym !== cleanSym ? ('BSE:' + baseSym) : ('NSE:' + cleanSym));
+      const tvSym = symbol.startsWith('^') ? symbol : (cleanSym === 'NSE' ? 'BSE:NSE' : (baseSym !== cleanSym ? ('BSE:' + baseSym) : ('NSE:' + cleanSym)));
       container.style.display = 'block';
       const canvas = document.getElementById('max-chart-canvas');
       if (canvas) canvas.style.display = 'none';
@@ -8981,7 +8981,7 @@ function getYfSymbolCandidates(symbol) {
   const candidates = [];
 
   const base = clean.replace(/\.(RR|IV|BZ|SM|GB|E1|BE)$/i, '');
-  if (base === 'NSE' || base === 'BSE') return [];
+  if (clean === 'NSE') candidates.push('NSE.BO');
   const hasSeries = (base !== clean);
 
   if (hasSeries) {
@@ -12307,6 +12307,7 @@ function switchTvCoordsTab(tab) {
 window.switchTvCoordsTab = switchTvCoordsTab;
 
 function openCoordsDialog(drawing) {
+  window._activeCoordsDrawing = drawing;
   const dlg = document.getElementById('tv-coords-dialog');
   const titleEl = document.getElementById('tv-coords-title');
   const fieldsEl = document.getElementById('tv-coords-fields');
