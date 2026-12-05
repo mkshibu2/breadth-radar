@@ -8,8 +8,8 @@
   <link rel="icon" type="image/png" href="assets/m-radar-icon.png">
   <link rel="apple-touch-icon" href="assets/m-radar-icon.png">
   <script src="lightweight-charts.standalone.production.js"></script>
-  <script src="chart_core.js?v=1.0.1"></script>
-  <script src="chart_draw.js?v=1.0.5"></script>
+  <script src="chart_core.js?v=1.0.4"></script>
+  <script src="chart_draw.js?v=1.0.6"></script>
   <script src="screener_presets.js?v=1.0.0"></script>
   <link
     href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,700;0,800;0,900;1,700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600;700&family=DM+Sans:wght@400;500;600;700&display=swap"
@@ -2656,6 +2656,7 @@
           <div class="chart-timeframes">
             <button class="chart-tf-btn active" id="btn-tf-D" onclick="setChartTf('D', this)">Daily</button>
             <button class="chart-tf-btn" id="btn-tf-W" onclick="setChartTf('W', this)">Weekly</button>
+            <button class="chart-tf-btn" id="btn-tf-custom" onclick="openChartIntervalQuickModal('')" style="display:none;"></button>
             <button class="chart-tf-btn" id="btn-tf-fit" onclick="resetChartFitAll()"
               title="Toggle: Fit All Bars / Comfortable View">⤢ Fit</button>
           </div>
@@ -5150,20 +5151,37 @@
 
     async function fetchStockCandles(sym, timeframe) {
       var tf = timeframe || 'D';
-      var isWeekly = (tf === 'W');
-      var range = isWeekly ? '2y' : '1y';
-      var interval = isWeekly ? '1wk' : '1d';
+      var spec = (typeof chartTfToFetchSpec === 'function') ? chartTfToFetchSpec(tf) : null;
+      var range = spec ? spec.yfRange : '1y';
+      var interval = spec ? spec.yfInterval : '1d';
+      var resampleMins = spec ? spec.resampleMins : 0;
+      if (!spec) {
+        if (tf === '1m') { range = '7d'; interval = '1m'; }
+        else if (tf === '5m') { range = '60d'; interval = '5m'; }
+        else if (tf === '15m') { range = '60d'; interval = '15m'; }
+        else if (tf === '30m') { range = '60d'; interval = '30m'; }
+        else if (tf === '1H' || tf === '60m') { range = '730d'; interval = '60m'; }
+        else if (tf === 'W') { range = '2y'; interval = '1wk'; }
+        else if (tf === 'M') { range = '5y'; interval = '1mo'; }
+      } else if (tf === 'D') {
+        range = '1y';
+      } else if (tf === 'W') {
+        range = '2y';
+      }
       var candidates = getScreenerYfCandidates(sym);
       var bestCandles = null;
 
       for (var cIdx = 0; cIdx < candidates.length; cIdx++) {
         var yfSym = candidates[cIdx];
-        var cacheKey = yfSym + '_' + range + '_' + interval;
+        var cacheKey = yfSym + '_' + range + '_' + tf;
         if (_screenerCandleCache.has(cacheKey)) {
           return _screenerCandleCache.get(cacheKey);
         }
         try {
-          var candles = await _fetchYfCandlesForTicker(yfSym, range, interval);
+          var rawCandles = await _fetchYfCandlesForTicker(yfSym, range, interval);
+          var candles = (resampleMins && typeof chartResampleCandles === 'function')
+            ? chartResampleCandles(rawCandles, resampleMins)
+            : rawCandles;
           if (candles && candles.length > 5) {
             _screenerCandleCache.set(cacheKey, candles);
             return candles;
@@ -5543,7 +5561,21 @@
     function setChartTf(tf, btn) {
       ACTIVE_CHART_TIMEFRAME = tf;
       document.querySelectorAll('.chart-tf-btn').forEach(function (b) { b.classList.remove('active'); });
-      if (btn) btn.classList.add('active');
+      var customBtn = document.getElementById('btn-tf-custom');
+      if (btn && btn !== customBtn) {
+        btn.classList.add('active');
+        if (customBtn) customBtn.style.display = 'none';
+      } else if (customBtn) {
+        if (tf === 'D' || tf === 'W') {
+          customBtn.style.display = 'none';
+          var stdBtn = document.getElementById('btn-tf-' + tf);
+          if (stdBtn) stdBtn.classList.add('active');
+        } else {
+          customBtn.textContent = tf;
+          customBtn.style.display = '';
+          customBtn.classList.add('active');
+        }
+      }
       if (ACTIVE_STOCK_SYMBOL) updateChartPanel(ACTIVE_STOCK_SYMBOL);
     }
 

@@ -2061,7 +2061,7 @@ async function sccChartRenderPanel(index) {
   }
   const input = document.getElementById(`scc-chart-input-${index}`); if (input && input.value !== symbol) { input.value = symbol; }
   if (loader) { loader.style.display = 'flex'; loader.innerHTML = 'Loading chart…'; }
-  let range = '1y'; let interval = '1d'; if (timeframe === '1H') { range = '2y'; interval = '60m'; } else if (timeframe === 'D') { range = '1y'; interval = '1d'; } else if (timeframe === 'W') { range = '2y'; interval = '1wk'; } else if (timeframe === 'M') { range = '5y'; interval = '1mo'; }
+  const { range, interval, resampleMins } = _maxIntervalToRange(timeframe || 'D');
   const details = getStockDetails(symbol); const companyName = details.company; if (titleEl) {
     titleEl.innerHTML = `
       <div style="display:flex; flex-direction:column; min-width:0; line-height:1.2;">
@@ -2080,7 +2080,9 @@ async function sccChartRenderPanel(index) {
   if (typeof renderSccChartEpsTable === 'function') renderSccChartEpsTable(index, symbol);
   if (typeof renderMsRatingsBar === 'function') renderMsRatingsBar(`scc-chart-ms-${index}`, symbol, { compact: true });
   try {
-    const [candles, niftyCandles] = await Promise.all([fetchYfData(symbol.toUpperCase(), range, interval), symbol.toUpperCase() !== '^NSEI' ? fetchYfData('^NSEI', range, interval).catch(() => null) : Promise.resolve(null)]);
+    const [rawCandles, rawNiftyCandles] = await Promise.all([fetchYfData(symbol.toUpperCase(), range, interval), symbol.toUpperCase() !== '^NSEI' ? fetchYfData('^NSEI', range, interval).catch(() => null) : Promise.resolve(null)]);
+    const candles = (resampleMins && typeof window.chartResampleCandles === 'function') ? window.chartResampleCandles(rawCandles, resampleMins) : rawCandles;
+    const niftyCandles = (resampleMins && rawNiftyCandles && typeof window.chartResampleCandles === 'function') ? window.chartResampleCandles(rawNiftyCandles, resampleMins) : rawNiftyCandles;
     if (loader) loader.style.display = 'none';
     if (Array.isArray(candles) && candles.length > 0 && typeof syncWatchlistPriceInDom === 'function') {
       const lastC = candles[candles.length - 1];
@@ -4292,7 +4294,16 @@ document.addEventListener('click', (e) => { const insideWl = e.target.closest('.
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') { return; }
   const pane = document.getElementById('scc-pane-chart'); if (!pane || pane.style.display === 'none') return; const char = e.key; if (char === 'Escape') { sccHideTimeframePopup(); return; }
   if (/^[a-zA-Z]$/.test(char) && !e.ctrlKey && !e.metaKey && !e.altKey) { const input = document.getElementById(`scc-chart-input-${_sccActivePanelIndex}`); if (input) { input.focus(); input.value = char.toUpperCase(); sccChartInputHandler(_sccActivePanelIndex, input.value); e.preventDefault(); } }
-  if (/^[0-9]$/.test(char)) { sccShowTimeframePopup(char); e.preventDefault(); }
+  if (/^[0-9]$/.test(char) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (typeof window.openChartIntervalQuickModal === 'function') {
+      e.preventDefault();
+      e.stopPropagation();
+      window.openChartIntervalQuickModal(char, tf => sccChartSetTimeframe(_sccActivePanelIndex, tf), _sccChartTimeframes[_sccActivePanelIndex] || 'D');
+    } else {
+      sccShowTimeframePopup(char);
+      e.preventDefault();
+    }
+  }
 }); function sccShowTimeframePopup(initialChar) { const popup = document.getElementById('scc-timeframe-popup'); const input = document.getElementById('scc-timeframe-popup-input'); if (!popup || !input) return; popup.style.display = 'flex'; input.value = initialChar; input.focus(); }
 function sccHideTimeframePopup() { const popup = document.getElementById('scc-timeframe-popup'); if (popup) popup.style.display = 'none'; }
 function sccTimeframePopupKey(e) {
@@ -7974,18 +7985,18 @@ function _maxFetchAndDraw(symbol) {
   const loader = document.getElementById('max-chart-loader');
   if (loader) { loader.style.display = 'flex'; loader.innerHTML = 'Loading chart…'; }
 
-  const { range, interval } = _maxIntervalToRange(_sdChartsInterval);
+  const { range, interval, resampleMins } = _maxIntervalToRange(_sdChartsInterval);
 
   // Primary Candle Fetcher (FYERS API, Dhan HQ API or Yahoo Finance)
   let candlePromise;
   if (_chartDataSource === 'fyers') {
-    candlePromise = fetchFyersCandles(symbol, range, interval).catch(err => {
+    candlePromise = fetchFyersCandles(symbol, range, interval, _sdChartsInterval).catch(err => {
       console.warn('[Fyers API] Could not load candles:', err.message);
       showChartToast('⚡ Fyers: ' + err.message + ' (Using YF fallback)', '#f59e0b');
       if (err.message.includes('Token') || err.message.includes('App ID') || err.message.includes('401') || err.message.toLowerCase().includes('authenticate')) {
         openFyersConnectModal();
       }
-      return fetchYfData(symbol, range, interval);
+      return fetchYfData(symbol, range, interval).then(c => (resampleMins && typeof window.chartResampleCandles === 'function') ? window.chartResampleCandles(c, resampleMins) : c);
     });
   } else if (_chartDataSource === 'dhan') {
     candlePromise = fetchDhanCandles(symbol, range, interval).catch(err => {
@@ -7995,13 +8006,15 @@ function _maxFetchAndDraw(symbol) {
       if (err.message.includes('token') || err.message.includes('Client ID') || err.message.includes('401')) {
         openDhanConnectModal();
       }
-      return fetchYfData(symbol, range, interval);
+      return fetchYfData(symbol, range, interval).then(c => (resampleMins && typeof window.chartResampleCandles === 'function') ? window.chartResampleCandles(c, resampleMins) : c);
     });
   } else {
-    candlePromise = fetchYfData(symbol, range, interval);
+    candlePromise = fetchYfData(symbol, range, interval).then(c => (resampleMins && typeof window.chartResampleCandles === 'function') ? window.chartResampleCandles(c, resampleMins) : c);
   }
 
-  const niftyPromise = (symbol.toUpperCase() !== '^NSEI') ? fetchYfData('^NSEI', range, interval).catch(() => null) : Promise.resolve(null);
+  const niftyPromise = (symbol.toUpperCase() !== '^NSEI')
+    ? fetchYfData('^NSEI', range, interval).then(c => (resampleMins && typeof window.chartResampleCandles === 'function') ? window.chartResampleCandles(c, resampleMins) : c).catch(() => null)
+    : Promise.resolve(null);
 
   Promise.all([candlePromise, niftyPromise]).then(([candles, niftyCandles]) => {
     if (loader) loader.style.display = 'none';
@@ -8198,7 +8211,7 @@ function drawMaxChartLightweight() {
         grid: { vertLines: { color: 'rgba(255, 255, 255, 0.03)' }, horzLines: { color: 'rgba(255, 255, 255, 0.03)' } },
         crosshair: { mode: LightweightCharts.CrosshairMode.Normal, vertLine: { color: 'rgba(91, 163, 245, 0.4)', width: 1, style: 2 }, horzLine: { color: 'rgba(91, 163, 245, 0.4)', width: 1, style: 2 } },
         rightPriceScale: { visible: true, borderColor: 'rgba(255, 255, 255, 0.1)', scaleMargins: { top: 0.1, bottom: 0.22 }, autoScale: true, alignLabels: true },
-        timeScale: { borderColor: 'rgba(255, 255, 255, 0.08)', timeVisible: _sdChartsInterval === '1H', secondsVisible: false },
+        timeScale: { borderColor: 'rgba(255, 255, 255, 0.08)', timeVisible: ['1m', '2m', '3m', '5m', '10m', '15m', '30m', '45m', '1H', '60m', '2H', '4H'].includes(_sdChartsInterval), secondsVisible: false },
       };
   _maxLwChart = LightweightCharts.createChart(container, _lwOpts);
 
@@ -9778,11 +9791,19 @@ let _subLwCharts = [null, null, null, null]; // Sub-chart instances for tiles 2,
 let _subLwSeries = [null, null, null, null];
 
 function _maxIntervalToRange(tf) {
-  if (tf === '15m') return { range: '60d', interval: '15m' };
-  if (tf === '1H') return { range: '730d', interval: '60m' };
-  if (tf === 'W') return { range: '10y', interval: '1wk' };
-  if (tf === 'M') return { range: 'max', interval: '1mo' };
-  return { range: '5y', interval: '1d' };
+  if (typeof window.chartTfToFetchSpec === 'function') {
+    const spec = window.chartTfToFetchSpec(tf);
+    return { range: spec.yfRange, interval: spec.yfInterval, resampleMins: spec.resampleMins };
+  }
+  if (tf === '1m') return { range: '7d', interval: '1m', resampleMins: 0 };
+  if (tf === '5m') return { range: '60d', interval: '5m', resampleMins: 0 };
+  if (tf === '10m') return { range: '60d', interval: '5m', resampleMins: 10 };
+  if (tf === '15m') return { range: '60d', interval: '15m', resampleMins: 0 };
+  if (tf === '30m') return { range: '60d', interval: '30m', resampleMins: 0 };
+  if (tf === '1H' || tf === '60m') return { range: '730d', interval: '60m', resampleMins: 0 };
+  if (tf === 'W') return { range: '10y', interval: '1wk', resampleMins: 0 };
+  if (tf === 'M') return { range: 'max', interval: '1mo', resampleMins: 0 };
+  return { range: '5y', interval: '1d', resampleMins: 0 };
 }
 
 function maxChartSetTileTimeframe(tileNum, interval, _fromSync = false) {
@@ -10119,7 +10140,7 @@ function maxChartAttachTileHeader(tileNum, symbol) {
   hdr.onclick = e => { e.stopPropagation(); maxChartSetActiveTile(tileNum); };
 
   const curTf = _layoutTimeframes[tileNum - 1] || 'D';
-  const tfOpts = ['15m', '1H', 'D', 'W', 'M'].map(tf =>
+  const tfOpts = ['1m', '2m', '3m', '5m', '10m', '15m', '30m', '45m', '1H', '2H', '4H', 'D', 'W', 'M'].map(tf =>
     `<option value="${tf}"${tf === curTf ? ' selected' : ''}>${tf}</option>`
   ).join('');
 
@@ -10282,17 +10303,17 @@ async function maxChartRenderSubTile(tileNum, symbol) {
   _subLwSeries[tileNum] = series;
 
   try {
-    const { range, interval } = _maxIntervalToRange(tf);
+    const { range, interval, resampleMins } = _maxIntervalToRange(tf);
     let candlePromise;
     if (_chartDataSource === 'fyers') {
-      candlePromise = fetchFyersCandles(symbol, range, interval).catch(() => fetchYfData(symbol, range, interval));
+      candlePromise = fetchFyersCandles(symbol, range, interval, tf).catch(() => fetchYfData(symbol, range, interval).then(c => (resampleMins && typeof window.chartResampleCandles === 'function') ? window.chartResampleCandles(c, resampleMins) : c));
     } else if (_chartDataSource === 'dhan') {
-      candlePromise = fetchDhanCandles(symbol, range, interval).catch(() => fetchYfData(symbol, range, interval));
+      candlePromise = fetchDhanCandles(symbol, range, interval).catch(() => fetchYfData(symbol, range, interval).then(c => (resampleMins && typeof window.chartResampleCandles === 'function') ? window.chartResampleCandles(c, resampleMins) : c));
     } else {
-      candlePromise = fetchYfData(symbol, range, interval);
+      candlePromise = fetchYfData(symbol, range, interval).then(c => (resampleMins && typeof window.chartResampleCandles === 'function') ? window.chartResampleCandles(c, resampleMins) : c);
     }
     const needRs = _winConfig && _winConfig.style && _winConfig.style.rs && _winConfig.style.rs.visible && symbol.toUpperCase() !== '^NSEI';
-    const niftyPromise = needRs ? fetchYfData('^NSEI', range, interval).catch(() => _maxNiftyCandles) : Promise.resolve(null);
+    const niftyPromise = needRs ? fetchYfData('^NSEI', range, interval).then(c => (resampleMins && typeof window.chartResampleCandles === 'function') ? window.chartResampleCandles(c, resampleMins) : c).catch(() => _maxNiftyCandles) : Promise.resolve(null);
     const [candles, niftyCandles] = await Promise.all([candlePromise, niftyPromise]);
     if (candles && candles.length) {
       const clean = [];
@@ -10757,27 +10778,39 @@ function toFyersSymbol(rawSymbol) {
 }
 
 // Fetch historical candlestick bars from Fyers API v3
-async function fetchFyersCandles(symbol, range, interval) {
+async function fetchFyersCandles(symbol, range, interval, rawTf) {
   const fyersSym = toFyersSymbol(symbol);
   const creds = fyersGetCreds();
   if (!creds || !creds.appId || !creds.token) {
     throw new Error('Fyers App ID or Access Token missing');
   }
 
-  // Fyers resolution: "D" for daily, "1W" for weekly, "1M" for monthly, "15" for 15m, "60" for 1H
+  const tfKey = rawTf || interval;
   let resolution = 'D';
-  if (interval === '15m') resolution = '15';
-  else if (interval === '60m' || interval === '1H') resolution = '60';
-  else if (interval === '1wk' || interval === 'W') resolution = '1W';
-  else if (interval === '1mo' || interval === 'M') resolution = '1M';
+  if (typeof window.chartTfToFetchSpec === 'function' && rawTf) {
+    resolution = window.chartTfToFetchSpec(rawTf).fyersRes || 'D';
+  } else if (tfKey === '1m') resolution = '1';
+  else if (tfKey === '2m') resolution = '2';
+  else if (tfKey === '3m') resolution = '3';
+  else if (tfKey === '5m') resolution = '5';
+  else if (tfKey === '10m') resolution = '10';
+  else if (tfKey === '15m') resolution = '15';
+  else if (tfKey === '30m') resolution = '30';
+  else if (tfKey === '45m') resolution = '45';
+  else if (tfKey === '60m' || tfKey === '1H') resolution = '60';
+  else if (tfKey === '2H') resolution = '120';
+  else if (tfKey === '4H') resolution = '240';
+  else if (tfKey === '1wk' || tfKey === 'W') resolution = '1W';
+  else if (tfKey === '1mo' || tfKey === 'M') resolution = '1M';
 
-  // Fyers /data/history caps each request at 366 days (1D/1W/1M) or 100 days (intraday).
+  // Fyers /data/history caps each request at 366 days (1D/1W/1M) or 100 days (intraday, 30 days for <=3m).
   // Chunk multi-year requests into <=360-day windows so Fyers never returns "Invalid input".
   const fmtIst = (d) => new Date(d.getTime() + 19800000).toISOString().split('T')[0];
   const now = new Date();
   const chunks = [];
-  if (resolution === '15' || resolution === '60') {
-    const fromD = new Date(now.getTime() - 90 * 86400000);
+  if (['1', '2', '3', '5', '10', '15', '30', '45', '60', '120', '240'].includes(resolution)) {
+    const lookbackDays = ['1', '2', '3'].includes(resolution) ? 25 : 90;
+    const fromD = new Date(now.getTime() - lookbackDays * 86400000);
     chunks.push({ from: fmtIst(fromD), to: fmtIst(now) });
   } else {
     const totalChunks = (resolution === '1W' || resolution === '1M') ? 3 : 2; // ~3y W/M, ~2y D
@@ -11048,10 +11081,11 @@ function startFyersLivePolling({ symbol, interval, priceSeries, volSeries, lastC
       const nowSec = Math.floor(Date.now() / 1000);
       let isNewBar = false;
 
-      if (interval === '15m' || interval === '1H') {
-        const bucketSec = interval === '15m'
-          ? Math.floor(nowSec / 900) * 900
-          : Math.floor((nowSec - 900) / 3600) * 3600 + 900;
+      if (interval === '1m' || interval === '5m' || interval === '15m' || interval === '30m' || interval === '1H') {
+        const secStep = interval === '1m' ? 60 : interval === '5m' ? 300 : interval === '15m' ? 900 : interval === '30m' ? 1800 : 3600;
+        const bucketSec = interval === '1H'
+          ? Math.floor((nowSec - 900) / 3600) * 3600 + 900
+          : Math.floor(nowSec / secStep) * secStep;
         if (bucketSec > liveBar.time) {
           isNewBar = true;
           liveBar = { time: bucketSec, open: ltp, high: ltp, low: ltp, close: ltp };
@@ -12029,12 +12063,14 @@ window.addEventListener('keydown', e => {
   // Only handle typing when chart studio is open
   if (!isMaxOpen) return;
 
-  // 4. Typing numbers (1-9) -> Change interval (TV style)
-  if (e.key === '1') {
-    e.preventDefault();
-    if (typeof maxChartChangeTimeframe === 'function') {
-      maxChartChangeTimeframe('1H');
-      showChartToast('⏱ Timeframe: <b>1H</b> (Hourly)');
+  // 4. Typing numbers (0-9) -> Change interval (TV Quick Interval Switcher)
+  if (e.key && e.key.length === 1 && /^[0-9]$/.test(e.key)) {
+    if (typeof window.openChartIntervalQuickModal === 'function') {
+      e.preventDefault();
+      e.stopPropagation();
+      const tfSel = document.getElementById('max-chart-timeframe');
+      const curTf = (tfSel && tfSel.value) || _sdChartsInterval || 'D';
+      window.openChartIntervalQuickModal(e.key, tf => maxChartChangeTimeframe(tf), curTf);
     }
     return;
   }

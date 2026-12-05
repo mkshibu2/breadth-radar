@@ -1237,8 +1237,17 @@
           <!-- TF select -->
           <select id="max-chart-timeframe" onchange="maxChartChangeTimeframe(this.value)"
             style="background:var(--bg4);border:1px solid var(--border);color:var(--text);font-size:11px;font-weight:600;padding:0 6px;border-radius:4px;outline:none;height:28px;cursor:pointer;flex-shrink:0;">
+            <option value="1m">1m</option>
+            <option value="2m">2m</option>
+            <option value="3m">3m</option>
+            <option value="5m">5m</option>
+            <option value="10m">10m</option>
             <option value="15m">15m</option>
+            <option value="30m">30m</option>
+            <option value="45m">45m</option>
             <option value="1H">1H</option>
+            <option value="2H">2H</option>
+            <option value="4H">4H</option>
             <option value="D" selected>D</option>
             <option value="W">W</option>
             <option value="M">M</option>
@@ -2122,10 +2131,10 @@
   </div>
 
   <script src="radar_themes.js"></script>
-  <script src="chart_core.js?v=1.0.1"></script>
-  <script src="chart_draw.js?v=1.0.5"></script>
+  <script src="chart_core.js?v=1.0.4"></script>
+  <script src="chart_draw.js?v=1.0.6"></script>
   <script src="screener_presets.js?v=1.0.0"></script>
-  <script src="index.js?v=3.1.9"></script>
+  <script src="index.js?v=3.2.1"></script>
 
   <script>
     // Initialize Theme and Tab from URL

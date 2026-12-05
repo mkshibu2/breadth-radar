@@ -52,11 +52,53 @@
     }
   }
 
+  const _ccRenderCache = new Map();
+  const _CC_RENDER_CACHE_MAX = 60;
+  const _ccNiftyDayMapCache = new WeakMap();
+
+  function clearChartComputedCache() {
+    _ccRenderCache.clear();
+  }
+
+  function _ccGetCached(key) {
+    if (!_ccRenderCache.has(key)) return null;
+    const val = _ccRenderCache.get(key);
+    _ccRenderCache.delete(key);
+    _ccRenderCache.set(key, val);
+    return val;
+  }
+
+  function _ccSetCached(key, val) {
+    if (_ccRenderCache.has(key)) _ccRenderCache.delete(key);
+    else if (_ccRenderCache.size >= _CC_RENDER_CACHE_MAX) {
+      const oldest = _ccRenderCache.keys().next().value;
+      if (oldest !== undefined) _ccRenderCache.delete(oldest);
+    }
+    _ccRenderCache.set(key, val);
+  }
+
+  function _ccGetNiftyDayMap(niftyCandles) {
+    if (!niftyCandles || !niftyCandles.length) return null;
+    const cached = _ccNiftyDayMapCache.get(niftyCandles);
+    if (cached && cached.len === niftyCandles.length && cached.lastT === niftyCandles[niftyCandles.length - 1].time) {
+      return cached.map;
+    }
+    const nMap = new Map();
+    for (let i = 0; i < niftyCandles.length; i++) {
+      const nc = niftyCandles[i];
+      const tSec = nc.time > 1e11 ? Math.floor(nc.time / 1000) : Math.floor(nc.time);
+      nMap.set(Math.floor(tSec / 86400), nc.close);
+    }
+    _ccNiftyDayMapCache.set(niftyCandles, { len: niftyCandles.length, lastT: niftyCandles[niftyCandles.length - 1].time, map: nMap });
+    return nMap;
+  }
+
   function saveMradarChartSettings(next) {
     const merged = Object.assign({}, MRADAR_CHART_SETTINGS_DEFAULTS, next || {});
     try {
       localStorage.setItem(LS_MRADAR_CHART_SETTINGS, JSON.stringify(merged));
     } catch (e) { }
+    clearChartComputedCache();
     return merged;
   }
 
@@ -104,11 +146,72 @@
       },
       timeScale: {
         borderColor: borderColor,
-        timeVisible: timeframe === '1H' || timeframe === '15m',
+        timeVisible: _ccIsIntradayTf(timeframe),
         secondsVisible: false,
         rightOffset: Math.max(0, Number(cs.marginRight != null ? cs.marginRight : 5)),
       },
     };
+  }
+
+  function _ccIsIntradayTf(tf) {
+    return tf === '1m' || tf === '2m' || tf === '3m' || tf === '5m' || tf === '10m' ||
+      tf === '15m' || tf === '30m' || tf === '45m' || tf === '1H' || tf === '60m' ||
+      tf === '2H' || tf === '4H';
+  }
+
+  function _ccTfToFetchSpec(tf) {
+    switch (tf) {
+      case '1m':  return { yfRange: '7d',   yfInterval: '1m',  fyersRes: '1',   resampleMins: 0 };
+      case '2m':  return { yfRange: '60d',  yfInterval: '2m',  fyersRes: '2',   resampleMins: 0 };
+      case '3m':  return { yfRange: '7d',   yfInterval: '1m',  fyersRes: '3',   resampleMins: 3 };
+      case '5m':  return { yfRange: '60d',  yfInterval: '5m',  fyersRes: '5',   resampleMins: 0 };
+      case '10m': return { yfRange: '60d',  yfInterval: '5m',  fyersRes: '10',  resampleMins: 10 };
+      case '15m': return { yfRange: '60d',  yfInterval: '15m', fyersRes: '15',  resampleMins: 0 };
+      case '30m': return { yfRange: '60d',  yfInterval: '30m', fyersRes: '30',  resampleMins: 0 };
+      case '45m': return { yfRange: '60d',  yfInterval: '15m', fyersRes: '45',  resampleMins: 45 };
+      case '1H':
+      case '60m': return { yfRange: '730d', yfInterval: '60m', fyersRes: '60',  resampleMins: 0 };
+      case '2H':  return { yfRange: '730d', yfInterval: '60m', fyersRes: '120', resampleMins: 120 };
+      case '4H':  return { yfRange: '730d', yfInterval: '60m', fyersRes: '240', resampleMins: 240 };
+      case 'W':   return { yfRange: '10y',  yfInterval: '1wk', fyersRes: '1W',  resampleMins: 0 };
+      case 'M':   return { yfRange: 'max',  yfInterval: '1mo', fyersRes: '1M',  resampleMins: 0 };
+      default:    return { yfRange: '5y',   yfInterval: '1d',  fyersRes: 'D',   resampleMins: 0 };
+    }
+  }
+
+  function _ccResampleCandles(candles, targetMins) {
+    if (!candles || !candles.length || !targetMins || targetMins <= 0) return candles;
+    const isMs = candles[0].time > 1e11;
+    const stepSec = targetMins * 60;
+    // Align intraday NSE bars to 09:15 IST (03:45 UTC -> 13500s; offset by 13500 % stepSec)
+    const anchorOffset = 13500 % stepSec;
+    const buckets = new Map();
+    for (let i = 0; i < candles.length; i++) {
+      const c = candles[i];
+      if (!c || c.open == null || c.high == null || c.low == null || c.close == null) continue;
+      const tSec = isMs ? Math.floor(c.time / 1000) : Math.floor(c.time);
+      const dayBase = Math.floor(tSec / 86400) * 86400;
+      const rel = tSec - dayBase;
+      const bSec = dayBase + Math.floor((rel - anchorOffset) / stepSec) * stepSec + anchorOffset;
+      const key = isMs ? bSec * 1000 : bSec;
+      const prev = buckets.get(key);
+      if (!prev) {
+        buckets.set(key, {
+          time: key,
+          open: c.open,
+          high: c.high,
+          low: c.low,
+          close: c.close,
+          volume: c.volume || 0,
+        });
+      } else {
+        if (c.high > prev.high) prev.high = c.high;
+        if (c.low < prev.low) prev.low = c.low;
+        prev.close = c.close;
+        prev.volume += (c.volume || 0);
+      }
+    }
+    return Array.from(buckets.values()).sort((a, b) => a.time - b.time);
   }
 
   function applyChartUiVisibilityFromSettings() {
@@ -230,7 +333,131 @@
     return avgVol;
   }
 
-  function renderMradarVolumeOverlay(chart, cleanCandles, volScaleId, cs, priceSeries, containerEl) {
+  function _ccComputeVolumeOverlayData(cleanCandles, cs) {
+    const s = cs || getMradarChartSettings();
+    const avgVol50 = _ccCalcAvgVol(cleanCandles, 50);
+
+    if (s.volumeMode === 'classic') {
+      const upCol = _ccHexToRgba(s.upColor || '#26a69a', 0.45);
+      const downCol = _ccHexToRgba(s.downColor || '#ef5350', 0.45);
+      const volData = cleanCandles.map(c => ({
+        time: c.time,
+        value: c.volume,
+        color: c.close >= c.open ? upCol : downCol,
+      }));
+      return { isClassic: true, volData, markers: [], bluePriceCandles: null, maData: null };
+    }
+
+    const n = cleanCandles.length;
+    const markers = [];
+    const blueBarIndices = new Set();
+    let runningMaxAll = 0;
+    let lastHvMarkerIdx = -99;
+
+    // Monotone deques for O(N) sliding window VDU (20 bars) & HVY/HVQ (252 / 63 bars)
+    const qVdu = [];
+    let qVduHead = 0;
+    const q252 = [];
+    let q252Head = 0;
+    const q63 = [];
+    let q63Head = 0;
+    const vduOn = s.showVolVdu !== false;
+    const hvOn = s.showVolHvLabels !== false;
+
+    const volData = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const c = cleanCandles[i];
+      const curVol = c.volume || 0;
+      const avg = avgVol50[i] != null ? avgVol50[i] : (curVol || 1);
+      const prevC = i > 0 ? cleanCandles[i - 1] : c;
+      const isUpBar = c.close >= c.open;
+      const isUpClose = i > 0 ? (c.close >= prevC.close) : isUpBar;
+
+      // Pocket Pivot: Up day with volume > highest down-day volume in prior 10 bars
+      let maxDownVol10 = 0;
+      const ppStart = Math.max(0, i - 10);
+      for (let j = ppStart; j < i; j++) {
+        if (cleanCandles[j].close < cleanCandles[j].open && (cleanCandles[j].volume || 0) > maxDownVol10) {
+          maxDownVol10 = cleanCandles[j].volume || 0;
+        }
+      }
+      const isPocketPivot = isUpClose && curVol > 0 && maxDownVol10 > 0 && curVol > maxDownVol10;
+
+      // Driest Volume (VDU): Lowest positive volume in [i-19 .. i] and below 50-bar average
+      while (qVduHead < qVdu.length && qVdu[qVduHead] < i - 19) qVduHead++;
+      if (curVol > 0) {
+        while (qVdu.length > qVduHead && (cleanCandles[qVdu[qVdu.length - 1]].volume || 0) >= curVol) qVdu.pop();
+        qVdu.push(i);
+      }
+      const minVol20 = qVduHead < qVdu.length ? (cleanCandles[qVdu[qVduHead]].volume || 0) : Infinity;
+      const isDryVol = vduOn && i >= 19 && curVol > 0 && curVol <= minVol20 && curVol < avg;
+
+      let col;
+      if (isPocketPivot) {
+        col = '#2196f3';
+        blueBarIndices.add(i);
+      } else if (curVol >= avg) {
+        col = isUpBar ? '#22c55e' : '#ef4444';
+      } else if (isDryVol) {
+        col = '#facc15';
+      } else {
+        col = 'rgba(100, 116, 139, 0.35)';
+      }
+
+      // Evict prior-window maxes before inspecting [i-251..i-1] and [i-62..i-1]
+      while (q252Head < q252.length && q252[q252Head] < i - 251) q252Head++;
+      while (q63Head < q63.length && q63[q63Head] < i - 62) q63Head++;
+      const max252 = q252Head < q252.length ? (cleanCandles[q252[q252Head]].volume || 0) : 0;
+      const max63 = q63Head < q63.length ? (cleanCandles[q63[q63Head]].volume || 0) : 0;
+
+      if (hvOn && curVol >= avg && curVol > 0 && i >= 20) {
+        const isHve = curVol > runningMaxAll && i >= 63;
+        const isHvy = !isHve && i >= 126 && curVol > max252;
+        const isHvq = !isHve && !isHvy && i >= 62 && curVol > max63;
+
+        if ((isHve || isHvy || isHvq) && (i - lastHvMarkerIdx >= 10 || isHve)) {
+          const tag = isHve ? 'HVE' : (isHvy ? 'HVY' : 'HVQ');
+          markers.push({
+            time: c.time,
+            position: 'aboveBar',
+            color: isHve ? '#38bdf8' : (isHvy ? '#a78bfa' : '#94a3b8'),
+            shape: 'circle',
+            size: 0.4,
+            text: tag,
+          });
+          lastHvMarkerIdx = i;
+        }
+      }
+      if (curVol > runningMaxAll) runningMaxAll = curVol;
+
+      while (q252.length > q252Head && (cleanCandles[q252[q252.length - 1]].volume || 0) <= curVol) q252.pop();
+      q252.push(i);
+      while (q63.length > q63Head && (cleanCandles[q63[q63.length - 1]].volume || 0) <= curVol) q63.pop();
+      q63.push(i);
+
+      volData[i] = { time: c.time, value: curVol, color: col };
+    }
+
+    const bluePriceCandles = (s.volBarColor && blueBarIndices.size > 0)
+      ? cleanCandles.map((c, idx) => (
+        blueBarIndices.has(idx)
+          ? Object.assign({}, c, { color: '#2196f3', wickColor: '#2196f3', borderColor: '#2196f3' })
+          : c
+      ))
+      : null;
+
+    let maData = null;
+    if (s.showVolMa !== false) {
+      maData = [];
+      for (let i = 0; i < n; i++) {
+        if (avgVol50[i] != null) maData.push({ time: cleanCandles[i].time, value: avgVol50[i] });
+      }
+    }
+
+    return { isClassic: false, volData, markers, bluePriceCandles, maData };
+  }
+
+  function renderMradarVolumeOverlay(chart, cleanCandles, volScaleId, cs, priceSeries, containerEl, precomputedVol) {
     const s = cs || getMradarChartSettings();
     if (containerEl) {
       containerEl.querySelectorAll('.mradar-rvol-badge').forEach(el => el.remove());
@@ -249,8 +476,6 @@
       volSeries.setData([]);
       return volSeries;
     }
-
-    const avgVol50 = _ccCalcAvgVol(cleanCandles, 50);
 
     const renderRvolBadge = () => {
       if (s.showVolRvol === false || !containerEl || !cleanCandles.length) return;
@@ -277,121 +502,28 @@
       containerEl.appendChild(badge);
     };
 
-    if (s.volumeMode === 'classic') {
-      volSeries.setData(cleanCandles.map(c => ({
-        time: c.time,
-        value: c.volume,
-        color: c.close >= c.open
-          ? _ccHexToRgba(s.upColor || '#26a69a', 0.45)
-          : _ccHexToRgba(s.downColor || '#ef5350', 0.45),
-      })));
-      renderRvolBadge();
-      return volSeries;
-    }
-
-    const markers = [];
-    const blueBarIndices = new Set();
-    let runningMaxAll = 0;
-    let lastHvMarkerIdx = -99;
-
-    const volData = cleanCandles.map((c, i) => {
-      const curVol = c.volume || 0;
-      const avg = avgVol50[i] != null ? avgVol50[i] : (curVol || 1);
-      const prevC = i > 0 ? cleanCandles[i - 1] : c;
-      const isUpBar = c.close >= c.open;
-      const isUpClose = i > 0 ? (c.close >= prevC.close) : isUpBar;
-
-      // Pocket Pivot: Up day with volume > highest down-day volume in prior 10 bars
-      let maxDownVol10 = 0;
-      const ppStart = Math.max(0, i - 10);
-      for (let j = ppStart; j < i; j++) {
-        if (cleanCandles[j].close < cleanCandles[j].open && (cleanCandles[j].volume || 0) > maxDownVol10) {
-          maxDownVol10 = cleanCandles[j].volume || 0;
-        }
+    const volInfo = precomputedVol || _ccComputeVolumeOverlayData(cleanCandles, s);
+    volSeries.setData(volInfo.volData);
+    if (!volInfo.isClassic) {
+      if (volInfo.bluePriceCandles && priceSeries) {
+        priceSeries.setData(volInfo.bluePriceCandles);
       }
-      const isPocketPivot = isUpClose && curVol > 0 && maxDownVol10 > 0 && curVol > maxDownVol10;
-
-      // Driest Volume (VDU): Lowest volume in prior 20 bars and below 50-bar average
-      let minVol20 = Infinity;
-      const vduStart = Math.max(0, i - 19);
-      for (let j = vduStart; j <= i; j++) {
-        const v = cleanCandles[j].volume || 0;
-        if (v > 0 && v < minVol20) minVol20 = v;
+      if (s.showVolHvLabels !== false && volInfo.markers.length && typeof volSeries.setMarkers === 'function') {
+        volSeries.setMarkers(volInfo.markers);
       }
-      const isDryVol = s.showVolVdu !== false && i >= 19 && curVol > 0 && curVol <= minVol20 && curVol < avg;
-
-      let col;
-      if (isPocketPivot) {
-        col = '#2196f3'; // Blue: Pocket Pivot Volume
-        blueBarIndices.add(i);
-      } else if (curVol >= avg) {
-        col = isUpBar ? '#22c55e' : '#ef4444'; // Green / Red: Above-avg Up / Down
-      } else if (isDryVol) {
-        col = '#facc15'; // Yellow: Driest volume (20-bar low & below avg)
-      } else {
-        col = 'rgba(100, 116, 139, 0.35)'; // Dark Grey: Below-avg noise
+      if (s.showVolMa !== false && volInfo.maData) {
+        const volMaSeries = chart.addLineSeries({
+          color: s.theme === 'light' ? 'rgba(71, 85, 105, 0.55)' : 'rgba(203, 213, 225, 0.55)',
+          lineWidth: 1,
+          priceScaleId: volScaleId,
+          priceLineVisible: false,
+          lastValueVisible: false,
+          title: '',
+        });
+        volMaSeries.setData(volInfo.maData);
       }
-
-      // HVE / HVY / HVQ labels (above average volume, spaced >= 10 bars to keep clean)
-      if (s.showVolHvLabels !== false && curVol >= avg && curVol > 0 && i >= 20) {
-        const isHve = curVol > runningMaxAll && i >= 63;
-        let max252 = 0;
-        for (let j = Math.max(0, i - 251); j < i; j++) {
-          if ((cleanCandles[j].volume || 0) > max252) max252 = cleanCandles[j].volume || 0;
-        }
-        let max63 = 0;
-        for (let j = Math.max(0, i - 62); j < i; j++) {
-          if ((cleanCandles[j].volume || 0) > max63) max63 = cleanCandles[j].volume || 0;
-        }
-        const isHvy = !isHve && i >= 126 && curVol > max252;
-        const isHvq = !isHve && !isHvy && i >= 62 && curVol > max63;
-
-        if ((isHve || isHvy || isHvq) && (i - lastHvMarkerIdx >= 10 || isHve)) {
-          const tag = isHve ? 'HVE' : (isHvy ? 'HVY' : 'HVQ');
-          markers.push({
-            time: c.time,
-            position: 'aboveBar',
-            color: isHve ? '#38bdf8' : (isHvy ? '#a78bfa' : '#94a3b8'),
-            shape: 'circle',
-            size: 0.4,
-            text: tag,
-          });
-          lastHvMarkerIdx = i;
-        }
-      }
-      if (curVol > runningMaxAll) runningMaxAll = curVol;
-
-      return { time: c.time, value: curVol, color: col };
-    });
-
-    volSeries.setData(volData);
-    if (s.volBarColor && priceSeries && blueBarIndices.size > 0) {
-      priceSeries.setData(cleanCandles.map((c, idx) => (
-        blueBarIndices.has(idx)
-          ? Object.assign({}, c, { color: '#2196f3', wickColor: '#2196f3', borderColor: '#2196f3' })
-          : c
-      )));
     }
     renderRvolBadge();
-    if (s.showVolHvLabels !== false && markers.length && typeof volSeries.setMarkers === 'function') {
-      volSeries.setMarkers(markers);
-    }
-
-    if (s.showVolMa !== false) {
-      const volMaSeries = chart.addLineSeries({
-        color: s.theme === 'light' ? 'rgba(71, 85, 105, 0.55)' : 'rgba(203, 213, 225, 0.55)',
-        lineWidth: 1,
-        priceScaleId: volScaleId,
-        priceLineVisible: false,
-        lastValueVisible: false,
-        title: '',
-      });
-      const maData = [];
-      for (let i = 0; i < cleanCandles.length; i++) {
-        if (avgVol50[i] != null) maData.push({ time: cleanCandles[i].time, value: avgVol50[i] });
-      }
-      volMaSeries.setData(maData);
-    }
 
     return volSeries;
   }
@@ -426,29 +558,119 @@
     const width = rect.width || container.clientWidth || 300;
     const height = rect.height || container.clientHeight || 200;
 
-    const sorted = [...candles].sort((a, b) => a.time - b.time);
-    const seenTimes = new Set();
-    const cleanCandles = [];
-    for (const c of sorted) {
-      const tSec = c.time > 1e11 ? Math.floor(c.time / 1000) : Math.floor(c.time);
-      if (!seenTimes.has(tSec) && c.open != null && c.high != null && c.low != null && c.close != null) {
-        seenTimes.add(tSec);
-        cleanCandles.push({
-          time: tSec,
-          open: c.open,
-          high: c.high,
-          low: c.low,
-          close: c.close,
-          volume: c.volume || 0,
-        });
+    const tf = timeframe || 'D';
+    const isWeekly = (tf === 'W');
+    const isDaily = (tf === 'D');
+    const cs = getMradarChartSettings();
+    const cfg = global._winConfig || WIN_CORE_DEFAULTS;
+    const inp = cfg.inputs || WIN_CORE_DEFAULTS.inputs;
+    const st = cfg.style || WIN_CORE_DEFAULTS.style;
+
+    const firstRaw = candles[0];
+    const lastRaw = candles[candles.length - 1];
+    const niftySig = niftyCandles && niftyCandles.length
+      ? `${niftyCandles.length}:${niftyCandles[niftyCandles.length - 1].time}`
+      : '0';
+    const cacheKey = [
+      symbol || scalePrefix || 'anon',
+      tf,
+      candles.length,
+      firstRaw ? `${firstRaw.time}:${firstRaw.close}` : '0',
+      lastRaw ? `${lastRaw.time}:${lastRaw.close}:${lastRaw.volume || 0}` : '0',
+      niftySig,
+      `${cs.volumeMode}|${cs.showVolume}|${cs.showVolVdu}|${cs.showVolHvLabels}|${cs.volBarColor}|${cs.showVolMa}|${cs.upColor}|${cs.downColor}|${cs.theme}|${cs.showRsLine}|${cs.showWinMarkers}`,
+      `${inp.ema1Period}|${inp.ema2Period}|${inp.sma1Period}|${inp.sma2Period}|${inp.sma30wPeriod}|${inp.volLen}|${inp.vtLookback}|${inp.vtRows}|${inp.vtHvnPct}|${inp.vtLvnPct}`,
+      `${st.dots && st.dots.visible}|${st.rs && st.rs.visible}|${st.ema10 && st.ema10.visible}|${st.ema20 && st.ema20.visible}|${st.sma50 && st.sma50.visible}|${st.sma200 && st.sma200.visible}|${st.sma30w && st.sma30w.visible}`
+    ].join('|');
+
+    let computed = _ccGetCached(cacheKey);
+    if (!computed) {
+      let alreadySorted = true;
+      for (let i = 1; i < candles.length; i++) {
+        if (candles[i].time < candles[i - 1].time) { alreadySorted = false; break; }
       }
+      const ordered = alreadySorted ? candles : [...candles].sort((a, b) => a.time - b.time);
+      const seenTimes = new Set();
+      const cleanCandles = [];
+      for (let i = 0; i < ordered.length; i++) {
+        const c = ordered[i];
+        const tSec = c.time > 1e11 ? Math.floor(c.time / 1000) : Math.floor(c.time);
+        if (!seenTimes.has(tSec) && c.open != null && c.high != null && c.low != null && c.close != null) {
+          seenTimes.add(tSec);
+          cleanCandles.push({
+            time: tSec,
+            open: c.open,
+            high: c.high,
+            low: c.low,
+            close: c.close,
+            volume: c.volume || 0,
+          });
+        }
+      }
+      if (cleanCandles.length === 0) return null;
+
+      const ema10Vals = _ccCalcEMA(cleanCandles, inp.ema1Period || 10);
+      const ema20Vals = _ccCalcEMA(cleanCandles, inp.ema2Period || 20);
+      const sma50Vals = _ccCalcSMA(cleanCandles, inp.sma1Period || 50);
+      const sma200Vals = _ccCalcSMA(cleanCandles, inp.sma2Period || 200);
+      const sma30wVals = _ccCalcSMA(cleanCandles, inp.sma30wPeriod || 30);
+      const avgVolVals = _ccCalcAvgVol(cleanCandles, inp.volLen || 50);
+
+      const maMaps = {
+        ema10: new Map(),
+        ema20: new Map(),
+        sma50: new Map(),
+        sma200: new Map(),
+      };
+      const maDataByKey = {
+        ema10: [],
+        ema20: [],
+        sma50: [],
+        sma200: [],
+        sma30w: [],
+      };
+      for (let i = 0; i < cleanCandles.length; i++) {
+        const t = cleanCandles[i].time;
+        if (ema10Vals[i] != null) { maMaps.ema10.set(t, ema10Vals[i]); maDataByKey.ema10.push({ time: t, value: ema10Vals[i] }); }
+        if (ema20Vals[i] != null) { maMaps.ema20.set(t, ema20Vals[i]); maDataByKey.ema20.push({ time: t, value: ema20Vals[i] }); }
+        if (sma50Vals[i] != null) { maMaps.sma50.set(t, sma50Vals[i]); if (!isWeekly) maDataByKey.sma50.push({ time: t, value: sma50Vals[i] }); }
+        if (sma200Vals[i] != null) { maMaps.sma200.set(t, sma200Vals[i]); if (!isWeekly) maDataByKey.sma200.push({ time: t, value: sma200Vals[i] }); }
+        if (isWeekly && sma30wVals[i] != null) { maDataByKey.sma30w.push({ time: t, value: sma30wVals[i] }); }
+      }
+
+      const volOverlayCache = cs.showVolume !== false ? _ccComputeVolumeOverlayData(cleanCandles, cs) : null;
+
+      let rsData = null;
+      if (cs.showRsLine !== false && st.rs && st.rs.visible && niftyCandles && niftyCandles.length > 0) {
+        const nMap = _ccGetNiftyDayMap(niftyCandles);
+        if (nMap) {
+          rsData = [];
+          for (let i = 0; i < cleanCandles.length; i++) {
+            const c = cleanCandles[i];
+            const nClose = nMap.get(Math.floor(c.time / 86400));
+            if (nClose != null && nClose > 0) {
+              rsData.push({ time: c.time, value: (c.close / nClose) * 1000 });
+            }
+          }
+        }
+      }
+
+      const winMarkers = (cs.showWinMarkers !== false && st.dots && st.dots.visible && typeof global.calculateWinMarkers === 'function')
+        ? global.calculateWinMarkers(cleanCandles, ema10Vals, avgVolVals, isDaily)
+        : [];
+
+      const vt = (typeof global.calcVolumeTrigger === 'function')
+        ? global.calcVolumeTrigger(cleanCandles, inp.vtLookback, inp.vtRows, inp.vtHvnPct, inp.vtLvnPct)
+        : null;
+
+      computed = { cleanCandles, maMaps, maDataByKey, volOverlayCache, rsData, winMarkers, vt };
+      _ccSetCached(cacheKey, computed);
     }
-    if (cleanCandles.length === 0) return null;
+
+    const { cleanCandles, maMaps, maDataByKey, volOverlayCache, rsData, winMarkers, vt } = computed;
     if (updateGlobalMaxPriceSeries) global._maxCleanCandles = cleanCandles;
 
-    const cs = getMradarChartSettings();
     const chart = LightweightCharts.createChart(container, getMradarLwChartOptions(width, height, timeframe));
-
     if (chartsMap && mapKey != null) chartsMap[mapKey] = chart;
 
     let priceSeries;
@@ -477,46 +699,12 @@
     if (updateGlobalMaxPriceSeries) global._maxLwPriceSeries = priceSeries;
 
     const volScaleId = `${scalePrefix}vol_scale`;
-    const volSeries = renderMradarVolumeOverlay(chart, cleanCandles, volScaleId, cs, priceSeries, container);
+    const volSeries = renderMradarVolumeOverlay(chart, cleanCandles, volScaleId, cs, priceSeries, container, volOverlayCache);
 
-    const tf = timeframe || 'D';
-    const isWeekly = (tf === 'W');
-    const isDaily = (tf === 'D');
-
-    const cfg = global._winConfig || WIN_CORE_DEFAULTS;
-    const inp = cfg.inputs || WIN_CORE_DEFAULTS.inputs;
-    const st = cfg.style || WIN_CORE_DEFAULTS.style;
-
-    const ema10Vals = _ccCalcEMA(cleanCandles, inp.ema1Period || 10);
-    const ema20Vals = _ccCalcEMA(cleanCandles, inp.ema2Period || 20);
-    const sma50Vals = _ccCalcSMA(cleanCandles, inp.sma1Period || 50);
-    const sma200Vals = _ccCalcSMA(cleanCandles, inp.sma2Period || 200);
-    const sma30wVals = _ccCalcSMA(cleanCandles, inp.sma30wPeriod || 30);
-    const avgVolVals = _ccCalcAvgVol(cleanCandles, inp.volLen || 50);
-
-    const maMaps = {
-      ema10: new Map(),
-      ema20: new Map(),
-      sma50: new Map(),
-      sma200: new Map(),
-    };
-    for (let i = 0; i < cleanCandles.length; i++) {
-      const t = cleanCandles[i].time;
-      if (ema10Vals[i] != null) maMaps.ema10.set(t, ema10Vals[i]);
-      if (ema20Vals[i] != null) maMaps.ema20.set(t, ema20Vals[i]);
-      if (sma50Vals[i] != null) maMaps.sma50.set(t, sma50Vals[i]);
-      if (sma200Vals[i] != null) maMaps.sma200.set(t, sma200Vals[i]);
-    }
-
-    const addMaSeries = (key, lineCfg, vals, defaultColor, defaultWidth, cond = true) => {
+    const addMaSeries = (key, lineCfg, defaultColor, defaultWidth, cond = true) => {
       if (!cond || !lineCfg || !lineCfg.visible) return null;
       const isVisible = !(maVisibility && maVisibility[key] === false);
-      const data = [];
-      if (isVisible) {
-        for (let i = 0; i < cleanCandles.length; i++) {
-          if (vals[i] != null) data.push({ time: cleanCandles[i].time, value: vals[i] });
-        }
-      }
+      const data = isVisible ? (maDataByKey[key] || []) : [];
       const s = chart.addLineSeries({
         color: _ccHexToRgba(lineCfg.color || defaultColor, (lineCfg.opacity != null ? lineCfg.opacity : 85) / 100),
         lineWidth: lineCfg.width != null ? Number(lineCfg.width) : defaultWidth,
@@ -530,66 +718,46 @@
     };
 
     const maSeries = {
-      ema10: addMaSeries('ema10', st.ema10, ema10Vals, '#3b82f6', 1, true),
-      ema20: addMaSeries('ema20', st.ema20, ema20Vals, '#ef4444', 1, true),
-      sma50: addMaSeries('sma50', st.sma50, sma50Vals, '#06b6d4', 1, !isWeekly),
-      sma200: addMaSeries('sma200', st.sma200, sma200Vals, '#22c55e', 1.5, !isWeekly),
-      sma30w: addMaSeries('sma30w', st.sma30w, sma30wVals, '#f97316', 1, isWeekly),
+      ema10: addMaSeries('ema10', st.ema10, '#3b82f6', 1, true),
+      ema20: addMaSeries('ema20', st.ema20, '#ef4444', 1, true),
+      sma50: addMaSeries('sma50', st.sma50, '#06b6d4', 1, !isWeekly),
+      sma200: addMaSeries('sma200', st.sma200, '#22c55e', 1.5, !isWeekly),
+      sma30w: addMaSeries('sma30w', st.sma30w, '#f97316', 1, isWeekly),
     };
 
-    if (cs.showRsLine !== false && st.rs && st.rs.visible && niftyCandles && niftyCandles.length > 0) {
-      const nMap = new Map();
-      for (const nc of niftyCandles) {
-        const ncMs = nc.time > 1e11 ? nc.time : nc.time * 1000;
-        nMap.set(new Date(ncMs).toISOString().split('T')[0], nc.close);
-      }
-      const rsData = [];
-      for (const c of cleanCandles) {
-        const dStr = new Date(c.time * 1000).toISOString().split('T')[0];
-        const nClose = nMap.get(dStr);
-        if (nClose != null && nClose > 0) {
-          rsData.push({ time: c.time, value: (c.close / nClose) * 1000 });
-        }
-      }
-      if (rsData.length > 0) {
-        const rsScaleId = `${scalePrefix}rs_scale`;
-        const rsSeries = chart.addLineSeries({
-          color: _ccHexToRgba(st.rs.color || '#38bdf8', (st.rs.opacity != null ? st.rs.opacity : 100) / 100),
-          lineWidth: st.rs.width || 1.4,
-          lineStyle: st.rs.lineStyle || 0,
-          priceScaleId: rsScaleId,
-          priceLineVisible: false,
-          lastValueVisible: false,
-          title: '',
-        });
-        chart.priceScale(rsScaleId).applyOptions({
-          scaleMargins: { top: 0.05, bottom: 0.70 },
-          visible: false,
-        });
-        rsSeries.setData(rsData);
-      }
+    if (rsData && rsData.length > 0 && st.rs) {
+      const rsScaleId = `${scalePrefix}rs_scale`;
+      const rsSeries = chart.addLineSeries({
+        color: _ccHexToRgba(st.rs.color || '#38bdf8', (st.rs.opacity != null ? st.rs.opacity : 100) / 100),
+        lineWidth: st.rs.width || 1.4,
+        lineStyle: st.rs.lineStyle || 0,
+        priceScaleId: rsScaleId,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        title: '',
+      });
+      chart.priceScale(rsScaleId).applyOptions({
+        scaleMargins: { top: 0.05, bottom: 0.70 },
+        visible: false,
+      });
+      rsSeries.setData(rsData);
     }
 
-    if (cs.showWinMarkers !== false && st.dots && st.dots.visible && typeof global.calculateWinMarkers === 'function') {
-      const markers = global.calculateWinMarkers(cleanCandles, ema10Vals, avgVolVals, isDaily);
-      priceSeries.setMarkers(markers);
+    if (winMarkers && winMarkers.length) {
+      priceSeries.setMarkers(winMarkers);
     } else {
       priceSeries.setMarkers([]);
     }
 
-    let vt = null;
-    if (typeof global.calcVolumeTrigger === 'function') {
-      vt = global.calcVolumeTrigger(cleanCandles, inp.vtLookback, inp.vtRows, inp.vtHvnPct, inp.vtLvnPct);
-      if (cs.showVtLine !== false && st.vt && st.vt.visible && isDaily && vt && vt.isAboveClose) {
-        priceSeries.createPriceLine({
-          price: vt.price,
-          color: _ccHexToRgba(st.vt.color || '#4863fc', (st.vt.opacity != null ? st.vt.opacity : 100) / 100),
-          lineWidth: st.vt.width || 1.2,
-          lineStyle: st.vt.lineStyle != null ? st.vt.lineStyle : LightweightCharts.LineStyle.Dashed,
-          axisLabelVisible: false,
-          title: '',
-        });
-      }
+    if (vt && cs.showVtLine !== false && st.vt && st.vt.visible && isDaily && vt.isAboveClose) {
+      priceSeries.createPriceLine({
+        price: vt.price,
+        color: _ccHexToRgba(st.vt.color || '#4863fc', (st.vt.opacity != null ? st.vt.opacity : 100) / 100),
+        lineWidth: st.vt.width || 1.2,
+        lineStyle: st.vt.lineStyle != null ? st.vt.lineStyle : LightweightCharts.LineStyle.Dashed,
+        axisLabelVisible: false,
+        title: '',
+      });
     }
 
     if (tableEl && symbol && typeof global.renderWinHudTableHtml === 'function') {
@@ -1076,6 +1244,237 @@
     _renderChartSettingsBody();
   }
 
+  // ── TRADINGVIEW QUICK INTERVAL SWITCHER MODAL (0-9 on Chart) ──
+  const TV_INTERVAL_OPTIONS = [
+    { tf: '1m',  short: '1m',  label: '1 minute',      aliases: ['1m', '1min', '1'] },
+    { tf: '2m',  short: '2m',  label: '2 minutes',     aliases: ['2', '2m', '2min'] },
+    { tf: '3m',  short: '3m',  label: '3 minutes',     aliases: ['3', '3m', '3min'] },
+    { tf: '5m',  short: '5m',  label: '5 minutes',     aliases: ['5', '5m', '5min'] },
+    { tf: '10m', short: '10m', label: '10 minutes',    aliases: ['10', '10m', '10min'] },
+    { tf: '15m', short: '15m', label: '15 minutes',    aliases: ['15', '15m', '15min'] },
+    { tf: '30m', short: '30m', label: '30 minutes',    aliases: ['30', '30m', '30min'] },
+    { tf: '45m', short: '45m', label: '45 minutes',    aliases: ['45', '45m', '45min'] },
+    { tf: '1H',  short: '1H',  label: '1 hour (60m)',  aliases: ['60', '60m', '1h', 'h', '1hr'] },
+    { tf: '2H',  short: '2H',  label: '2 hours',       aliases: ['120', '2h', '2hr'] },
+    { tf: '4H',  short: '4H',  label: '4 hours',       aliases: ['240', '4h', '4hr'] },
+    { tf: 'D',   short: '1D',  label: '1 day',         aliases: ['d', '1d', 'day'] },
+    { tf: 'W',   short: '1W',  label: '1 week',        aliases: ['w', '1w', 'wk', 'week'] },
+    { tf: 'M',   short: '1M',  label: '1 month',       aliases: ['1mo', 'mo', 'm', 'month'] }
+  ];
+
+  function _ccResolveChartTarget() {
+    const maxOverlay = document.getElementById('chart-max-overlay');
+    if (maxOverlay && maxOverlay.style.display !== 'none') {
+      const tfSel = document.getElementById('max-chart-timeframe');
+      const curTf = (tfSel && tfSel.value) || global._sdChartsInterval || 'D';
+      return {
+        currentTf: curTf,
+        apply: tf => {
+          if (typeof global.maxChartChangeTimeframe === 'function') global.maxChartChangeTimeframe(tf);
+        }
+      };
+    }
+    const sccPane = document.getElementById('scc-pane-chart');
+    if (sccPane && sccPane.style.display !== 'none' && typeof global.sccChartSetTimeframe === 'function') {
+      const idx = global._sccActivePanelIndex || 0;
+      const curTf = (global._sccChartTimeframes && global._sccChartTimeframes[idx]) || 'D';
+      return {
+        currentTf: curTf,
+        apply: tf => global.sccChartSetTimeframe(idx, tf)
+      };
+    }
+    const scContainer = document.getElementById('chart-lw-container');
+    if (scContainer && scContainer.offsetParent !== null && typeof global.setChartTf === 'function') {
+      return {
+        currentTf: global.ACTIVE_CHART_TIMEFRAME || 'D',
+        apply: tf => global.setChartTf(tf, document.getElementById('btn-tf-' + tf))
+      };
+    }
+    return null;
+  }
+
+  function _ccMatchIntervals(rawInput) {
+    const raw = String(rawInput || '').trim();
+    const low = raw.toLowerCase();
+    if (!raw) return TV_INTERVAL_OPTIONS.slice();
+
+    // Exact uppercase "M" or "1M" means Monthly, lowercase "1m" means 1 minute
+    if (raw === '1M' || raw === 'M' || low === 'mo' || low === '1mo') {
+      return [TV_INTERVAL_OPTIONS.find(o => o.tf === 'M')];
+    }
+    if (raw === '1m') {
+      return [TV_INTERVAL_OPTIONS.find(o => o.tf === '1m'), TV_INTERVAL_OPTIONS.find(o => o.tf === 'M')];
+    }
+
+    const scored = [];
+    for (let i = 0; i < TV_INTERVAL_OPTIONS.length; i++) {
+      const opt = TV_INTERVAL_OPTIONS[i];
+      let score = 999;
+      if (opt.tf.toLowerCase() === low || opt.short.toLowerCase() === low || opt.aliases.includes(low)) {
+        score = 0;
+      } else if (opt.aliases.some(a => a.startsWith(low)) || opt.short.toLowerCase().startsWith(low)) {
+        score = 1;
+      } else if (opt.label.toLowerCase().includes(low)) {
+        score = 2;
+      } else if (low === '1' && ['1m', '10m', '15m', '1H', 'D', 'W', 'M'].includes(opt.tf)) {
+        score = opt.tf === '1m' ? 0 : (opt.tf === '10m' || opt.tf === '15m' ? 2 : 3);
+      }
+      if (score < 999) scored.push({ score, idx: i, opt });
+    }
+    scored.sort((a, b) => a.score - b.score || a.idx - b.idx);
+    return scored.map(x => x.opt);
+  }
+
+  function openChartIntervalQuickModal(initialChar, onApplyOverride, currentTfOverride) {
+    const target = onApplyOverride
+      ? { apply: onApplyOverride, currentTf: currentTfOverride || 'D' }
+      : _ccResolveChartTarget();
+    if (!target) return;
+
+    const existing = document.getElementById('tv-quick-interval-modal');
+    if (existing) existing.remove();
+
+    const overlay = document.createElement('div');
+    overlay.id = 'tv-quick-interval-modal';
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:10090;display:flex;align-items:center;justify-content:center;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;';
+
+    const modal = document.createElement('div');
+    modal.style.cssText = 'width:300px;max-width:92vw;background:#1e222d;border:1px solid #363a45;border-radius:10px;color:#d1d4dc;box-shadow:0 18px 46px rgba(0,0,0,0.72);overflow:hidden;';
+
+    modal.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:11px 16px;border-bottom:1px solid #2a2e39;">
+        <span style="font-size:14px;font-weight:600;color:#f0f3fa;">Change interval</span>
+        <button id="tvi-close" type="button" style="background:none;border:none;color:#868993;font-size:16px;cursor:pointer;line-height:1;">✕</button>
+      </div>
+      <div style="padding:14px 16px 8px;">
+        <input id="tvi-input" type="text" autocomplete="off" spellcheck="false" placeholder="e.g. 60, 15, 1H, 1D, 1W, 1M"
+          style="width:100%;box-sizing:border-box;text-align:center;font-size:18px;font-weight:600;background:#131722;color:#f0f3fa;border:1.5px solid #2962ff;border-radius:6px;padding:8px 10px;outline:none;font-family:'JetBrains Mono',monospace;">
+        <div id="tvi-preview" style="margin-top:6px;min-height:16px;text-align:center;font-size:11px;color:#94a3b8;"></div>
+      </div>
+      <div id="tvi-list" style="max-height:220px;overflow-y:auto;padding:4px 8px 10px;"></div>
+    `;
+
+    overlay.appendChild(modal);
+    document.body.appendChild(overlay);
+
+    const inputEl = modal.querySelector('#tvi-input');
+    const previewEl = modal.querySelector('#tvi-preview');
+    const listEl = modal.querySelector('#tvi-list');
+
+    let matches = [];
+    let activeIdx = 0;
+
+    const closeModal = () => {
+      document.removeEventListener('keydown', onModalDocKey, true);
+      overlay.remove();
+    };
+
+    const commitSelection = opt => {
+      if (!opt) return;
+      closeModal();
+      target.apply(opt.tf);
+    };
+
+    const renderMatches = () => {
+      matches = _ccMatchIntervals(inputEl.value);
+      if (activeIdx >= matches.length) activeIdx = 0;
+      if (activeIdx < 0) activeIdx = Math.max(0, matches.length - 1);
+
+      const selOpt = matches[activeIdx] || null;
+      previewEl.textContent = selOpt ? `${selOpt.short}  •  ${selOpt.label}` : 'No matching interval (try 1, 3, 5, 10, 15, 30, 45, 60, D, W, M)';
+      previewEl.style.color = selOpt ? '#38bdf8' : '#ef4444';
+
+      listEl.innerHTML = '';
+      matches.forEach((opt, i) => {
+        const row = document.createElement('div');
+        const isHighlighted = i === activeIdx;
+        const isCurrent = opt.tf === target.currentTf;
+        row.style.cssText = `display:flex;align-items:center;justify-content:space-between;padding:7px 10px;border-radius:6px;cursor:pointer;font-size:12px;margin-bottom:2px;background:${isHighlighted ? '#2962ff' : 'transparent'};color:${isHighlighted ? '#ffffff' : '#d1d4dc'};`;
+        row.innerHTML = `
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span style="min-width:34px;font-family:'JetBrains Mono',monospace;font-weight:700;">${opt.short}</span>
+            <span>${opt.label}</span>
+          </div>
+          ${isCurrent ? `<span style="font-size:10px;padding:1px 6px;border-radius:4px;background:${isHighlighted ? 'rgba(255,255,255,0.22)' : '#2a2e39'};color:${isHighlighted ? '#ffffff' : '#94a3b8'};">Active</span>` : ''}
+        `;
+        row.addEventListener('mouseenter', () => {
+          activeIdx = i;
+          renderMatches();
+        });
+        row.addEventListener('click', e => {
+          e.stopPropagation();
+          commitSelection(opt);
+        });
+        listEl.appendChild(row);
+      });
+    };
+
+    const onModalDocKey = e => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeModal();
+      }
+    };
+    document.addEventListener('keydown', onModalDocKey, true);
+
+    inputEl.addEventListener('input', () => {
+      activeIdx = 0;
+      renderMatches();
+    });
+    inputEl.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (matches.length) { activeIdx = (activeIdx + 1) % matches.length; renderMatches(); }
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (matches.length) { activeIdx = (activeIdx - 1 + matches.length) % matches.length; renderMatches(); }
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (matches[activeIdx]) commitSelection(matches[activeIdx]);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        closeModal();
+      }
+    });
+
+    modal.querySelector('#tvi-close').addEventListener('click', closeModal);
+    overlay.addEventListener('mousedown', e => {
+      if (e.target === overlay) closeModal();
+    });
+
+    inputEl.value = initialChar != null ? String(initialChar) : '';
+    renderMatches();
+    inputEl.focus();
+    const len = inputEl.value.length;
+    try { inputEl.setSelectionRange(len, len); } catch (_) {}
+  }
+
+  if (!global._ccQuickIntervalListenerWired) {
+    global._ccQuickIntervalListenerWired = true;
+    document.addEventListener('keydown', e => {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!/^[0-9]$/.test(e.key)) return;
+      const t = e.target;
+      const tag = t && t.tagName ? t.tagName.toUpperCase() : '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
+      if (document.getElementById('tv-quick-interval-modal')) return;
+      if (document.getElementById('tv-pricenote-modal') || document.getElementById('tv-coords-modal')) return;
+      const csOverlay = document.getElementById('mradar-cs-overlay');
+      if (csOverlay && csOverlay.style.display !== 'none') return;
+
+      const resolved = _ccResolveChartTarget();
+      if (!resolved) return;
+      e.preventDefault();
+      e.stopPropagation();
+      openChartIntervalQuickModal(e.key, resolved.apply, resolved.currentTf);
+    });
+  }
+
+  global.chartTfToFetchSpec = _ccTfToFetchSpec;
+  global.chartResampleCandles = _ccResampleCandles;
+  global.openChartIntervalQuickModal = openChartIntervalQuickModal;
+  global.clearChartComputedCache = clearChartComputedCache;
   global.getMradarChartSettings = getMradarChartSettings;
   global.getMradarLwChartOptions = getMradarLwChartOptions;
   global.renderMradarVolumeOverlay = renderMradarVolumeOverlay;

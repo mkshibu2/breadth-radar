@@ -109,6 +109,31 @@ window.scheduleDrawingRedraw = scheduleDrawingRedraw;
 let _lsSaveDrawingsTimer = null;
 let _cloudPushDrawingsDebounce = null;
 
+const _drawPxCache = new WeakMap();
+let _lastProjFrameKey = null;
+
+function getProjFrameKey(sym, timeScale, series, len) {
+  const info = getCachedStageRect(false);
+  const W = info ? info.width : 0;
+  const H = info ? info.height : 0;
+  let vrKey = 'na';
+  if (timeScale && typeof timeScale.getVisibleLogicalRange === 'function') {
+    try {
+      const vr = timeScale.getVisibleLogicalRange();
+      if (vr && isFinite(vr.from) && isFinite(vr.to)) vrKey = vr.from.toFixed(3) + ':' + vr.to.toFixed(3);
+    } catch (_) {}
+  }
+  let pyKey = 'na';
+  if (series && typeof series.coordinateToPrice === 'function' && H > 0) {
+    try {
+      const p0 = series.coordinateToPrice(0);
+      const p1 = series.coordinateToPrice(H);
+      if (p0 != null && p1 != null && isFinite(p0) && isFinite(p1)) pyKey = p0.toFixed(4) + ':' + p1.toFixed(4);
+    } catch (_) {}
+  }
+  return `${sym}|${W}x${H}|${vrKey}|${pyKey}|${len}`;
+}
+
 function flushLocalDrawingsSave() {
   if (_lsSaveDrawingsTimer) {
     clearTimeout(_lsSaveDrawingsTimer);
@@ -121,6 +146,7 @@ function flushLocalDrawingsSave() {
 }
 
 function saveChartDrawings(syncCloud = true) {
+  _lastProjFrameKey = null;
   try {
     if (_lsSaveDrawingsTimer) clearTimeout(_lsSaveDrawingsTimer);
     _lsSaveDrawingsTimer = setTimeout(flushLocalDrawingsSave, 200);
@@ -246,6 +272,7 @@ function clearChartDrawings() {
 window.clearChartDrawings = clearChartDrawings;
 
 function setDrawingTool(tool) {
+  _lastProjFrameKey = null;
   _currentDrawTool = tool;
   _drawStep = 0;
   _drawStart = null;
@@ -345,21 +372,28 @@ function pointToPixels(p, timeScale, series) {
   return { x: px, y: py };
 }
 
-// Hit-testing drawings for selection & manipulation
+// Hit-testing drawings for selection & manipulation (reuses cached pixel projections when viewport unchanged)
 function hitTestChartDrawings(x, y) {
   const sym = getActiveDrawingSymbol();
   const drawings = _chartDrawings[sym] || [];
   if (!drawings.length) return null;
 
   const { timeScale, series } = getDrawingContext();
+  const curKey = _dragMode ? null : getProjFrameKey(sym, timeScale, series, drawings.length);
+  const useCache = Boolean(curKey && curKey === _lastProjFrameKey);
 
   for (let i = drawings.length - 1; i >= 0; i--) {
     const d = drawings[i];
     if (!d || (!d.p1 && (!d.points || !d.points.length))) continue;
 
+    const pxEntry = useCache ? _drawPxCache.get(d) : null;
+    if (pxEntry && pxEntry.frameKey === curKey && pxEntry.culled) continue;
+
     // Multi-point tool: Path
     if (d.type === 'path' && d.points && d.points.length >= 2) {
-      const pts = d.points.map(p => pointToPixels(p, timeScale, series));
+      const pts = (pxEntry && pxEntry.frameKey === curKey && pxEntry.pts)
+        ? pxEntry.pts
+        : d.points.map(p => pointToPixels(p, timeScale, series));
       for (let k = 0; k < pts.length; k++) {
         if (Math.hypot(x - pts[k].x, y - pts[k].y) <= 10) {
           return { index: i, drawing: d, handle: 'pt_' + k, pt: pts[k] };
@@ -373,8 +407,12 @@ function hitTestChartDrawings(x, y) {
       continue;
     }
 
-    const pt1 = pointToPixels(d.p1, timeScale, series);
-    const pt2 = d.p2 ? pointToPixels(d.p2, timeScale, series) : pt1;
+    const pt1 = (pxEntry && pxEntry.frameKey === curKey && pxEntry.pt1)
+      ? pxEntry.pt1
+      : pointToPixels(d.p1, timeScale, series);
+    const pt2 = (pxEntry && pxEntry.frameKey === curKey && pxEntry.pt2)
+      ? pxEntry.pt2
+      : (d.p2 ? pointToPixels(d.p2, timeScale, series) : pt1);
 
     // 1. Check anchor handles first (tolerance 9px)
     if (d.type === 'trendline' || d.type === 'ray') {
@@ -382,7 +420,9 @@ function hitTestChartDrawings(x, y) {
       if (Math.hypot(x - pt2.x, y - pt2.y) <= 9) return { index: i, drawing: d, handle: 'p2', pt: pt2 };
       if (distToSegment(x, y, pt1.x, pt1.y, pt2.x, pt2.y) <= 7) return { index: i, drawing: d, handle: 'body' };
     } else if (d.type === 'curve') {
-      const pt3 = d.p3 ? pointToPixels(d.p3, timeScale, series) : { x: (pt1.x + pt2.x) / 2, y: (pt1.y + pt2.y) / 2 };
+      const pt3 = (pxEntry && pxEntry.frameKey === curKey && pxEntry.pt3)
+        ? pxEntry.pt3
+        : (d.p3 ? pointToPixels(d.p3, timeScale, series) : { x: (pt1.x + pt2.x) / 2, y: (pt1.y + pt2.y) / 2 });
       if (Math.hypot(x - pt1.x, y - pt1.y) <= 10) return { index: i, drawing: d, handle: 'p1', pt: pt1 };
       if (Math.hypot(x - pt2.x, y - pt2.y) <= 10) return { index: i, drawing: d, handle: 'p2', pt: pt2 };
       if (Math.hypot(x - pt3.x, y - pt3.y) <= 10) return { index: i, drawing: d, handle: 'p3', pt: pt3 };
@@ -450,7 +490,9 @@ function hitTestChartDrawings(x, y) {
         if (Math.abs(y - lvlY) <= 7 && x >= minX) return { index: i, drawing: d, handle: 'body' };
       }
     } else if (d.type === 'fib_ext') {
-      const pt3 = d.p3 ? pointToPixels(d.p3, timeScale, series) : pt2;
+      const pt3 = (pxEntry && pxEntry.frameKey === curKey && pxEntry.pt3)
+        ? pxEntry.pt3
+        : (d.p3 ? pointToPixels(d.p3, timeScale, series) : pt2);
       if (Math.hypot(x - pt1.x, y - pt1.y) <= 10) return { index: i, drawing: d, handle: 'p1', pt: pt1 };
       if (Math.hypot(x - pt2.x, y - pt2.y) <= 10) return { index: i, drawing: d, handle: 'p2', pt: pt2 };
       if (Math.hypot(x - pt3.x, y - pt3.y) <= 10) return { index: i, drawing: d, handle: 'p3', pt: pt3 };
@@ -473,7 +515,6 @@ function hitTestChartDrawings(x, y) {
         if (Math.abs(y - lvlY) <= 7 && x >= minX) return { index: i, drawing: d, handle: 'body' };
       }
     } else if (d.type === 'comment') {
-      const pt2 = d.p2 ? pointToPixels(d.p2, timeScale, series) : { x: pt1.x + 45, y: pt1.y - 40 };
       if (Math.hypot(x - pt1.x, y - pt1.y) <= 10) return { index: i, drawing: d, handle: 'p1', pt: pt1 };
       if (Math.hypot(x - pt2.x, y - pt2.y) <= 10) return { index: i, drawing: d, handle: 'p2', pt: pt2 };
       const txt = d.text || 'Comment';
@@ -488,7 +529,6 @@ function hitTestChartDrawings(x, y) {
         return { index: i, drawing: d, handle: 'body' };
       }
     } else if (d.type === 'pricenote') {
-      const pt2 = d.p2 ? pointToPixels(d.p2, timeScale, series) : { x: pt1.x - 55, y: pt1.y - 45 };
       if (Math.hypot(x - pt1.x, y - pt1.y) <= 10) return { index: i, drawing: d, handle: 'p1', pt: pt1 };
       if (Math.hypot(x - pt2.x, y - pt2.y) <= 10) return { index: i, drawing: d, handle: 'p2', pt: pt2 };
 
@@ -1500,7 +1540,17 @@ function redrawChartDrawings() {
   ctx.rect(0, 0, chartPlotW, H);
   ctx.clip();
 
-  const toPx = p => pointToPixels(p, timeScale, series);
+  const frameKey = getProjFrameKey(sym, timeScale, series, saved.length);
+  _lastProjFrameKey = frameKey;
+  let _curEntry = null;
+  const toPx = p => {
+    if (_curEntry) {
+      if (p === _curEntry._p1 && _curEntry.pt1) return _curEntry.pt1;
+      if (p === _curEntry._p2 && _curEntry.pt2) return _curEntry.pt2;
+      if (p === _curEntry._p3 && _curEntry.pt3) return _curEntry.pt3;
+    }
+    return pointToPixels(p, timeScale, series);
+  };
 
   for (let idx = 0; idx < drawings.length; idx++) {
     const d = drawings[idx];
@@ -1517,8 +1567,23 @@ function redrawChartDrawings() {
           if (logPts[k].logical < minL) minL = logPts[k].logical;
           if (logPts[k].logical > maxL) maxL = logPts[k].logical;
         }
-        if (maxL < visRange.from - 15 || minL > visRange.to + 15) continue;
+        if (maxL < visRange.from - 15 || minL > visRange.to + 15) {
+          _drawPxCache.set(d, { frameKey, culled: true });
+          continue;
+        }
       }
+    }
+
+    if (d.type === 'path' && d.points && d.points.length >= 2) {
+      const cachedPts = d.points.map(p => pointToPixels(p, timeScale, series));
+      _curEntry = { frameKey, culled: false, pts: cachedPts };
+      _drawPxCache.set(d, _curEntry);
+    } else {
+      const cPt1 = d.p1 ? pointToPixels(d.p1, timeScale, series) : null;
+      const cPt2 = d.p2 ? pointToPixels(d.p2, timeScale, series) : null;
+      const cPt3 = d.p3 ? pointToPixels(d.p3, timeScale, series) : null;
+      _curEntry = { frameKey, culled: false, pt1: cPt1, pt2: cPt2, pt3: cPt3, _p1: d.p1, _p2: d.p2, _p3: d.p3 };
+      _drawPxCache.set(d, _curEntry);
     }
     const color = d.color || '#38bdf8';
     const width = d.width || 1;
@@ -1528,7 +1593,7 @@ function redrawChartDrawings() {
 
     // Path (Multi-point polyline with directional TV arrowhead)
     if (d.type === 'path' && d.points && d.points.length >= 2) {
-      const pts = d.points.map(toPx).filter(p => p.x != null && p.y != null);
+      const pts = (_curEntry && _curEntry.pts ? _curEntry.pts : d.points.map(toPx)).filter(p => p.x != null && p.y != null);
       if (pts.length >= 2) {
         ctx.strokeStyle = color;
         ctx.lineWidth = width || 2;
@@ -2264,11 +2329,13 @@ function redrawChartDrawings() {
   ctx.restore(); // Restore chartPlotW clipping
 
   // When Price Range tool is selected, render both end price values directly on the Price Scale
+  _curEntry = null;
   if (_selectedDrawingIndex != null && drawings[_selectedDrawingIndex]) {
     const selD = drawings[_selectedDrawingIndex];
     if ((selD.type === 'scale' || selD.type === 'measure') && selD.p1 && selD.p2) {
-      const pt1 = toPx(selD.p1);
-      const pt2 = toPx(selD.p2);
+      const selPx = _drawPxCache.get(selD);
+      const pt1 = (selPx && selPx.frameKey === frameKey && selPx.pt1) ? selPx.pt1 : toPx(selD.p1);
+      const pt2 = (selPx && selPx.frameKey === frameKey && selPx.pt2) ? selPx.pt2 : toPx(selD.p2);
       const p1Val = selD.p1.price;
       const p2Val = selD.p2.price;
       const isUp = (p2Val != null && p1Val != null) ? (p2Val >= p1Val) : true;
@@ -2502,13 +2569,23 @@ function positionFloatingToolbar() {
 
   const d = drawings[_selectedDrawingIndex];
   const { timeScale, series } = getDrawingContext();
+  const pxEntry = _lastProjFrameKey ? _drawPxCache.get(d) : null;
   let pt1, pt2;
   if (d.type === 'path' && d.points && d.points.length) {
-    pt1 = pointToPixels(d.points[0], timeScale, series);
-    pt2 = pointToPixels(d.points[d.points.length - 1], timeScale, series);
+    if (pxEntry && pxEntry.frameKey === _lastProjFrameKey && pxEntry.pts && pxEntry.pts.length) {
+      pt1 = pxEntry.pts[0];
+      pt2 = pxEntry.pts[pxEntry.pts.length - 1];
+    } else {
+      pt1 = pointToPixels(d.points[0], timeScale, series);
+      pt2 = pointToPixels(d.points[d.points.length - 1], timeScale, series);
+    }
   } else {
-    pt1 = d.p1 ? pointToPixels(d.p1, timeScale, series) : { x: 100, y: 100 };
-    pt2 = d.p2 ? pointToPixels(d.p2, timeScale, series) : pt1;
+    pt1 = (pxEntry && pxEntry.frameKey === _lastProjFrameKey && pxEntry.pt1)
+      ? pxEntry.pt1
+      : (d.p1 ? pointToPixels(d.p1, timeScale, series) : { x: 100, y: 100 });
+    pt2 = (pxEntry && pxEntry.frameKey === _lastProjFrameKey && pxEntry.pt2)
+      ? pxEntry.pt2
+      : (d.p2 ? pointToPixels(d.p2, timeScale, series) : pt1);
   }
 
   const midX = (pt1.x + pt2.x) / 2;
