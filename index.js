@@ -7979,7 +7979,31 @@ function openMaximizedChart(symbol) {
   } catch (e) { }
   _maxFetchAndDraw(symbol);
 }
+let _maxFetchReqSeq = 0;
+let _maxPrefetchTimer = null;
+
+function _maxPrefetchWatchlistNeighbors(symbol, range, interval) {
+  if (_maxPrefetchTimer) clearTimeout(_maxPrefetchTimer);
+  _maxPrefetchTimer = setTimeout(() => {
+    _maxPrefetchTimer = null;
+    const list = Array.isArray(_sccWatchlistSymbols) ? _sccWatchlistSymbols : [];
+    if (!list.length) return;
+    const clean = String(symbol || '').toUpperCase().replace(/\.(NS|BO)$/i, '');
+    const idx = list.findIndex(s => s && s.toUpperCase() === clean);
+    if (idx === -1) return;
+    const targets = [];
+    if (list.length > 1) targets.push(list[(idx + 1) % list.length]);
+    if (list.length > 2) targets.push(list[(idx + 2) % list.length]);
+    targets.forEach(nextSym => {
+      if (nextSym && nextSym.toUpperCase() !== clean) {
+        fetchYfData(nextSym, range, interval).catch(() => {});
+      }
+    });
+  }, 180);
+}
+
 function _maxFetchAndDraw(symbol) {
+  const curSeq = ++_maxFetchReqSeq;
   if (typeof renderMsRatingsBar === 'function') renderMsRatingsBar('max-chart-ms-bar', symbol);
 
   const loader = document.getElementById('max-chart-loader');
@@ -8017,6 +8041,7 @@ function _maxFetchAndDraw(symbol) {
     : Promise.resolve(null);
 
   Promise.all([candlePromise, niftyPromise]).then(([candles, niftyCandles]) => {
+    if (curSeq !== _maxFetchReqSeq) return; // Ignore stale out-of-order response when flipping fast
     if (loader) loader.style.display = 'none';
     _maxCandles = candles;
     _maxNiftyCandles = niftyCandles;
@@ -8033,6 +8058,7 @@ function _maxFetchAndDraw(symbol) {
     } catch (drawErr) {
       console.error("Error drawing max chart:", drawErr);
     }
+    _maxPrefetchWatchlistNeighbors(symbol, range, interval);
   }).catch(err => {
     console.warn("Max Chart Error for " + symbol + ":", err);
     if (loader) loader.style.display = 'none';
@@ -8067,13 +8093,14 @@ function _maxFetchAndDraw(symbol) {
     }
   });
 }
-function applyMaxChartIndicators(chart, priceSeries, cleanCandles, tf, cs, niftyCandles, containerEl) {
-  if (!chart || !priceSeries || !cleanCandles || !cleanCandles.length) return { volSeries: null, st: _winConfig ? _winConfig.style : {}, vt: null };
+function applyMaxChartIndicators(chart, priceSeries, cleanCandles, tf, cs, niftyCandles, containerEl, reuseHandles) {
+  if (!chart || !priceSeries || !cleanCandles || !cleanCandles.length) return { volSeries: null, volMaSeries: null, maSeries: {}, rsSeries: null, vtPriceLine: null, st: _winConfig ? _winConfig.style : {}, vt: null };
 
   const volContainer = containerEl || document.getElementById('max-chart-lw-container');
   const volSeries = (typeof renderMradarVolumeOverlay === 'function')
-    ? renderMradarVolumeOverlay(chart, cleanCandles, 'vol_scale', cs, priceSeries, volContainer)
+    ? renderMradarVolumeOverlay(chart, cleanCandles, 'vol_scale', cs, priceSeries, volContainer, null, reuseHandles ? { volSeries: reuseHandles.volSeries, volMaSeries: reuseHandles.volMaSeries } : null)
     : chart.addHistogramSeries({ priceFormat: { type: 'volume' }, priceScaleId: 'vol_scale' });
+  const volMaSeries = (volSeries && volSeries._volMaSeries) || (reuseHandles && reuseHandles.volMaSeries) || null;
 
   const isWeekly = (tf === 'W');
   const isDaily = (tf === 'D');
@@ -8088,10 +8115,22 @@ function applyMaxChartIndicators(chart, priceSeries, cleanCandles, tf, cs, nifty
   const sma30wVals = calculateSMA(cleanCandles, inp.sma30wPeriod);
   const avgVolVals = calculateAvgVol(cleanCandles, inp.volLen);
 
-  const addMaLine = (vals, cfg, defaultColor, defaultWidth) => {
+  const prevMa = (reuseHandles && reuseHandles.maSeries) || {};
+  const setOrAddMa = (key, vals, cfg, defaultColor, defaultWidth, activeCond) => {
+    const existingS = prevMa[key] || null;
+    if (!cfg || !cfg.visible) {
+      if (existingS) existingS.setData([]);
+      return existingS;
+    }
     const data = [];
-    for (let i = 0; i < cleanCandles.length; i++) {
-      if (vals[i] != null) data.push({ time: cleanCandles[i].time, value: vals[i] });
+    if (activeCond) {
+      for (let i = 0; i < cleanCandles.length; i++) {
+        if (vals[i] != null) data.push({ time: cleanCandles[i].time, value: vals[i] });
+      }
+    }
+    if (existingS) {
+      existingS.setData(data);
+      return existingS;
     }
     const baseColor = cfg.color || defaultColor;
     const s = chart.addLineSeries({
@@ -8103,43 +8142,64 @@ function applyMaxChartIndicators(chart, priceSeries, cleanCandles, tf, cs, nifty
       title: ''
     });
     s.setData(data);
+    return s;
   };
 
-  if (st.ema10 && st.ema10.visible) addMaLine(ema10Vals, st.ema10, '#3b82f6', 1);
-  if (st.ema20 && st.ema20.visible) addMaLine(ema20Vals, st.ema20, '#ef4444', 1);
-  if (st.sma50 && st.sma50.visible && !isWeekly) addMaLine(sma50Vals, st.sma50, '#06b6d4', 1);
-  if (st.sma200 && st.sma200.visible && !isWeekly) addMaLine(sma200Vals, st.sma200, '#22c55e', 1.5);
-  if (st.sma30w && st.sma30w.visible && isWeekly) addMaLine(sma30wVals, st.sma30w, '#f97316', 1);
+  const maSeries = {
+    ema10: setOrAddMa('ema10', ema10Vals, st.ema10, '#3b82f6', 1, true),
+    ema20: setOrAddMa('ema20', ema20Vals, st.ema20, '#ef4444', 1, true),
+    sma50: setOrAddMa('sma50', sma50Vals, st.sma50, '#06b6d4', 1, !isWeekly),
+    sma200: setOrAddMa('sma200', sma200Vals, st.sma200, '#22c55e', 1.5, !isWeekly),
+    sma30w: setOrAddMa('sma30w', sma30wVals, st.sma30w, '#f97316', 1, isWeekly),
+  };
 
+  let rsSeries = (reuseHandles && reuseHandles.rsSeries) || null;
   if (st.rs && st.rs.visible && niftyCandles && niftyCandles.length > 0) {
-    const nMap = new Map();
-    for (const nc of niftyCandles) {
-      nMap.set(new Date(nc.time).toISOString().split('T')[0], nc.close);
+    if (!window._idxNiftyDayMapCache) window._idxNiftyDayMapCache = new WeakMap();
+    let cachedNifty = window._idxNiftyDayMapCache.get(niftyCandles);
+    const niftyLen = niftyCandles.length;
+    const niftyLastT = niftyCandles[niftyLen - 1].time;
+    if (!cachedNifty || cachedNifty.len !== niftyLen || cachedNifty.lastT !== niftyLastT) {
+      const map = new Map();
+      for (let i = 0; i < niftyLen; i++) {
+        const nc = niftyCandles[i];
+        const tSec = nc.time > 1e11 ? Math.floor(nc.time / 1000) : Math.floor(nc.time);
+        map.set(Math.floor(tSec / 86400), nc.close);
+      }
+      cachedNifty = { len: niftyLen, lastT: niftyLastT, map };
+      window._idxNiftyDayMapCache.set(niftyCandles, cachedNifty);
     }
+    const nMap = cachedNifty.map;
     const rsData = [];
-    for (const c of cleanCandles) {
-      const dStr = new Date(c.time * 1000).toISOString().split('T')[0];
-      const nClose = nMap.get(dStr);
+    for (let i = 0; i < cleanCandles.length; i++) {
+      const c = cleanCandles[i];
+      const nClose = nMap.get(Math.floor(c.time / 86400));
       if (nClose != null && nClose > 0) {
         rsData.push({ time: c.time, value: (c.close / nClose) * 1000 });
       }
     }
     if (rsData.length > 0) {
-      const rsSeries = chart.addLineSeries({
-        color: typeof hexToRgba === 'function' ? hexToRgba(st.rs.color || '#38bdf8', (st.rs.opacity != null ? st.rs.opacity : 100) / 100) : (st.rs.color || '#38bdf8'),
-        lineWidth: st.rs.width || 1.8,
-        lineStyle: st.rs.lineStyle || 0,
-        priceScaleId: 'rs_scale',
-        priceLineVisible: false,
-        lastValueVisible: false,
-        title: '',
-      });
-      chart.priceScale('rs_scale').applyOptions({
-        scaleMargins: { top: 0.05, bottom: 0.70 },
-        visible: false,
-      });
+      if (!rsSeries) {
+        rsSeries = chart.addLineSeries({
+          color: typeof hexToRgba === 'function' ? hexToRgba(st.rs.color || '#38bdf8', (st.rs.opacity != null ? st.rs.opacity : 100) / 100) : (st.rs.color || '#38bdf8'),
+          lineWidth: st.rs.width || 1.8,
+          lineStyle: st.rs.lineStyle || 0,
+          priceScaleId: 'rs_scale',
+          priceLineVisible: false,
+          lastValueVisible: false,
+          title: '',
+        });
+        chart.priceScale('rs_scale').applyOptions({
+          scaleMargins: { top: 0.05, bottom: 0.70 },
+          visible: false,
+        });
+      }
       rsSeries.setData(rsData);
+    } else if (rsSeries) {
+      rsSeries.setData([]);
     }
+  } else if (rsSeries) {
+    rsSeries.setData([]);
   }
 
   if (st.dots && st.dots.visible) {
@@ -8148,9 +8208,13 @@ function applyMaxChartIndicators(chart, priceSeries, cleanCandles, tf, cs, nifty
     priceSeries.setMarkers([]);
   }
 
+  if (reuseHandles && reuseHandles.vtPriceLine) {
+    try { priceSeries.removePriceLine(reuseHandles.vtPriceLine); } catch (_) {}
+  }
+  let vtPriceLine = null;
   const vt = calcVolumeTrigger(cleanCandles, inp.vtLookback, inp.vtRows, inp.vtHvnPct, inp.vtLvnPct);
   if (st.vt && st.vt.visible && isDaily && vt && vt.isAboveClose) {
-    priceSeries.createPriceLine({
+    vtPriceLine = priceSeries.createPriceLine({
       price: vt.price,
       color: typeof hexToRgba === 'function' ? hexToRgba(st.vt.color || '#4863fc', (st.vt.opacity != null ? st.vt.opacity : 100) / 100) : (st.vt.color || '#4863fc'),
       lineWidth: st.vt.width || 1.2,
@@ -8160,8 +8224,10 @@ function applyMaxChartIndicators(chart, priceSeries, cleanCandles, tf, cs, nifty
     });
   }
 
-  return { volSeries, st, vt };
+  return { volSeries, volMaSeries, maSeries, rsSeries, vtPriceLine, st, vt };
 }
+
+let _maxLwReuseState = null;
 
 function drawMaxChartLightweight() {
   const container = document.getElementById('max-chart-lw-container');
@@ -8170,12 +8236,7 @@ function drawMaxChartLightweight() {
   const drawCanvas = document.getElementById('max-chart-draw-canvas');
   if (drawCanvas) drawCanvas.style.display = 'block';
 
-  if (_maxLwChart) {
-    try { _maxLwChart.remove(); } catch (e) { }
-    _maxLwChart = null;
-  }
   if (typeof stopFyersLivePolling === 'function') stopFyersLivePolling();
-  container.innerHTML = '';
 
   const rect = container.getBoundingClientRect();
   const width = rect.width || container.clientWidth || 800;
@@ -8202,6 +8263,133 @@ function drawMaxChartLightweight() {
   window._maxCleanCandles = cleanCandles;
 
   const _cs = typeof getMradarChartSettings === 'function' ? getMradarChartSettings() : {};
+  const stCfg = (_winConfig && _winConfig.style) || {};
+  const isIntraday = ['1m', '2m', '3m', '5m', '10m', '15m', '30m', '45m', '1H', '60m', '2H', '4H'].includes(_sdChartsInterval);
+  const maxStyleSig = JSON.stringify([
+    _sdChartType,
+    _cs.upColor, _cs.downColor, _cs.wickUpColor, _cs.wickDownColor, _cs.borderVisible, _cs.showLastPriceLine,
+    _cs.showVolume, _cs.volumeMode, _cs.showVolMa, _cs.showRightScale, _cs.theme, _cs.bgColor, _cs.gridMode, _cs.gridColor,
+    _cs.marginTop, _cs.marginBottom, _cs.marginRight, _cs.crosshairMode, _cs.crosshairColor, _cs.crosshairStyle, _cs.autoScale,
+    stCfg.ema10, stCfg.ema20, stCfg.sma50, stCfg.sma200, stCfg.sma30w, stCfg.rs
+  ]);
+
+  const canReuseMax = Boolean(
+    _maxLwChart &&
+    _maxLwReuseState &&
+    _maxLwReuseState.chart === _maxLwChart &&
+    _maxLwReuseState.chartEl &&
+    container.contains(_maxLwReuseState.chartEl) &&
+    _maxLwReuseState.chartType === _sdChartType &&
+    _maxLwReuseState.styleSig === maxStyleSig
+  );
+
+  const isWeekly = (_sdChartsInterval === 'W');
+  const tipEl = document.getElementById('max-chart-ohlc-tip');
+  const resetBtn = document.getElementById('max-chart-reset-btn');
+  if (resetBtn) resetBtn.style.display = 'flex';
+
+  const computeLiveStockRS = (candlesArr, niftyArr, weeklyMode) => {
+    if (!candlesArr || candlesArr.length < 15) return null;
+    const retN = (arr, n) => {
+      if (!arr || arr.length < 2) return 0;
+      const idx = Math.max(0, arr.length - n - 1);
+      const base = arr[idx].close;
+      const cur = arr[arr.length - 1].close;
+      return base > 0 ? ((cur / base) - 1) * 100 : 0;
+    };
+    const n3 = weeklyMode ? 13 : 63;
+    const n6 = weeklyMode ? 26 : 126;
+    const n9 = weeklyMode ? 39 : 189;
+    const n12 = weeklyMode ? 52 : 252;
+    const r3 = retN(candlesArr, n3), r6 = retN(candlesArr, n6), r9 = retN(candlesArr, n9), r12 = retN(candlesArr, n12);
+    let b3 = 0, b6 = 0, b9 = 0, b12 = 0;
+    if (niftyArr && niftyArr.length >= 20) {
+      b3 = retN(niftyArr, n3); b6 = retN(niftyArr, n6); b9 = retN(niftyArr, n9); b12 = retN(niftyArr, n12);
+    }
+    const comp = (r3 - b3) * 0.4 + (r6 - b6) * 0.2 + (r9 - b9) * 0.2 + (r12 - b12) * 0.2;
+    return Math.min(99, Math.max(1, Math.round(50 + 49 * Math.tanh(comp / 28))));
+  };
+
+  const updateHudDetailsAndTables = (st, vt) => {
+    const details = typeof getStockDetails === 'function' && _sdMaximizedChartSymbol ? getStockDetails(_sdMaximizedChartSymbol) : { symbol: _sdMaximizedChartSymbol };
+    if (!details.stats || details.stats.rs_rating == null || details.stats.rs_rating === '') {
+      const liveRs = computeLiveStockRS(cleanCandles, _maxNiftyCandles, isWeekly);
+      if (liveRs != null) {
+        details.stats = { ...(details.stats || {}), rs_rating: liveRs };
+      }
+    }
+    const hdrStatsEl = document.getElementById('max-chart-stats');
+    if (hdrStatsEl && details.stats && details.stats.rs_rating != null) {
+      const rVal = Math.round(details.stats.rs_rating);
+      const rCol = rVal >= 80 ? '#4ade80' : (rVal >= 60 ? '#fb923c' : '#94a3b8');
+      const rBg = rVal >= 80 ? 'rgba(34,197,94,0.14)' : (rVal >= 60 ? 'rgba(251,146,60,0.14)' : 'rgba(148,163,184,0.12)');
+      hdrStatsEl.innerHTML = `<span style="background:${rBg};border:1px solid ${rCol}55;color:${rCol};padding:2px 7px;border-radius:4px;font-weight:700;font-family:var(--mono);font-size:11px;" title="Relative Strength Rating vs Nifty">RS ${rVal}</span>`;
+    }
+
+    const tableContainer = document.getElementById('max-chart-table-container');
+    if (tableContainer) {
+      if (!st.hud || !st.hud.visible) {
+        tableContainer.style.display = 'none';
+      } else {
+        tableContainer.style.display = 'block';
+        tableContainer.innerHTML = renderWinHudTableHtml(cleanCandles, details, vt);
+      }
+    }
+  };
+
+  const lastC = cleanCandles[cleanCandles.length - 1];
+
+  if (canReuseMax) {
+    const state = _maxLwReuseState;
+    if (Math.round(width) !== Math.round(state.width) || Math.round(height) !== Math.round(state.height) || state.isIntraday !== isIntraday) {
+      _maxLwChart.applyOptions({ width, height, timeScale: { timeVisible: isIntraday } });
+      state.width = width;
+      state.height = height;
+      state.isIntraday = isIntraday;
+    }
+
+    const priceSeries = state.priceSeries;
+    priceSeries.setData(cleanCandles);
+    _maxLwPriceSeries = priceSeries;
+
+    const indRes = applyMaxChartIndicators(_maxLwChart, priceSeries, cleanCandles, _sdChartsInterval, _cs, _maxNiftyCandles, container, state.indHandles);
+    state.indHandles = indRes;
+
+    state.curCtx.cleanCandles = cleanCandles;
+    state.curCtx.tf = _sdChartsInterval;
+    state.curCtx.lastC = lastC;
+    state.curCtx.isCrosshairHovering = false;
+    state.lastTipKey = null;
+    state.formatTip(lastC.time, lastC, lastC.volume);
+
+    updateHudDetailsAndTables(indRes.st, indRes.vt);
+    resetChartPriceScale(_maxLwChart, 'right');
+    applyPreservedChartZoom(_maxLwChart, cleanCandles.length, _sdChartsInterval);
+
+    if (typeof redrawChartDrawings === 'function') redrawChartDrawings();
+    if (typeof renderMaxChartEpsTable === 'function') renderMaxChartEpsTable(_sdMaximizedChartSymbol);
+    if (_chartDataSource === 'fyers' && _sdMaximizedChartSymbol && typeof startFyersLivePolling === 'function') {
+      startFyersLivePolling({
+        symbol: _sdMaximizedChartSymbol,
+        interval: _sdChartsInterval,
+        priceSeries: priceSeries,
+        volSeries: indRes.volSeries,
+        lastCandle: lastC,
+        onBarUpdate: (bar, vol) => {
+          if (!state.curCtx.isCrosshairHovering) state.formatTip(bar.time, bar, vol);
+        }
+      });
+    }
+    return true;
+  }
+
+  if (_maxLwChart) {
+    try { _maxLwChart.remove(); } catch (e) { }
+    _maxLwChart = null;
+  }
+  _maxLwReuseState = null;
+  container.innerHTML = '';
+
   const _lwOpts = typeof getMradarLwChartOptions === 'function'
     ? getMradarLwChartOptions(width, height, _sdChartsInterval)
     : {
@@ -8211,7 +8399,7 @@ function drawMaxChartLightweight() {
         grid: { vertLines: { color: 'rgba(255, 255, 255, 0.03)' }, horzLines: { color: 'rgba(255, 255, 255, 0.03)' } },
         crosshair: { mode: LightweightCharts.CrosshairMode.Normal, vertLine: { color: 'rgba(91, 163, 245, 0.4)', width: 1, style: 2 }, horzLine: { color: 'rgba(91, 163, 245, 0.4)', width: 1, style: 2 } },
         rightPriceScale: { visible: true, borderColor: 'rgba(255, 255, 255, 0.1)', scaleMargins: { top: 0.1, bottom: 0.22 }, autoScale: true, alignLabels: true },
-        timeScale: { borderColor: 'rgba(255, 255, 255, 0.08)', timeVisible: ['1m', '2m', '3m', '5m', '10m', '15m', '30m', '45m', '1H', '60m', '2H', '4H'].includes(_sdChartsInterval), secondsVisible: false },
+        timeScale: { borderColor: 'rgba(255, 255, 255, 0.08)', timeVisible: isIntraday, secondsVisible: false },
       };
   _maxLwChart = LightweightCharts.createChart(container, _lwOpts);
 
@@ -8240,16 +8428,29 @@ function drawMaxChartLightweight() {
   priceSeries.setData(cleanCandles);
   _maxLwPriceSeries = priceSeries;
 
-  const isWeekly = (_sdChartsInterval === 'W');
-  const { volSeries, st, vt } = applyMaxChartIndicators(_maxLwChart, priceSeries, cleanCandles, _sdChartsInterval, _cs, _maxNiftyCandles);
+  const indRes = applyMaxChartIndicators(_maxLwChart, priceSeries, cleanCandles, _sdChartsInterval, _cs, _maxNiftyCandles, container);
+  const { volSeries, st, vt } = indRes;
 
-  // Floating OHLC tooltip
-  const tipEl = document.getElementById('max-chart-ohlc-tip');
-  const resetBtn = document.getElementById('max-chart-reset-btn');
-  if (resetBtn) resetBtn.style.display = 'flex';
+  const state = {
+    chart: _maxLwChart,
+    chartEl: container.firstElementChild,
+    priceSeries,
+    indHandles: indRes,
+    chartType: _sdChartType,
+    styleSig: maxStyleSig,
+    width,
+    height,
+    isIntraday,
+    lastTipKey: null,
+    formatTip: null,
+    curCtx: { cleanCandles, tf: _sdChartsInterval, lastC, isCrosshairHovering: false },
+  };
 
   const formatTip = (time, bar, vol) => {
     if (!tipEl || !bar) return;
+    const tipKey = `${time}|${bar.open}|${bar.close}|${vol != null ? vol : ''}`;
+    if (tipKey === state.lastTipKey) return;
+    state.lastTipKey = tipKey;
     const d = new Date(time * 1000);
     const dateStr = d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
     const isUp = bar.close >= bar.open;
@@ -8268,89 +8469,52 @@ function drawMaxChartLightweight() {
       ${volStr ? `Vol: <b style="color:var(--sub)">${volStr}</b>` : ''}
     `;
   };
+  state.formatTip = formatTip;
+  _maxLwReuseState = state;
 
-  const lastC = cleanCandles[cleanCandles.length - 1];
-  let _isCrosshairHovering = false;
   formatTip(lastC.time, lastC, lastC.volume);
 
   _maxLwChart.subscribeCrosshairMove(param => {
-    if (!param || !param.time || !param.seriesData.get(priceSeries)) {
-      _isCrosshairHovering = false;
+    const curSeries = state.priceSeries;
+    const curVolSeries = state.indHandles && state.indHandles.volSeries;
+    if (!param || !param.time || !param.seriesData.get(curSeries)) {
+      state.curCtx.isCrosshairHovering = false;
       const latest = _maxCandles && _maxCandles.length ? _maxCandles[_maxCandles.length - 1] : null;
       if (latest) {
         formatTip(Math.floor(latest.time / 1000), latest, latest.volume);
-      } else {
-        formatTip(lastC.time, lastC, lastC.volume);
+      } else if (state.curCtx.lastC) {
+        formatTip(state.curCtx.lastC.time, state.curCtx.lastC, state.curCtx.lastC.volume);
       }
       return;
     }
-    _isCrosshairHovering = true;
-    const bar = param.seriesData.get(priceSeries);
-    const vol = volSeries ? param.seriesData.get(volSeries)?.value : null;
+    state.curCtx.isCrosshairHovering = true;
+    const bar = param.seriesData.get(curSeries);
+    const vol = curVolSeries ? param.seriesData.get(curVolSeries)?.value : null;
     formatTip(param.time, bar, vol);
   });
 
-  // Compute live IBD-weighted RS Rating fallback from chart candles vs Nifty when scanner RS is absent
-  const computeLiveStockRS = (candlesArr, niftyArr, weeklyMode) => {
-    if (!candlesArr || candlesArr.length < 15) return null;
-    const retN = (arr, n) => {
-      if (!arr || arr.length < 2) return 0;
-      const idx = Math.max(0, arr.length - n - 1);
-      const base = arr[idx].close;
-      const cur = arr[arr.length - 1].close;
-      return base > 0 ? ((cur / base) - 1) * 100 : 0;
-    };
-    const n3 = weeklyMode ? 13 : 63;
-    const n6 = weeklyMode ? 26 : 126;
-    const n9 = weeklyMode ? 39 : 189;
-    const n12 = weeklyMode ? 52 : 252;
-    const r3 = retN(candlesArr, n3), r6 = retN(candlesArr, n6), r9 = retN(candlesArr, n9), r12 = retN(candlesArr, n12);
-    let b3 = 0, b6 = 0, b9 = 0, b12 = 0;
-    if (niftyArr && niftyArr.length >= 20) {
-      b3 = retN(niftyArr, n3); b6 = retN(niftyArr, n6); b9 = retN(niftyArr, n9); b12 = retN(niftyArr, n12);
-    }
-    const comp = (r3 - b3) * 0.4 + (r6 - b6) * 0.2 + (r9 - b9) * 0.2 + (r12 - b12) * 0.2;
-    return Math.min(99, Math.max(1, Math.round(50 + 49 * Math.tanh(comp / 28))));
-  };
-
-  const details = typeof getStockDetails === 'function' && _sdMaximizedChartSymbol ? getStockDetails(_sdMaximizedChartSymbol) : { symbol: _sdMaximizedChartSymbol };
-  if (!details.stats || details.stats.rs_rating == null || details.stats.rs_rating === '') {
-    const liveRs = computeLiveStockRS(cleanCandles, _maxNiftyCandles, isWeekly);
-    if (liveRs != null) {
-      details.stats = { ...(details.stats || {}), rs_rating: liveRs };
-    }
-  }
-  const hdrStatsEl = document.getElementById('max-chart-stats');
-  if (hdrStatsEl && details.stats && details.stats.rs_rating != null) {
-    const rVal = Math.round(details.stats.rs_rating);
-    const rCol = rVal >= 80 ? '#4ade80' : (rVal >= 60 ? '#fb923c' : '#94a3b8');
-    const rBg = rVal >= 80 ? 'rgba(34,197,94,0.14)' : (rVal >= 60 ? 'rgba(251,146,60,0.14)' : 'rgba(148,163,184,0.12)');
-    hdrStatsEl.innerHTML = `<span style="background:${rBg};border:1px solid ${rCol}55;color:${rCol};padding:2px 7px;border-radius:4px;font-weight:700;font-family:var(--mono);font-size:11px;" title="Relative Strength Rating vs Nifty">RS ${rVal}</span>`;
-  }
-
-  // Render WIN HUD Table in modal
-  const tableContainer = document.getElementById('max-chart-table-container');
-  if (tableContainer) {
-    if (!st.hud || !st.hud.visible) {
-      tableContainer.style.display = 'none';
-    } else {
-      tableContainer.style.display = 'block';
-      tableContainer.innerHTML = renderWinHudTableHtml(cleanCandles, details, vt);
-    }
-  }
+  updateHudDetailsAndTables(st, vt);
 
   resetChartPriceScale(_maxLwChart, 'right');
   applyPreservedChartZoom(_maxLwChart, cleanCandles.length, _sdChartsInterval);
 
   try {
+    let _maxZoomSaveTimer = null;
     _maxLwChart.timeScale().subscribeVisibleLogicalRangeChange(range => {
-      saveUserChartZoomPreference(range, cleanCandles.length, _sdChartsInterval);
-      redrawChartDrawings();
-      if (typeof updateFloatingToolbar === 'function') updateFloatingToolbar();
+      if (_maxZoomSaveTimer) clearTimeout(_maxZoomSaveTimer);
+      _maxZoomSaveTimer = setTimeout(() => {
+        _maxZoomSaveTimer = null;
+        const cc = state.curCtx.cleanCandles;
+        saveUserChartZoomPreference(range, cc ? cc.length : 0, state.curCtx.tf);
+      }, 250);
+      if (typeof scheduleDrawingRedraw === 'function') {
+        scheduleDrawingRedraw(true);
+      } else {
+        redrawChartDrawings();
+        if (typeof positionFloatingToolbar === 'function') positionFloatingToolbar();
+        else if (typeof updateFloatingToolbar === 'function') updateFloatingToolbar();
+      }
       _syncTileRangeFrom(1, range);
-    });
-    _maxLwChart.timeScale().subscribeVisibleTimeRangeChange(() => {
-      redrawChartDrawings();
     });
     _maxLwChart.subscribeCrosshairMove(param => {
       _syncTileCrosshairFrom(1, param);
@@ -8367,15 +8531,28 @@ function drawMaxChartLightweight() {
   if (_maxLwResizeObserver) {
     try { _maxLwResizeObserver.disconnect(); } catch (e) { }
   }
+  let _maxRoRaf = null;
+  let _maxRoLastW = 0;
+  let _maxRoLastH = 0;
   _maxLwResizeObserver = new ResizeObserver(entries => {
     if (!entries || !entries.length || !_maxLwChart) return;
     const cr = entries[0].contentRect;
-    if (cr.width > 0 && cr.height > 0) {
+    const nw = Math.round(cr.width);
+    const nh = Math.round(cr.height);
+    if (nw <= 0 || nh <= 0 || (nw === _maxRoLastW && nh === _maxRoLastH)) return;
+    _maxRoLastW = nw;
+    _maxRoLastH = nh;
+    if (_maxRoRaf) cancelAnimationFrame(_maxRoRaf);
+    _maxRoRaf = requestAnimationFrame(() => {
+      _maxRoRaf = null;
+      if (!_maxLwChart) return;
       _maxLwChart.applyOptions({ width: cr.width, height: cr.height });
-      if (typeof syncCanvasSize === 'function') syncCanvasSize();
-      if (typeof redrawChartDrawings === 'function') redrawChartDrawings();
-      if (typeof updateFloatingToolbar === 'function') updateFloatingToolbar();
-    }
+      state.width = cr.width;
+      state.height = cr.height;
+      if (typeof syncCanvasSize === 'function') syncCanvasSize(true);
+      if (typeof scheduleDrawingRedraw === 'function') scheduleDrawingRedraw(true);
+      else if (typeof redrawChartDrawings === 'function') redrawChartDrawings();
+    });
   });
   _maxLwResizeObserver.observe(container);
   if (_chartDataSource === 'fyers' && _sdMaximizedChartSymbol && typeof startFyersLivePolling === 'function') {
@@ -8386,7 +8563,7 @@ function drawMaxChartLightweight() {
       volSeries: volSeries,
       lastCandle: lastC,
       onBarUpdate: (bar, vol) => {
-        if (!_isCrosshairHovering) formatTip(bar.time, bar, vol);
+        if (!state.curCtx.isCrosshairHovering) formatTip(bar.time, bar, vol);
       }
     });
   }
@@ -9326,6 +9503,7 @@ function closeMaximizedChart(fromPopState = false) {
     _maxLwChart = null;
     _maxLwPriceSeries = null;
   }
+  _maxLwReuseState = null;
   for (let i = 2; i <= 4; i++) {
     if (_subLwCharts[i]) {
       try { _subLwCharts[i].remove(); } catch (e) { }

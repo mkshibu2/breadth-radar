@@ -8,7 +8,7 @@
   <link rel="icon" type="image/png" href="assets/m-radar-icon.png">
   <link rel="apple-touch-icon" href="assets/m-radar-icon.png">
   <script src="lightweight-charts.standalone.production.js"></script>
-  <script src="chart_core.js?v=1.0.4"></script>
+  <script src="chart_core.js?v=1.0.5"></script>
   <script src="chart_draw.js?v=1.0.6"></script>
   <script src="screener_presets.js?v=1.0.0"></script>
   <link
@@ -5520,24 +5520,41 @@
           if (typeof initChartDrawingCanvas === 'function') initChartDrawingCanvas();
           if (typeof redrawChartDrawings === 'function') {
             redrawChartDrawings();
-            _lwScreenerChart.timeScale().subscribeVisibleLogicalRangeChange(function () {
-              redrawChartDrawings();
-            });
+            if (!_lwScreenerChart._scDrawWired) {
+              _lwScreenerChart._scDrawWired = true;
+              _lwScreenerChart.timeScale().subscribeVisibleLogicalRangeChange(function () {
+                if (typeof scheduleDrawingRedraw === 'function') scheduleDrawingRedraw(true);
+                else redrawChartDrawings();
+              });
+            }
           }
 
-          if (window.ResizeObserver && lwContainer) {
+          if (window.ResizeObserver && lwContainer && !_lwScreenerChart._scRoWired) {
+            _lwScreenerChart._scRoWired = true;
             if (_lwResizeObserver) { try { _lwResizeObserver.disconnect(); } catch (e) { } }
+            var _scRoRaf = null;
+            var _scRoW = 0;
+            var _scRoH = 0;
             _lwResizeObserver = new ResizeObserver(function (entries) {
               if (!entries || !entries.length || !_lwScreenerChart) return;
               var cr = entries[0].contentRect;
-              if (cr.width > 0 && cr.height > 0) {
+              var nw = Math.round(cr.width);
+              var nh = Math.round(cr.height);
+              if (nw <= 0 || nh <= 0 || (nw === _scRoW && nh === _scRoH)) return;
+              _scRoW = nw;
+              _scRoH = nh;
+              if (_scRoRaf) cancelAnimationFrame(_scRoRaf);
+              _scRoRaf = requestAnimationFrame(function () {
+                _scRoRaf = null;
+                if (!_lwScreenerChart) return;
                 _lwScreenerChart.resize(cr.width, cr.height);
                 resetChartPriceScale(_lwScreenerChart, 'right');
                 if (_currentCandles && _currentCandles.length > 0) {
                   applyPreservedChartZoom(_currentCandles.length, (ACTIVE_CHART_TIMEFRAME === 'W'));
                 }
-                if (typeof redrawChartDrawings === 'function') redrawChartDrawings();
-              }
+                if (typeof scheduleDrawingRedraw === 'function') scheduleDrawingRedraw(true);
+                else if (typeof redrawChartDrawings === 'function') redrawChartDrawings();
+              });
             });
             _lwResizeObserver.observe(lwContainer);
           }
@@ -5545,6 +5562,22 @@
 
         updateLegendValues(null);
         renderScreenerSplitHud(sym, candles);
+
+        // Silently prefetch next 2 screener rows into _screenerCandleCache for instant ArrowDown browsing
+        if (window._scPrefetchTimer) clearTimeout(window._scPrefetchTimer);
+        window._scPrefetchTimer = setTimeout(function () {
+          window._scPrefetchTimer = null;
+          var rows = Array.from(document.querySelectorAll('#table-body tr[data-sym]'));
+          var curIdx = rows.findIndex(function (r) { return r.getAttribute('data-sym') === sym; });
+          if (curIdx === -1) return;
+          for (var step = 1; step <= 2; step++) {
+            var nRow = rows[curIdx + step];
+            var nSym = nRow && nRow.getAttribute('data-sym');
+            if (nSym && nSym !== sym) {
+              fetchStockCandles(nSym, tf).catch(function () { });
+            }
+          }
+        }, 180);
       } catch (err) {
         if (curReqId !== _activeChartReqId) return;
         if (loadingEl) loadingEl.style.display = 'none';
