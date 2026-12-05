@@ -12222,10 +12222,10 @@ window.addEventListener('keydown', e => {
   if ((isMaxOpen || isSccChartActive) && typeof setDrawingTool === 'function') {
     const drawKeyMap = {
       t: { tool: 'trendline', label: 'Trend Line (T)' },
-      m: { tool: 'scale', label: 'Price Range (M)' },
-      p: { tool: 'pricenote', label: 'Price Note (P)' },
-      a: { tool: 'ray', label: 'Arrow Ray (A)' },
+      p: { tool: 'scale', label: 'Price Range (P)' },
       r: { tool: 'ray_h', label: 'Horizontal Ray (R)' },
+      n: { tool: 'pricenote', label: 'Price Note (N)' },
+      a: { tool: 'ray', label: 'Arrow Ray (A)' },
       c: { tool: 'curve', label: 'Curve (C)' }
     };
     const match = drawKeyMap[(e.key || '').toLowerCase()];

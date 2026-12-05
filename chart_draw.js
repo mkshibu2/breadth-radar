@@ -68,11 +68,29 @@ function getCachedStageRect(forceMeasure) {
   if (forceMeasure || !_cachedStageRect || _cachedStageRect.width <= 0 || _cachedStageRect.height <= 0 || _cachedStageRect._stage !== stage) {
     const rect = stage.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
-    const W = Math.round(rect.width || stage.clientWidth || 800);
-    const H = Math.round(rect.height || stage.clientHeight || 500);
-    _cachedStageRect = { width: W, height: H, left: rect.left, top: rect.top, dpr, _stage: stage };
+    if (!rect || rect.width <= 0 || rect.height <= 0) {
+      _cachedStageRect = null;
+      return { width: 800, height: 500, left: 0, top: 0, right: 0, bottom: 0, dpr, _stage: stage, _hidden: true };
+    }
+    const W = Math.round(rect.width);
+    const H = Math.round(rect.height);
+    _cachedStageRect = {
+      width: W,
+      height: H,
+      left: rect.left,
+      top: rect.top,
+      right: rect.right,
+      bottom: rect.bottom,
+      dpr,
+      _stage: stage
+    };
   }
   return _cachedStageRect;
+}
+
+if (!window._drawRectScrollInvalidateWired) {
+  window._drawRectScrollInvalidateWired = true;
+  window.addEventListener('scroll', () => { _cachedStageRect = null; }, { passive: true, capture: true });
 }
 
 function syncCanvasSize(forceMeasure) {
@@ -562,7 +580,7 @@ function initChartDrawingCanvas() {
 
   const getEventCoords = e => {
     const info = getCachedStageRect(false);
-    const rect = info && info.width > 0 ? info : canvas.getBoundingClientRect();
+    const rect = (info && !info._hidden && info.width > 0) ? info : canvas.getBoundingClientRect();
     const clientX = e.clientX != null ? e.clientX : (e.touches && e.touches[0] ? e.touches[0].clientX : (window._lastTouchX || 0));
     const clientY = e.clientY != null ? e.clientY : (e.touches && e.touches[0] ? e.touches[0].clientY : (window._lastTouchY || 0));
     const x = Math.max(0, Math.min(rect.width, clientX - rect.left));
@@ -835,7 +853,7 @@ function initChartDrawingCanvas() {
         p1: { x: coords.x, y: coords.y, logical: coords.logical, price: coords.price },
         color: '#38bdf8',
         width: 1.5,
-        style: 'dashed'
+        style: 'solid'
       });
       showChartToast('✔ Placed Horizontal Ray at ₹ ' + (coords.price != null ? coords.price.toFixed(1) : ''), '#38bdf8');
       return;
@@ -1005,7 +1023,7 @@ function initChartDrawingCanvas() {
         p1: _drawStart,
         p2: _drawStart,
         color: _currentDrawTool === 'scale' ? '#089981' : _currentDrawTool === 'ray' ? '#eab308' : '#38bdf8',
-        width: 1,
+        width: _currentDrawTool === 'ray' ? 1.5 : 1,
         style: 'solid',
         fillOpacity: _currentDrawTool === 'scale' ? 0.05 : (_currentDrawTool === 'fib' ? 0.08 : 0),
         showBackground: true,
@@ -1078,12 +1096,16 @@ function initChartDrawingCanvas() {
     if (e._fromDrawForward) return;
     const drawCvs = document.getElementById('max-chart-draw-canvas');
     if (drawCvs && drawCvs.style.display !== 'none' && drawCvs.style.pointerEvents === 'all') {
-      const r = getCachedStageRect(false) || drawCvs.getBoundingClientRect();
-      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+      const cachedR = getCachedStageRect(false);
+      const r = (cachedR && !cachedR._hidden && cachedR.right != null && cachedR.bottom != null)
+        ? cachedR
+        : drawCvs.getBoundingClientRect();
+      if (r && r.width > 0 && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
         try {
           const stack = document.elementsFromPoint(e.clientX, e.clientY);
-          const lwEl = stack.find(el => el !== drawCvs && el.tagName === 'CANVAS' && el.closest && el.closest('#max-chart-lw-container'))
-            || stack.find(el => el !== drawCvs && el.closest && el.closest('#max-chart-lw-container'));
+          const lwEl = stack.find(el => el !== drawCvs && el.tagName === 'CANVAS' && el.closest && el.closest('#max-chart-stage'))
+            || stack.find(el => el !== drawCvs && el.tagName === 'CANVAS' && el.closest && (el.closest('#max-chart-lw-container') || el.closest('#chart-lw-container')))
+            || stack.find(el => el !== drawCvs && el.closest && (el.closest('#max-chart-lw-container') || el.closest('#chart-lw-container')));
           if (lwEl) {
             const evInit = {
               clientX: e.clientX,
@@ -1119,13 +1141,14 @@ function initChartDrawingCanvas() {
           }
         } catch (err) { }
         try {
-          if (typeof _maxLwChart !== 'undefined' && _maxLwChart && typeof _maxLwChart.setCrosshairPosition === 'function' && typeof _maxLwPriceSeries !== 'undefined' && _maxLwPriceSeries) {
+          const { chart: fwChart, series: fwSeries, timeScale: fwTs } = getDrawingContext();
+          if (fwChart && typeof fwChart.setCrosshairPosition === 'function' && fwSeries) {
             const mx = e.clientX - r.left;
             const my = e.clientY - r.top;
-            const p = _maxLwPriceSeries.coordinateToPrice(my);
-            const t = _maxLwChart.timeScale().coordinateToTime(mx);
+            const p = typeof fwSeries.coordinateToPrice === 'function' ? fwSeries.coordinateToPrice(my) : null;
+            const t = fwTs && typeof fwTs.coordinateToTime === 'function' ? fwTs.coordinateToTime(mx) : null;
             if (p != null && isFinite(p) && t != null) {
-              _maxLwChart.setCrosshairPosition(p, t, _maxLwPriceSeries);
+              fwChart.setCrosshairPosition(p, t, fwSeries);
             }
           }
         } catch (err) { }
@@ -1139,8 +1162,9 @@ function initChartDrawingCanvas() {
           const leaveEvt = new MouseEvent('mouseleave', { bubbles: false });
           leaveEvt._fromDrawForward = true;
           _lastForwardedLwTarget.dispatchEvent(leaveEvt);
-          if (typeof _maxLwChart !== 'undefined' && _maxLwChart && typeof _maxLwChart.clearCrosshairPosition === 'function') {
-            _maxLwChart.clearCrosshairPosition();
+          const { chart: fwChart } = getDrawingContext();
+          if (fwChart && typeof fwChart.clearCrosshairPosition === 'function') {
+            fwChart.clearCrosshairPosition();
           }
         } catch (err) { }
         _lastForwardedLwTarget = null;
@@ -1693,22 +1717,26 @@ function redrawChartDrawings() {
       const x = pt.x;
       const y = pt.y;
       if (y >= 0 && y <= H) {
+        const wNum = Number(width || 1.5);
+        const snapY = Math.round(y) + (Math.round(wNum) % 2 === 1 ? 0.5 : 0);
+        const snapX = Math.round(x);
+        ctx.globalAlpha = 1;
         ctx.strokeStyle = color;
-        ctx.lineWidth = width;
+        ctx.lineWidth = wNum;
         if (style === 'dashed') ctx.setLineDash([6, 4]);
         else if (style === 'dotted') ctx.setLineDash([2, 3]);
         else ctx.setLineDash([]);
 
         ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(chartPlotW, y);
+        ctx.moveTo(snapX, snapY);
+        ctx.lineTo(chartPlotW, snapY);
         ctx.stroke();
         ctx.setLineDash([]);
 
         // Origin anchor dot
         ctx.fillStyle = color;
         ctx.beginPath();
-        ctx.arc(x, y, 4, 0, Math.PI * 2);
+        ctx.arc(snapX, snapY, 4, 0, Math.PI * 2);
         ctx.fill();
 
         // Right edge price tag (clamped inside chart plot area)
@@ -1717,16 +1745,16 @@ function redrawChartDrawings() {
           ctx.font = 'bold 10px -apple-system,BlinkMacSystemFont,sans-serif';
           const tw = ctx.measureText(pTxt).width;
           ctx.fillStyle = '#1e222d';
-          ctx.fillRect(chartPlotW - tw - 16, y - 10, tw + 14, 20);
+          ctx.fillRect(chartPlotW - tw - 16, snapY - 10, tw + 14, 20);
           ctx.strokeStyle = color;
           ctx.lineWidth = 1;
-          ctx.strokeRect(chartPlotW - tw - 16, y - 10, tw + 14, 20);
+          ctx.strokeRect(chartPlotW - tw - 16, snapY - 10, tw + 14, 20);
           ctx.fillStyle = color;
-          ctx.fillText(pTxt, chartPlotW - tw - 9, y + 3.5);
+          ctx.fillText(pTxt, chartPlotW - tw - 9, snapY + 3.5);
         }
 
         if (isSelected) {
-          drawAnchorHandle(ctx, x, y);
+          drawAnchorHandle(ctx, snapX, snapY);
         }
       }
       ctx.restore();
@@ -1892,8 +1920,10 @@ function redrawChartDrawings() {
         drawAnchorHandle(ctx, x2, y2);
       }
     } else if (d.type === 'ray') {
+      ctx.globalAlpha = 1;
+      ctx.lineCap = 'round';
       ctx.strokeStyle = color;
-      ctx.lineWidth = width;
+      ctx.lineWidth = Math.max(1.5, Number(width || 1.5));
       ctx.beginPath();
       ctx.moveTo(x1, y1);
       ctx.lineTo(x2, y2);
