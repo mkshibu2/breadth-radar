@@ -1716,6 +1716,40 @@ function getCrispHorzY(y, wNum) {
   return Math.round(y) + (isEvenPx ? 0 : 0.5);
 }
 
+/** Return high-contrast text color (#131722 or #ffffff) for a hex background pill. */
+function getPriceTagContrastText(hexColor) {
+  const m = String(hexColor || '').trim().match(/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (!m) return '#ffffff';
+  let h = m[1];
+  if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+  const r = parseInt(h.slice(0, 2), 16) / 255;
+  const g = parseInt(h.slice(2, 4), 16) / 255;
+  const b = parseInt(h.slice(4, 6), 16) / 255;
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return lum > 0.62 ? '#131722' : '#ffffff';
+}
+
+/** Draw a filled price pill aligned on the right-hand Price Scale column. */
+function drawPriceScaleTag(ctx, chartPlotW, scaleW, plotH, yCoord, priceVal, bgColor) {
+  if (yCoord == null || !isFinite(yCoord) || priceVal == null || !isFinite(priceVal)) return;
+  if (yCoord < 0 || yCoord > plotH) return;
+  const txt = Number(priceVal).toFixed(2);
+  const bh = 19;
+  const by = Math.round(Math.max(0, Math.min(plotH - bh, yCoord - bh / 2)));
+  ctx.fillStyle = bgColor || '#38bdf8';
+  ctx.fillRect(chartPlotW, by, scaleW, bh);
+  let fontSize = 10;
+  ctx.font = `bold ${fontSize}px -apple-system,BlinkMacSystemFont,sans-serif`;
+  if (ctx.measureText(txt).width > scaleW - 6) {
+    fontSize = 9;
+    ctx.font = `bold ${fontSize}px -apple-system,BlinkMacSystemFont,sans-serif`;
+  }
+  ctx.fillStyle = getPriceTagContrastText(bgColor);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(txt, chartPlotW + scaleW / 2, by + bh / 2 + 0.5);
+}
+
     // 1. Horizontal Ray (ray_h)
     if (d.type === 'ray_h') {
       const pt = toPx(d.p1);
@@ -1730,20 +1764,12 @@ function getCrispHorzY(y, wNum) {
         ctx.lineWidth = wNum;
         applyCrispLineStyle(ctx, style, wNum);
 
-        // Compute right edge badge bounds first so the ray terminates cleanly at the badge edge
-        const pTxt = d.p1.price != null ? ('₹ ' + d.p1.price.toFixed(1)) : '';
-        let tw = 0;
-        let lineEndX = chartPlotW;
-        if (pTxt) {
-          ctx.font = 'bold 10px -apple-system,BlinkMacSystemFont,sans-serif';
-          tw = ctx.measureText(pTxt).width;
-          lineEndX = Math.max(snapX, chartPlotW - tw - 16);
+        if (snapX < chartPlotW) {
+          ctx.beginPath();
+          ctx.moveTo(snapX, snapY);
+          ctx.lineTo(chartPlotW, snapY);
+          ctx.stroke();
         }
-
-        ctx.beginPath();
-        ctx.moveTo(snapX, snapY);
-        ctx.lineTo(lineEndX, snapY);
-        ctx.stroke();
         ctx.setLineDash([]);
         ctx.lineCap = 'butt';
 
@@ -1752,19 +1778,6 @@ function getCrispHorzY(y, wNum) {
         ctx.beginPath();
         ctx.arc(snapX, snapY, 4, 0, Math.PI * 2);
         ctx.fill();
-
-        // Right edge price tag (clamped inside chart plot area)
-        if (pTxt) {
-          const bx = Math.round(chartPlotW - tw - 16) + 0.5;
-          const by = Math.round(snapY - 10) + 0.5;
-          ctx.fillStyle = '#1e222d';
-          ctx.fillRect(bx, by, tw + 14, 20);
-          ctx.strokeStyle = color;
-          ctx.lineWidth = 1;
-          ctx.strokeRect(bx, by, tw + 14, 20);
-          ctx.fillStyle = color;
-          ctx.fillText(pTxt, bx + 7, snapY + 3.5);
-        }
 
         if (isSelected) {
           drawAnchorHandle(ctx, snapX, snapY);
@@ -2374,8 +2387,30 @@ function getCrispHorzY(y, wNum) {
   }
   ctx.restore(); // Restore chartPlotW clipping
 
-  // When Price Range tool is selected, render both end price values directly on the Price Scale
+  // Render Horizontal Ray & selected Price Range values directly on the right-hand Price Scale
   _curEntry = null;
+  const scaleW = Math.max(50, W - chartPlotW);
+  let plotH = H;
+  if (timeScale && typeof timeScale.height === 'function') {
+    const tsh = timeScale.height();
+    if (tsh > 10 && tsh < H) plotH = H - tsh;
+  }
+
+  ctx.save();
+  for (let pass = 0; pass < 2; pass++) {
+    for (let idx = 0; idx < drawings.length; idx++) {
+      const d = drawings[idx];
+      if (!d || d.type !== 'ray_h' || !d.p1 || d.p1.price == null) continue;
+      const isSel = (idx === _selectedDrawingIndex);
+      if ((pass === 0 && isSel) || (pass === 1 && !isSel)) continue;
+      const cachedPx = _drawPxCache.get(d);
+      const pt = (cachedPx && cachedPx.frameKey === frameKey && cachedPx.pt1) ? cachedPx.pt1 : toPx(d.p1);
+      if (pt && pt.y != null) {
+        drawPriceScaleTag(ctx, chartPlotW, scaleW, plotH, getCrispHorzY(pt.y, d.width || 1.5), d.p1.price, d.color || '#38bdf8');
+      }
+    }
+  }
+
   if (_selectedDrawingIndex != null && drawings[_selectedDrawingIndex]) {
     const selD = drawings[_selectedDrawingIndex];
     if ((selD.type === 'scale' || selD.type === 'measure') && selD.p1 && selD.p2) {
@@ -2388,27 +2423,11 @@ function getCrispHorzY(y, wNum) {
       const clr = (selD.color && selD.color !== '#22c55e' && selD.color !== '#ef4444' && selD.color !== '#089981' && selD.color !== '#f23645')
         ? selD.color
         : (isUp ? '#089981' : '#f23645');
-      const scaleW = Math.max(50, W - chartPlotW);
-      const drawScaleTag = (yCoord, priceVal) => {
-        if (yCoord == null || !isFinite(yCoord) || priceVal == null || !isFinite(priceVal)) return;
-        if (yCoord < 0 || yCoord > H) return;
-        const txt = priceVal.toFixed(2);
-        const bh = 18;
-        const by = Math.max(0, Math.min(H - bh, yCoord - bh / 2));
-        ctx.fillStyle = clr;
-        ctx.fillRect(chartPlotW, by, scaleW, bh);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 10px -apple-system,BlinkMacSystemFont,sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(txt, chartPlotW + scaleW / 2, by + bh / 2 + 0.5);
-      };
-      ctx.save();
-      drawScaleTag(pt1.y, p1Val);
-      drawScaleTag(pt2.y, p2Val);
-      ctx.restore();
+      drawPriceScaleTag(ctx, chartPlotW, scaleW, plotH, pt1.y, p1Val, clr);
+      drawPriceScaleTag(ctx, chartPlotW, scaleW, plotH, pt2.y, p2Val, clr);
     }
   }
+  ctx.restore();
 }
 window.redrawChartDrawings = redrawChartDrawings;
 
