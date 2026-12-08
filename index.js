@@ -8287,7 +8287,7 @@ function drawMaxChartLightweight() {
   const isIntraday = ['1m', '2m', '3m', '5m', '10m', '15m', '30m', '45m', '1H', '60m', '2H', '4H'].includes(_sdChartsInterval);
   const maxStyleSig = JSON.stringify([
     _sdChartType,
-    _cs.upColor, _cs.downColor, _cs.wickUpColor, _cs.wickDownColor, _cs.borderVisible, _cs.showLastPriceLine,
+    _cs.upColor, _cs.downColor, _cs.wickUpColor, _cs.wickDownColor, _cs.borderVisible, _cs.boldBars, _cs.showLastPriceLine,
     _cs.showVolume, _cs.volumeMode, _cs.showVolMa, _cs.showRightScale, _cs.theme, _cs.bgColor, _cs.gridMode, _cs.gridColor,
     _cs.marginTop, _cs.marginBottom, _cs.marginRight, _cs.crosshairMode, _cs.crosshairColor, _cs.crosshairStyle, _cs.autoScale,
     stCfg.ema10, stCfg.ema20, stCfg.sma50, stCfg.sma200, stCfg.sma30w, stCfg.rs
@@ -8429,6 +8429,7 @@ function drawMaxChartLightweight() {
       upColor: _cs.upColor || '#26a69a',
       downColor: _cs.downColor || '#ef5350',
       wickVisible: true,
+      thinBars: !_cs.boldBars,
       priceLineVisible: _cs.showLastPriceLine !== false,
       lastValueVisible: _cs.showLastPriceLine !== false,
     });
@@ -10588,6 +10589,7 @@ async function maxChartRenderSubTile(tileNum, symbol) {
       upColor: _cs.upColor || '#26a69a',
       downColor: _cs.downColor || '#ef5350',
       wickVisible: true,
+      thinBars: !_cs.boldBars,
       priceLineVisible: _cs.showLastPriceLine !== false,
       lastValueVisible: _cs.showLastPriceLine !== false,
     });

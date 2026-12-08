@@ -11,6 +11,7 @@
     wickUpColor: '#26a69a',
     wickDownColor: '#ef5350',
     borderVisible: false,
+    boldBars: false,
     showVolume: true,
     volumeMode: 'simple',
     showVolMa: true,
@@ -598,7 +599,7 @@
 
     const styleSig = JSON.stringify([
       chartType, scalePrefix,
-      cs.upColor, cs.downColor, cs.wickUpColor, cs.wickDownColor, cs.borderVisible, cs.showLastPriceLine,
+      cs.upColor, cs.downColor, cs.wickUpColor, cs.wickDownColor, cs.borderVisible, cs.boldBars, cs.showLastPriceLine,
       cs.showVolume, cs.volumeMode, cs.showVolMa, cs.showRightScale, cs.theme, cs.bgColor, cs.gridMode, cs.gridColor,
       cs.marginTop, cs.marginBottom, cs.marginRight, cs.crosshairMode, cs.crosshairColor, cs.crosshairStyle, cs.autoScale,
       st.ema10, st.ema20, st.sma50, st.sma200, st.sma30w, st.rs
@@ -840,6 +841,7 @@
         upColor: cs.upColor || '#26a69a',
         downColor: cs.downColor || '#ef5350',
         wickVisible: true,
+        thinBars: !cs.boldBars,
         priceLineVisible: cs.showLastPriceLine !== false,
         lastValueVisible: cs.showLastPriceLine !== false,
       });
@@ -1238,6 +1240,7 @@
         ${colRow('wickUpColor', 'Up wick color')}
         ${colRow('wickDownColor', 'Down wick color')}
         ${chk('borderVisible', 'Show candle borders')}
+        ${chk('boldBars', 'Bold bars')}
       `;
     } else if (_mcsTab === 'volume') {
       body.innerHTML = `
