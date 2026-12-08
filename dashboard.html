@@ -17,7 +17,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=Barlow+Condensed:wght@600;700;800&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="index.css?v=3.1.8">
+  <link rel="stylesheet" href="index.css?v=3.1.9">
   <script>
     (function () {
       var m = localStorage.getItem('tj_color_mode') || 'carbon';
@@ -1275,10 +1275,10 @@
   <script src="screener_stocks.js"></script>
   <script src="radar_fundamentals.js"></script>
   <script src="radar_themes.js"></script>
-  <script src="chart_core.js?v=1.0.5"></script>
-  <script src="chart_draw.js?v=1.1.0"></script>
+  <script src="chart_core.js?v=1.0.6"></script>
+  <script src="chart_draw.js?v=1.1.1"></script>
   <script src="screener_presets.js?v=1.0.0"></script>
-  <script src="index.js?v=3.2.6"></script>
+  <script src="index.js?v=3.2.7"></script>
 
   <div id="sector-drill-overlay"
     style="display:none;position:fixed;inset:0;background:rgba(3,3,5,.85);z-index:5000;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)"
@@ -1480,6 +1480,19 @@
               </svg>
             </button>
           </div>
+
+          <!-- Instant Save Drawings & Layout Settings button -->
+          <button id="max-chart-save-btn" onclick="saveChartWorkspaceNow()" class="tv-header-icon-btn tv-hdr-save-btn"
+            title="Save Drawings &amp; Layout Settings now (Ctrl+S)">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+              <polyline points="17 21 17 13 7 13 7 21" />
+              <polyline points="7 3 7 8 15 8" />
+            </svg>
+            <span id="max-chart-save-label">Save</span>
+            <span id="max-chart-save-dot" class="tv-save-dot"></span>
+          </button>
 
           <!-- Data Source select (Yahoo Finance vs Fyers Free API vs Dhan HQ API) -->
           <select id="max-chart-datasource" onchange="maxChartSetDataSource(this.value)" title="Chart Data Source"

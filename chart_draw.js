@@ -162,9 +162,23 @@ function flushLocalDrawingsSave() {
     localStorage.setItem('_chartDrawingsUpdatedAt', Date.now().toString());
   } catch (e) { }
 }
+window.flushLocalDrawingsSave = flushLocalDrawingsSave;
+
+function cancelPendingDrawingsSync() {
+  if (_lsSaveDrawingsTimer) {
+    clearTimeout(_lsSaveDrawingsTimer);
+    _lsSaveDrawingsTimer = null;
+  }
+  if (_cloudPushDrawingsDebounce) {
+    clearTimeout(_cloudPushDrawingsDebounce);
+    _cloudPushDrawingsDebounce = null;
+  }
+}
+window.cancelPendingDrawingsSync = cancelPendingDrawingsSync;
 
 function saveChartDrawings(syncCloud = true) {
   _lastProjFrameKey = null;
+  if (typeof window.markChartWorkspaceDirty === 'function') window.markChartWorkspaceDirty();
   try {
     if (_lsSaveDrawingsTimer) clearTimeout(_lsSaveDrawingsTimer);
     _lsSaveDrawingsTimer = setTimeout(flushLocalDrawingsSave, 200);

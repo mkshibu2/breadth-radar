@@ -100,6 +100,8 @@
       localStorage.setItem(LS_MRADAR_CHART_SETTINGS, JSON.stringify(merged));
     } catch (e) { }
     clearChartComputedCache();
+    if (typeof global.markChartWorkspaceDirty === 'function') global.markChartWorkspaceDirty();
+    if (typeof global.saveChartStudioLayoutLocal === 'function') global.saveChartStudioLayoutLocal();
     return merged;
   }
 
@@ -1668,6 +1670,8 @@
   global.openChartIntervalQuickModal = openChartIntervalQuickModal;
   global.clearChartComputedCache = clearChartComputedCache;
   global.getMradarChartSettings = getMradarChartSettings;
+  global.saveMradarChartSettings = saveMradarChartSettings;
+  global.LS_MRADAR_CHART_SETTINGS = LS_MRADAR_CHART_SETTINGS;
   global.getMradarLwChartOptions = getMradarLwChartOptions;
   global.renderMradarVolumeOverlay = renderMradarVolumeOverlay;
   global.applyChartUiVisibilityFromSettings = applyChartUiVisibilityFromSettings;

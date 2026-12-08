@@ -1270,6 +1270,8 @@ function saveWinSettings() {
       legacy[k] = _winConfig.style[k].visible;
     }
     localStorage.setItem('shibu_win_settings', JSON.stringify(legacy));
+    if (typeof markChartWorkspaceDirty === 'function') markChartWorkspaceDirty();
+    if (typeof saveChartStudioLayoutLocal === 'function') saveChartStudioLayoutLocal();
   } catch (e) { }
 }
 
@@ -4934,7 +4936,8 @@ function gdBuildPersonalPayload() {
     sccSymbolFlags: _sccSymbolFlags,
     sccWatchlistsUpdatedAt: parseInt(localStorage.getItem('_sccWatchlistsUpdatedAt') || '0', 10) || 0,
     chartDrawings: (typeof _chartDrawings === 'object' && _chartDrawings) ? _chartDrawings : {},
-    chartDrawingsUpdatedAt: parseInt(localStorage.getItem('_chartDrawingsUpdatedAt') || '0', 10) || now
+    chartDrawingsUpdatedAt: parseInt(localStorage.getItem('_chartDrawingsUpdatedAt') || '0', 10) || now,
+    chartStudioLayout: (typeof getSavedChartStudioLayout === 'function') ? getSavedChartStudioLayout() : null
   };
 }
 
@@ -4958,6 +4961,7 @@ async function gdPullUserState(interactive = false) {
     if (raw.bsrQuick) mergeBsrQuick(raw.bsrQuick);
     if (raw.sccWatchlists) mergeCloudWatchlists(raw.sccWatchlists, raw.sccSymbolFlags, raw.sccWatchlistsUpdatedAt || raw._pushedAt || 0);
     if (raw.chartDrawings) mergeCloudChartDrawings(raw.chartDrawings, raw.chartDrawingsUpdatedAt || raw._pushedAt || 0);
+    if (raw.chartStudioLayout && typeof mergeCloudChartStudioLayout === 'function') mergeCloudChartStudioLayout(raw.chartStudioLayout);
   }
   return raw;
 }
@@ -5025,6 +5029,7 @@ function buildPayload() {
     sccWatchlistsUpdatedAt: parseInt(localStorage.getItem('_sccWatchlistsUpdatedAt') || '0', 10) || 0,
     chartDrawings: (typeof _chartDrawings === 'object' && _chartDrawings) ? _chartDrawings : {},
     chartDrawingsUpdatedAt: parseInt(localStorage.getItem('_chartDrawingsUpdatedAt') || '0', 10) || now,
+    chartStudioLayout: (typeof getSavedChartStudioLayout === 'function') ? getSavedChartStudioLayout() : null,
     fyersCreds: fyersCreds || null
   };
 }
@@ -5150,6 +5155,9 @@ async function pullFromCloud(key, bin) {
     const cloudDrawingsUpdatedAt = (typeof raw === 'object' && !Array.isArray(raw)) ? (raw.chartDrawingsUpdatedAt || raw._pushedAt || 0) : 0;
     if (cloudDrawings) {
       mergeCloudChartDrawings(cloudDrawings, cloudDrawingsUpdatedAt);
+    }
+    if (typeof raw === 'object' && !Array.isArray(raw) && raw.chartStudioLayout && typeof mergeCloudChartStudioLayout === 'function') {
+      mergeCloudChartStudioLayout(raw.chartStudioLayout);
     }
     if (!_mradarIsOwner && typeof gdIsConnected === 'function' && gdIsConnected()) {
       try { await gdPullUserState(false); } catch (eGd) { console.warn('[Google Drive] Pull failed:', eGd.message); }
@@ -6215,6 +6223,9 @@ async function seedHistoricalData() {
       const cloudDrawingsUpdatedAt = (typeof payload === 'object' && !Array.isArray(payload)) ? (payload.chartDrawingsUpdatedAt || payload._pushedAt || 0) : 0;
       if (cloudDrawings) {
         mergeCloudChartDrawings(cloudDrawings, cloudDrawingsUpdatedAt);
+      }
+      if (typeof payload === 'object' && !Array.isArray(payload) && payload.chartStudioLayout && typeof mergeCloudChartStudioLayout === 'function') {
+        mergeCloudChartStudioLayout(payload.chartStudioLayout);
       }
       if (typeof payload === 'object' && !Array.isArray(payload) && payload.fyersCreds && payload.fyersCreds.token) {
         const localFyers = (typeof fyersGetCreds === 'function') ? fyersGetCreds() : null;
@@ -7611,6 +7622,9 @@ async function pullFromCloudSilently() {
     if (cloudDrawings) {
       mergeCloudChartDrawings(cloudDrawings, cloudDrawingsUpdatedAt);
     }
+    if (typeof raw === 'object' && !Array.isArray(raw) && raw.chartStudioLayout && typeof mergeCloudChartStudioLayout === 'function') {
+      mergeCloudChartStudioLayout(raw.chartStudioLayout);
+    }
     // Pull Fyers credentials & active token if present in cloud
     if (typeof raw === 'object' && !Array.isArray(raw) && raw.fyersCreds && raw.fyersCreds.token) {
       const localFyers = (typeof fyersGetCreds === 'function') ? fyersGetCreds() : null;
@@ -7979,7 +7993,16 @@ function openMaximizedChart(symbol) {
   updateWinPillStyles();
   updateWinLegendLabels();
   const overlay = document.getElementById('chart-max-overlay'); const maxSymbol = document.getElementById('max-chart-symbol'); const maxCompany = document.getElementById('max-chart-company'); const maxStats = document.getElementById('max-chart-stats'); const loader = document.getElementById('max-chart-loader'); const tfSelect = document.getElementById('max-chart-timeframe'); const typeSelect = document.getElementById('max-chart-type'); if (!overlay) return; _sdMaximizedChartSymbol = symbol; _maxViewOffset = 0;// reset pan on new symbol
-  if (tfSelect) tfSelect.value = _sdChartsInterval; if (typeSelect) typeSelect.value = _sdChartType; const details = getStockDetails(symbol); let statsHtml = ''; if (details.stats) { const s = details.stats; const rsVal = s.rs_rating != null ? s.rs_rating : '—'; statsHtml = `RS: <b style="color:var(--purple)">${rsVal}</b>`; }
+  if (tfSelect) tfSelect.value = _sdChartsInterval; if (typeSelect) typeSelect.value = _sdChartType;
+  const dsSelect = document.getElementById('max-chart-datasource');
+  if (dsSelect && typeof _chartDataSource !== 'undefined') dsSelect.value = _chartDataSource || 'yf';
+  const typeIcon = document.getElementById('max-chart-type-icon');
+  if (typeIcon && typeof TV_CHART_TYPE_ICONS === 'object') typeIcon.innerHTML = TV_CHART_TYPE_ICONS[_sdChartType] || TV_CHART_TYPE_ICONS.candlestick;
+  const layoutIcon = document.getElementById('max-chart-layout-icon');
+  if (layoutIcon && typeof TV_LAYOUT_DEFS === 'object' && TV_LAYOUT_DEFS[_maxChartLayout]) {
+    layoutIcon.innerHTML = `<svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5">${TV_LAYOUT_DEFS[_maxChartLayout].icon}</svg>`;
+  }
+  const details = getStockDetails(symbol); let statsHtml = ''; if (details.stats) { const s = details.stats; const rsVal = s.rs_rating != null ? s.rs_rating : '—'; statsHtml = `RS: <b style="color:var(--purple)">${rsVal}</b>`; }
   _sdMaximizedChartCompany = details.company; _sdMaximizedChartStats = statsHtml; if (maxSymbol) maxSymbol.textContent = details.symbol; if (maxCompany) { maxCompany.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px;">${details.company || '—'}</span><span style="font-size:10px;color:var(--dim);background:rgba(255,255,255,0.04);border:1px solid var(--border);padding:1px 6px;border-radius:3px;font-weight:500;white-space:nowrap;flex-shrink:0;">${details.sector}</span><span style="font-size:10px;color:var(--sub);font-weight:500;white-space:nowrap;flex-shrink:0;">${details.industry}</span>`; }
   if (maxStats) maxStats.innerHTML = statsHtml || ''; const maxTableContainer = document.getElementById('max-chart-table-container'); if (maxTableContainer) { maxTableContainer.innerHTML = generateStatsTableHtml(details); }
   if (loader) { loader.style.display = 'flex'; loader.innerHTML = 'Loading chart…'; }
@@ -7998,6 +8021,9 @@ function openMaximizedChart(symbol) {
     }));
   } catch (e) { }
   _maxFetchAndDraw(symbol);
+  if (typeof _maxChartLayout !== 'undefined' && _maxChartLayout !== '1' && typeof maxChartSetLayout === 'function') {
+    setTimeout(() => { maxChartSetLayout(_maxChartLayout, { silentSave: true }); }, 40);
+  }
 }
 let _maxFetchReqSeq = 0;
 let _maxPrefetchTimer = null;
@@ -9665,6 +9691,8 @@ function maxChartChangeType(type) {
   if (sel && sel.value !== type) sel.value = type;
   const iconEl = document.getElementById('max-chart-type-icon');
   if (iconEl) iconEl.innerHTML = TV_CHART_TYPE_ICONS[type] || TV_CHART_TYPE_ICONS.candlestick;
+  if (typeof markChartWorkspaceDirty === 'function') markChartWorkspaceDirty();
+  if (typeof saveChartStudioLayoutLocal === 'function') saveChartStudioLayoutLocal();
   if (_sdMaximizedChartSymbol) {
     drawMaxChart();
     if (typeof _maxChartLayout !== 'undefined' && _maxChartLayout !== '1' && typeof maxChartRefreshSubTiles === 'function') {
@@ -10087,6 +10115,249 @@ function loadSeedIntoModal() { }
 window.loadSeedIntoModal = loadSeedIntoModal;
 
 
+function _initApplySavedChartStudioBoot() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('nse_chart_studio_layout_v1') || 'null');
+    if (saved && typeof saved === 'object') {
+      if (saved.layout && TV_LAYOUT_DEFS[saved.layout]) _maxChartLayout = saved.layout;
+      if (Array.isArray(saved.tileSymbols) && saved.tileSymbols.length) {
+        for (let i = 0; i < 4; i++) {
+          if (saved.tileSymbols[i]) _layoutSymbols[i] = saved.tileSymbols[i];
+        }
+      }
+      if (Array.isArray(saved.tileTimeframes) && saved.tileTimeframes.length) {
+        for (let i = 0; i < 4; i++) {
+          if (saved.tileTimeframes[i]) _layoutTimeframes[i] = saved.tileTimeframes[i];
+        }
+      }
+      if (saved.interval) _sdChartsInterval = saved.interval;
+      if (saved.chartType) _sdChartType = saved.chartType;
+      if (saved.dataSource) _chartDataSource = saved.dataSource;
+      if (saved.activeTile >= 1 && saved.activeTile <= 4) _activeLayoutTile = saved.activeTile;
+    }
+  } catch (e) { }
+}
+
+function getSavedChartStudioLayout() {
+  try {
+    const raw = JSON.parse(localStorage.getItem('nse_chart_studio_layout_v1') || 'null');
+    if (raw && typeof raw === 'object') return raw;
+  } catch (e) { }
+  return captureChartStudioLayoutState(false);
+}
+window.getSavedChartStudioLayout = getSavedChartStudioLayout;
+
+function captureChartStudioLayoutState(touchTimestamp = true) {
+  const sidebar = document.getElementById('max-chart-sidebar-wl');
+  const sidebarOpen = sidebar
+    ? (sidebar.style.display !== 'none' && getComputedStyle(sidebar).display !== 'none')
+    : undefined;
+  let existingUpdatedAt = 0;
+  try {
+    const prev = JSON.parse(localStorage.getItem('nse_chart_studio_layout_v1') || 'null');
+    if (prev && prev.updatedAt) existingUpdatedAt = Number(prev.updatedAt) || 0;
+  } catch (e) { }
+  return {
+    layout: _maxChartLayout || '1',
+    activeTile: _activeLayoutTile || 1,
+    tileSymbols: Array.isArray(_layoutSymbols) ? [..._layoutSymbols] : ['SHYAMMETL', 'RELIANCE', 'TCS', 'HDFCBANK'],
+    tileTimeframes: Array.isArray(_layoutTimeframes) ? [..._layoutTimeframes] : ['D', 'D', 'D', 'D'],
+    interval: _sdChartsInterval || 'D',
+    chartType: _sdChartType || 'candlestick',
+    dataSource: (typeof _chartDataSource !== 'undefined' && _chartDataSource) ? _chartDataSource : 'yf',
+    layoutSync: (typeof _layoutSync === 'object' && _layoutSync) ? { ..._layoutSync } : { symbol: false, interval: true, crosshair: true, time: false, dateRange: false },
+    sidebarOpen,
+    chartSettings: (typeof window.getMradarChartSettings === 'function') ? window.getMradarChartSettings() : null,
+    winConfig: (typeof _winConfig === 'object' && _winConfig) ? JSON.parse(JSON.stringify(_winConfig)) : null,
+    updatedAt: touchTimestamp ? Date.now() : (existingUpdatedAt || Date.now())
+  };
+}
+
+function saveChartStudioLayoutLocal() {
+  try {
+    const state = captureChartStudioLayoutState(true);
+    localStorage.setItem('nse_chart_studio_layout_v1', JSON.stringify(state));
+    localStorage.setItem('nse_chart_layout_sync_v1', JSON.stringify(state.layoutSync));
+    if (typeof sessionStorage !== 'undefined' && _sdMaximizedChartSymbol) {
+      sessionStorage.setItem('nse_active_max_chart', JSON.stringify({
+        symbol: _sdMaximizedChartSymbol.toUpperCase().replace('.NS', ''),
+        interval: _sdChartsInterval,
+        type: _sdChartType
+      }));
+    }
+    return state;
+  } catch (e) {
+    return null;
+  }
+}
+window.saveChartStudioLayoutLocal = saveChartStudioLayoutLocal;
+
+function applyChartStudioLayoutState(state, opts = {}) {
+  if (!state || typeof state !== 'object') return;
+  const preserveSymbol = opts.preserveSymbol !== false;
+  if (state.layout && TV_LAYOUT_DEFS[state.layout]) _maxChartLayout = state.layout;
+  if (Array.isArray(state.tileSymbols)) {
+    const curFirst = _layoutSymbols[0];
+    for (let i = 0; i < 4; i++) {
+      if (i === 0 && preserveSymbol && curFirst) continue;
+      if (state.tileSymbols[i]) _layoutSymbols[i] = state.tileSymbols[i];
+    }
+  }
+  if (Array.isArray(state.tileTimeframes)) {
+    for (let i = 0; i < 4; i++) {
+      if (state.tileTimeframes[i]) _layoutTimeframes[i] = state.tileTimeframes[i];
+    }
+  }
+  if (state.activeTile >= 1 && state.activeTile <= 4) _activeLayoutTile = state.activeTile;
+  if (state.interval) _sdChartsInterval = state.interval;
+  if (state.chartType) _sdChartType = state.chartType;
+  if (state.dataSource) _chartDataSource = state.dataSource;
+  if (state.layoutSync && typeof state.layoutSync === 'object') {
+    _layoutSync = { ..._layoutSync, ...state.layoutSync };
+    try { localStorage.setItem('nse_chart_layout_sync_v1', JSON.stringify(_layoutSync)); } catch (e) { }
+  }
+  if (state.chartSettings && typeof window.saveMradarChartSettings === 'function') {
+    try {
+      localStorage.setItem(window.LS_MRADAR_CHART_SETTINGS || 'nse_mradar_chart_settings_v1', JSON.stringify(state.chartSettings));
+      if (typeof window.clearChartComputedCache === 'function') window.clearChartComputedCache();
+    } catch (e) { }
+  }
+  if (state.winConfig && typeof state.winConfig === 'object' && typeof _winConfig === 'object') {
+    try {
+      _winConfig = Object.assign({}, _winConfig, state.winConfig);
+      localStorage.setItem('shibu_win_user_explicit_v3', 'true');
+      localStorage.setItem('shibu_win_config_v2', JSON.stringify(_winConfig));
+      if (typeof updateWinPillStyles === 'function') updateWinPillStyles();
+      if (typeof updateWinLegendLabels === 'function') updateWinLegendLabels();
+    } catch (e) { }
+  }
+
+  // Sync Chart Studio header widgets if present in DOM
+  const tfSel = document.getElementById('max-chart-timeframe');
+  if (tfSel) tfSel.value = _sdChartsInterval || 'D';
+  const dsSel = document.getElementById('max-chart-datasource');
+  if (dsSel) dsSel.value = _chartDataSource || 'yf';
+  const typeIcon = document.getElementById('max-chart-type-icon');
+  if (typeIcon && typeof TV_CHART_TYPE_ICONS === 'object') {
+    typeIcon.innerHTML = TV_CHART_TYPE_ICONS[_sdChartType] || TV_CHART_TYPE_ICONS.candlestick;
+  }
+  const layoutIcon = document.getElementById('max-chart-layout-icon');
+  if (layoutIcon && TV_LAYOUT_DEFS[_maxChartLayout]) {
+    layoutIcon.innerHTML = `<svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5">${TV_LAYOUT_DEFS[_maxChartLayout].icon}</svg>`;
+  }
+}
+window.applyChartStudioLayoutState = applyChartStudioLayoutState;
+
+function mergeCloudChartStudioLayout(cloudLayout) {
+  if (!cloudLayout || typeof cloudLayout !== 'object') return;
+  let localLayout = null;
+  try { localLayout = JSON.parse(localStorage.getItem('nse_chart_studio_layout_v1') || 'null'); } catch (e) { }
+  const cloudTime = Number(cloudLayout.updatedAt || 0);
+  const localTime = Number((localLayout && localLayout.updatedAt) || 0);
+  if (!localLayout || cloudTime > localTime) {
+    try { localStorage.setItem('nse_chart_studio_layout_v1', JSON.stringify(cloudLayout)); } catch (e) { }
+    applyChartStudioLayoutState(cloudLayout, { preserveSymbol: true });
+    if (document.getElementById('chart-max-overlay')?.style.display !== 'none' && _sdMaximizedChartSymbol) {
+      try { drawMaxChart(); } catch (e) { }
+    }
+  }
+}
+window.mergeCloudChartStudioLayout = mergeCloudChartStudioLayout;
+
+let _chartSaveResetTimer = null;
+let _chartWorkspaceSaving = false;
+function markChartWorkspaceDirty(isDirty = true) {
+  const btn = document.getElementById('max-chart-save-btn');
+  if (!btn) return;
+  if (isDirty) {
+    btn.classList.remove('saved');
+    btn.classList.add('dirty');
+    const lbl = document.getElementById('max-chart-save-label');
+    if (lbl && !_chartWorkspaceSaving) lbl.textContent = 'Save';
+  } else {
+    btn.classList.remove('dirty');
+  }
+}
+window.markChartWorkspaceDirty = markChartWorkspaceDirty;
+
+async function saveChartWorkspaceNow() {
+  if (_chartWorkspaceSaving) return;
+  _chartWorkspaceSaving = true;
+  const btn = document.getElementById('max-chart-save-btn');
+  const lbl = document.getElementById('max-chart-save-label');
+  if (_chartSaveResetTimer) { clearTimeout(_chartSaveResetTimer); _chartSaveResetTimer = null; }
+  if (btn) {
+    btn.classList.remove('saved');
+    btn.classList.add('saving');
+  }
+  if (lbl) lbl.textContent = 'Saving…';
+
+  let cloudSynced = false;
+  try {
+    // 1. Cancel debounce timers & flush drawings immediately to localStorage
+    if (typeof window.cancelPendingDrawingsSync === 'function') window.cancelPendingDrawingsSync();
+    if (typeof _gdPushTimer !== 'undefined' && _gdPushTimer) {
+      clearTimeout(_gdPushTimer);
+      _gdPushTimer = null;
+    }
+    if (typeof window.flushLocalDrawingsSave === 'function') {
+      window.flushLocalDrawingsSave();
+    } else if (typeof _chartDrawings === 'object') {
+      try {
+        localStorage.setItem('nse_chart_drawings_v2', JSON.stringify(_chartDrawings));
+        localStorage.setItem('_chartDrawingsUpdatedAt', Date.now().toString());
+      } catch (e) { }
+    }
+
+    // 2. Flush Chart Studio layout, timeframe, chart type, data source, sync toggles, SWin & appearance settings
+    if (typeof saveWinSettings === 'function') saveWinSettings();
+    const savedState = saveChartStudioLayoutLocal();
+    if (savedState && savedState.chartSettings && typeof window.saveMradarChartSettings === 'function') {
+      try {
+        localStorage.setItem(window.LS_MRADAR_CHART_SETTINGS || 'nse_mradar_chart_settings_v1', JSON.stringify(savedState.chartSettings));
+      } catch (e) { }
+    }
+
+    // 3. Push immediately to Cloud / Cloudflare D1 / Google Drive without waiting for debounces
+    const pushTasks = [];
+    const activeSym = (typeof getActiveDrawingSymbol === 'function') ? getActiveDrawingSymbol() : _sdMaximizedChartSymbol;
+    if (activeSym && typeof cfPushSymbolDrawings === 'function' && typeof _chartDrawings === 'object') {
+      pushTasks.push(cfPushSymbolDrawings(activeSym, _chartDrawings[activeSym] || [], Date.now()).catch(() => false));
+    }
+    if (typeof pushToCloud === 'function') {
+      pushTasks.push(pushToCloud().catch(() => false));
+    }
+    if (pushTasks.length) {
+      const results = await Promise.all(pushTasks);
+      cloudSynced = results.some(Boolean);
+    }
+  } finally {
+    _chartWorkspaceSaving = false;
+  }
+
+  if (btn) {
+    btn.classList.remove('saving', 'dirty');
+    btn.classList.add('saved');
+  }
+  if (lbl) lbl.textContent = 'Saved';
+  if (typeof showChartToast === 'function') {
+    showChartToast(
+      cloudSynced
+        ? '✔ Saved drawings & layout settings to cloud'
+        : '✔ Saved drawings & layout settings locally',
+      '#22c55e'
+    );
+  }
+  _chartSaveResetTimer = setTimeout(() => {
+    const b = document.getElementById('max-chart-save-btn');
+    const l = document.getElementById('max-chart-save-label');
+    if (b) b.classList.remove('saved');
+    if (l) l.textContent = 'Save';
+    _chartSaveResetTimer = null;
+  }, 2200);
+}
+window.saveChartWorkspaceNow = saveChartWorkspaceNow;
+
 // ── TRADINGVIEW MULTI-CHART LAYOUT & TILE STOCK SELECTION ──
 let _maxChartLayout = '1'; // '1', '2h', '2v', '4'
 let _activeLayoutTile = 1; // 1, 2, 3, or 4
@@ -10132,6 +10403,10 @@ function maxChartSetTileTimeframe(tileNum, interval, _fromSync = false) {
     for (let t = 1; t <= def.count; t++) {
       if (t !== tileNum) maxChartSetTileTimeframe(t, interval, true);
     }
+  }
+  if (!_fromSync) {
+    if (typeof markChartWorkspaceDirty === 'function') markChartWorkspaceDirty();
+    if (typeof saveChartStudioLayoutLocal === 'function') saveChartStudioLayoutLocal();
   }
 }
 window.maxChartSetTileTimeframe = maxChartSetTileTimeframe;
@@ -10244,6 +10519,9 @@ const TV_LAYOUT_DEFS = {
   '4t3b1': { count: 4, group: 4, panes: [{ t: '0%', l: '0%', w: '33.33%', h: '50%' }, { t: '0%', l: '33.33%', w: '33.33%', h: '50%', bl: 1 }, { t: '0%', l: '66.66%', w: '33.34%', h: '50%', bl: 1 }, { t: '50%', l: '0%', w: '100%', h: '50%', bt: 1 }], icon: '<rect x="1.5" y="1.5" width="15" height="15" rx="1.5"/><line x1="1.5" y1="9" x2="16.5" y2="9"/><line x1="6.5" y1="1.5" x2="6.5" y2="9"/><line x1="11.5" y1="1.5" x2="11.5" y2="9"/>' }
 };
 
+// Restore saved Chart Studio layout & settings on load (after TV_LAYOUT_DEFS & state lets initialize)
+_initApplySavedChartStudioBoot();
+
 function toggleLayoutSyncOption(key, checked) {
   _layoutSync[key] = !!checked;
   try { localStorage.setItem('nse_chart_layout_sync_v1', JSON.stringify(_layoutSync)); } catch (e) { }
@@ -10255,6 +10533,8 @@ function toggleLayoutSyncOption(key, checked) {
     const tf = _layoutTimeframes[_activeLayoutTile - 1] || _sdChartsInterval || 'D';
     maxChartSetTileTimeframe(_activeLayoutTile || 1, tf);
   }
+  if (typeof markChartWorkspaceDirty === 'function') markChartWorkspaceDirty();
+  if (typeof saveChartStudioLayoutLocal === 'function') saveChartStudioLayoutLocal();
 }
 window.toggleLayoutSyncOption = toggleLayoutSyncOption;
 
@@ -10345,7 +10625,7 @@ function _syncTileCrosshairFrom(sourceTile, param) {
 }
 
 // Switch Layout (1, 2h, 2v, 3*, 4*)
-function maxChartSetLayout(layout) {
+function maxChartSetLayout(layout, opts = {}) {
   const def = TV_LAYOUT_DEFS[layout] || TV_LAYOUT_DEFS['1'];
   _maxChartLayout = TV_LAYOUT_DEFS[layout] ? layout : '1';
   const stage = document.getElementById('max-chart-stage');
@@ -10424,6 +10704,10 @@ function maxChartSetLayout(layout) {
     renderMaxChartEpsTable(def.count === 1 ? _sdMaximizedChartSymbol : (_layoutSymbols[0] || _sdMaximizedChartSymbol));
   }
   maxChartResetView();
+  if (!opts || !opts.silentSave) {
+    if (typeof markChartWorkspaceDirty === 'function') markChartWorkspaceDirty();
+    if (typeof saveChartStudioLayoutLocal === 'function') saveChartStudioLayoutLocal();
+  }
 }
 window.maxChartSetLayout = maxChartSetLayout;
 
@@ -11489,6 +11773,8 @@ function maxChartSetDataSource(source) {
     showChartToast('📈 Yahoo Finance Active', '#2962ff');
   }
   maxChartRefresh();
+  if (typeof markChartWorkspaceDirty === 'function') markChartWorkspaceDirty();
+  if (typeof saveChartStudioLayoutLocal === 'function') saveChartStudioLayoutLocal();
   if (shouldRefreshWl && typeof sccWatchlistFetchAll === 'function') {
     sccWatchlistFetchAll(true);
   }
@@ -12265,6 +12551,15 @@ window.updateMaxChartSidebarWatchlist = updateMaxChartSidebarWatchlist;
 window.addEventListener('keydown', e => {
   const overlay = document.getElementById('chart-max-overlay');
   const isMaxOpen = overlay && overlay.style.display !== 'none' && overlay.style.visibility !== 'hidden';
+
+  // Shortcut: Ctrl+S / Cmd+S -> Instant Save Drawings & Layout Settings inside Chart Studio
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 's' || e.key === 'S' || e.code === 'KeyS') && isMaxOpen) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (typeof saveChartWorkspaceNow === 'function') saveChartWorkspaceNow();
+    return;
+  }
+
   const sccChartPane = document.getElementById('scc-pane-chart');
   const isSccChartActive = sccChartPane && sccChartPane.style.display !== 'none';
 
