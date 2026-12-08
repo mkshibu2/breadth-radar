@@ -3439,7 +3439,7 @@ function sccWatchlistRender() {
       if (changeVal != null && isFinite(changeVal)) {
         const sign = changeVal >= 0 ? '+' : '';
         const color = changeVal >= 0 ? 'var(--lime)' : 'var(--red)';
-        changeStr = `<span data-wl-chg="${sUpper}" style="color:${color}">${sign}${changeVal.toFixed(1)}%</span>`;
+        changeStr = `<span data-wl-chg="${sUpper}" style="color:${color}">${sign}${changeVal.toFixed(2)}%</span>`;
       } else {
         changeStr = `<span data-wl-chg="${sUpper}" style="color:var(--dim)">—</span>`;
       }
@@ -3449,7 +3449,7 @@ function sccWatchlistRender() {
       if (changeVal != null && isFinite(changeVal)) {
         const sign = changeVal >= 0 ? '+' : '';
         const color = changeVal >= 0 ? 'var(--lime)' : 'var(--red)';
-        changeStr = `<span data-wl-chg="${sUpper}" style="color:${color}">${sign}${changeVal.toFixed(1)}%</span>`;
+        changeStr = `<span data-wl-chg="${sUpper}" style="color:${color}">${sign}${changeVal.toFixed(2)}%</span>`;
       } else {
         changeStr = `<span data-wl-chg="${sUpper}" style="color:var(--dim)">—</span>`;
       }
@@ -4184,7 +4184,7 @@ function syncWatchlistPriceInDom(symbol, price, change, source) {
   });
   if (chgVal != null && isFinite(chgVal)) {
     const sign = chgVal >= 0 ? '+' : '';
-    const chgText = `${sign}${chgVal.toFixed(1)}%`;
+    const chgText = `${sign}${chgVal.toFixed(2)}%`;
     document.querySelectorAll(`[data-wl-chg="${sym}"]`).forEach(el => {
       el.textContent = chgText;
       const inSidebar = !!el.closest('#max-chart-sidebar-rows');
@@ -12204,7 +12204,7 @@ function updateMaxChartSidebarWatchlist() {
     const priceVal = (data.price != null && isFinite(data.price)) ? data.price : item.price;
     const price = (priceVal != null && isFinite(priceVal)) ? priceVal.toFixed(1) : '—';
     const chgVal = (data.change != null && isFinite(data.change)) ? data.change : item.change_pct;
-    const chg = (chgVal != null && isFinite(chgVal)) ? (chgVal >= 0 ? '+' : '') + chgVal.toFixed(1) + '%' : '—';
+    const chg = (chgVal != null && isFinite(chgVal)) ? (chgVal >= 0 ? '+' : '') + chgVal.toFixed(2) + '%' : '—';
     const chgColor = (chgVal != null && isFinite(chgVal)) ? (chgVal >= 0 ? '#22c55e' : '#ef4444') : '#94a3b8';
 
     const leaderBadge = item.is52w ? '<span style="font-size:8px;padding:1px 3px;border-radius:2px;background:rgba(45,212,191,0.15);color:#2dd4bf;margin-left:4px;" title="Within 3% of 52W High">52W</span>' :
