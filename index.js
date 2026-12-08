@@ -981,11 +981,11 @@ function updateMaxChartShortlistButton() {
   if (isSl) {
     btn.classList.add('active');
     btn.innerHTML = '★ Shortlisted';
-    btn.title = "Shortlisted! Click to remove (Press 'S' to toggle)";
+    btn.title = "Shortlisted! Click to remove (Press 'Alt+S' to toggle)";
   } else {
     btn.classList.remove('active');
     btn.innerHTML = '☆ Shortlist';
-    btn.title = "Add to Shortlist (Press 'S' to toggle)";
+    btn.title = "Add to Shortlist (Press 'Alt+S' to toggle)";
   }
 }
 window.updateMaxChartShortlistButton = updateMaxChartShortlistButton;
@@ -1089,14 +1089,14 @@ function updateMaxChartMainWlButton() {
   if (inWl) {
     btn.classList.add('active');
     btn.innerHTML = '✓ Main WL';
-    btn.title = "In Main Watchlist! Click to remove (Press 'W' to toggle)";
+    btn.title = "In Main Watchlist! Click to remove (Press 'Alt+W' to toggle)";
     btn.style.color = '#0e1420';
     btn.style.background = '#2dd4bf';
     btn.style.borderColor = '#2dd4bf';
   } else {
     btn.classList.remove('active');
     btn.innerHTML = '+ Main WL';
-    btn.title = "Add active stock to Main Watchlist (Press 'W' to toggle)";
+    btn.title = "Add active stock to Main Watchlist (Press 'Alt+W' to toggle)";
     btn.style.color = '#2dd4bf';
     btn.style.background = 'rgba(45, 212, 191, 0.08)';
     btn.style.borderColor = 'rgba(45, 212, 191, 0.35)';
@@ -2145,10 +2145,30 @@ function sccChartInputHandler(index, value) {
   sccChartSuggestInput(index, value); const upperVal = value.toUpperCase().trim(); if (_sccSyncSymbols) { const count = sccChartGetCount(); for (let i = 0; i < count; i++) { sccChartSetSymbol(i, upperVal); } } else { sccChartSetSymbol(index, upperVal); }
   if (window._sccChartTypingTimeout) clearTimeout(window._sccChartTypingTimeout); window._sccChartTypingTimeout = setTimeout(() => { if (_sccSyncSymbols) { const count = sccChartGetCount(); for (let i = 0; i < count; i++) { sccChartRenderPanel(i); } } else { sccChartRenderPanel(index); } }, 500);
 }
+function _rankStockSearchMatches(allStocks, query, limit) {
+  const q = String(query || '').trim().toLowerCase();
+  if (!q || !Array.isArray(allStocks)) return [];
+  const scored = [];
+  for (let i = 0; i < allStocks.length; i++) {
+    const s = allStocks[i];
+    if (!s || !s.symbol) continue;
+    const sym = String(s.symbol).toLowerCase();
+    const comp = String(s.company || '').toLowerCase();
+    let score = 99;
+    if (sym === q) score = 0;
+    else if (sym.startsWith(q)) score = 1;
+    else if (comp.startsWith(q)) score = 2;
+    else if (sym.includes(q)) score = 3;
+    else if (comp.includes(q)) score = 4;
+    if (score < 99) scored.push({ score, sym, s });
+  }
+  scored.sort((a, b) => a.score - b.score || a.sym.localeCompare(b.sym));
+  return scored.slice(0, limit || 10).map(x => x.s);
+}
 function sccChartSuggestInput(index, val) {
   const suggestBox = document.getElementById(`scc-chart-suggest-${index}`); if (!suggestBox) return; const query = val.trim().toLowerCase(); if (!query) { suggestBox.style.display = 'none'; suggestBox.innerHTML = ''; return; }
   let allStocks = n500CsvGetCached() || []; if (allStocks.length === 0 && _sdCurrentData?.stocks) { allStocks = _sdCurrentData.stocks; }
-  const matches = []; for (const s of allStocks) { if ((s.symbol && s.symbol.toLowerCase().includes(query)) || (s.company && s.company.toLowerCase().includes(query))) { matches.push(s); if (matches.length >= 6) break; } }
+  const matches = _rankStockSearchMatches(allStocks, query, 6);
   if (matches.length === 0) { suggestBox.style.display = 'none'; suggestBox.innerHTML = ''; return; }
   suggestBox.innerHTML = matches.map(s => {
     return `
@@ -2183,7 +2203,7 @@ function sccChartGlobalInput(value) {
 function sccChartGlobalSuggest(val) {
   const suggestBox = document.getElementById('scc-chart-global-suggest'); if (!suggestBox) return; const query = val.trim().toLowerCase(); if (!query) { suggestBox.style.display = 'none'; suggestBox.innerHTML = ''; return; }
   let allStocks = n500CsvGetCached() || []; if (allStocks.length === 0 && _sdCurrentData?.stocks) { allStocks = _sdCurrentData.stocks; }
-  const matches = []; for (const s of allStocks) { if ((s.symbol && s.symbol.toLowerCase().includes(query)) || (s.company && s.company.toLowerCase().includes(query))) { matches.push(s); if (matches.length >= 8) break; } }
+  const matches = _rankStockSearchMatches(allStocks, query, 8);
   if (matches.length === 0) { suggestBox.style.display = 'none'; suggestBox.innerHTML = ''; return; }
   suggestBox.innerHTML = matches.map(s => {
     return `
@@ -8577,6 +8597,27 @@ function drawMaxChart() {
     drawMaxChartLightweight();
   }
 }
+let _maxChartSuggestMatches = [];
+let _maxChartSuggestIdx = -1;
+function _renderMaxChartSuggest() {
+  const suggestBox = document.getElementById('max-chart-suggest');
+  if (!suggestBox) return;
+  if (!_maxChartSuggestMatches.length) {
+    suggestBox.style.display = 'none';
+    suggestBox.innerHTML = '';
+    return;
+  }
+  suggestBox.innerHTML = _maxChartSuggestMatches.map((s, idx) => {
+    const isAct = idx === _maxChartSuggestIdx;
+    const bgStyle = isAct ? 'background:rgba(41,98,255,0.28);' : '';
+    return `
+      <div class="max-suggest-item" style="${bgStyle}" onmouseenter="_maxChartSuggestIdx=${idx};" onclick="maxChartSelectStock('${s.symbol.replace(/'/g, "\\'")}')">
+        <span style="font-weight:700;color:var(--teal);">${s.symbol}</span>
+        <span class="comp-name">${s.company || ''}</span>
+      </div>`;
+  }).join('');
+  suggestBox.style.display = 'block';
+}
 function maxChartSearchInput(val) {
   const suggestBox = document.getElementById('max-chart-suggest'); if (!suggestBox) return; const query = (val || '').trim().toLowerCase();
   let allStocks = (typeof getAllAvailableStocks === 'function') ? getAllAvailableStocks() : (n500CsvGetCached() || []);
@@ -8600,23 +8641,46 @@ function maxChartSearchInput(val) {
         matches.push(s);
       }
     }
+    _maxChartSuggestIdx = -1;
   } else {
-    for (const s of allStocks) {
-      if ((s.symbol && s.symbol.toLowerCase().includes(query)) || (s.company && s.company.toLowerCase().includes(query))) {
-        matches.push(s);
-        if (matches.length >= 10) break;
-      }
-    }
+    matches.push(..._rankStockSearchMatches(allStocks, query, 10));
+    _maxChartSuggestIdx = matches.length ? 0 : -1;
   }
-  if (matches.length === 0) { suggestBox.style.display = 'none'; suggestBox.innerHTML = ''; return; }
-  suggestBox.innerHTML = matches.map(s => {
-    return `
-      <div class="max-suggest-item" onclick="maxChartSelectStock('${s.symbol.replace(/'/g, "\\'")}')">
-        <span style="font-weight:700;color:var(--teal);">${s.symbol}</span>
-        <span class="comp-name">${s.company || ''}</span>
-      </div>`;
-  }).join(''); suggestBox.style.display = 'block';
+  _maxChartSuggestMatches = matches;
+  _renderMaxChartSuggest();
 }
+function maxChartSearchKeyDown(e) {
+  if (!e) return;
+  if (e.key === 'ArrowDown') {
+    if (_maxChartSuggestMatches.length) {
+      e.preventDefault();
+      _maxChartSuggestIdx = (_maxChartSuggestIdx + 1) % _maxChartSuggestMatches.length;
+      _renderMaxChartSuggest();
+    }
+  } else if (e.key === 'ArrowUp') {
+    if (_maxChartSuggestMatches.length) {
+      e.preventDefault();
+      _maxChartSuggestIdx = (_maxChartSuggestIdx - 1 + _maxChartSuggestMatches.length) % _maxChartSuggestMatches.length;
+      _renderMaxChartSuggest();
+    }
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    const pick = (_maxChartSuggestIdx >= 0 && _maxChartSuggestMatches[_maxChartSuggestIdx]) || _maxChartSuggestMatches[0];
+    if (pick && pick.symbol) {
+      maxChartSelectStock(pick.symbol);
+    } else {
+      const inp = document.getElementById('max-chart-search');
+      const typed = inp ? inp.value.trim().toUpperCase() : '';
+      if (typed) maxChartSelectStock(typed);
+    }
+  } else if (e.key === 'Escape') {
+    const suggestBox = document.getElementById('max-chart-suggest');
+    if (suggestBox) suggestBox.style.display = 'none';
+    const inp = document.getElementById('max-chart-search');
+    if (inp) { inp.value = ''; inp.blur(); }
+  }
+}
+window.maxChartSearchKeyDown = maxChartSearchKeyDown;
 function maxChartSelectStock(symbol) {
   const searchInput = document.getElementById('max-chart-search');
   if (searchInput) searchInput.value = '';
@@ -9875,6 +9939,68 @@ function captureMaxChartSnapshotCanvas() {
   ctx.fillStyle = '#f0f3fa';
   ctx.textBaseline = 'middle';
   ctx.fillText(headerText, 19, 22);
+
+  // MarketSmith 4-Score Ratings overlay (when visible for active symbol)
+  const msBar = document.getElementById('max-chart-ms-bar');
+  if (msBar && msBar.style.display !== 'none') {
+    const msItems = Array.from(msBar.querySelectorAll('.ms-rating-item')).map(item => {
+      const lbl = item.querySelector('.ms-rating-label')?.textContent?.trim() || '';
+      const val = item.querySelector('.ms-rating-val')?.textContent?.trim() || '—';
+      const fillEl = item.querySelector('.ms-rating-fill');
+      const pct = fillEl ? Math.max(0, Math.min(100, parseFloat(fillEl.style.width) || 0)) : 0;
+      let tone = 'fair';
+      if (item.classList.contains('ms-tone-great')) tone = 'great';
+      else if (item.classList.contains('ms-tone-good')) tone = 'good';
+      else if (item.classList.contains('ms-tone-poor')) tone = 'poor';
+      return { lbl, val, pct, tone };
+    });
+
+    if (msItems.length > 0 && w >= 260) {
+      const toneColors = {
+        great: { val: '#38bdf8', fill: '#3b82f6' },
+        good:  { val: '#60a5fa', fill: '#3b82f6' },
+        fair:  { val: '#94a3b8', fill: '#64748b' },
+        poor:  { val: '#f87171', fill: '#ef4444' }
+      };
+      const padX = 11;
+      const padY = 7;
+      const colGap = 14;
+      const colW = Math.min(104, Math.max(70, Math.floor((w - 20 - padX * 2 - colGap * (msItems.length - 1)) / msItems.length)));
+      const boxW = padX * 2 + msItems.length * colW + (msItems.length - 1) * colGap;
+      const boxH = 42;
+      const boxX = 10;
+      const boxY = 40;
+
+      ctx.fillStyle = 'rgba(19, 23, 34, 0.84)';
+      ctx.fillRect(boxX, boxY, boxW, boxH);
+      ctx.strokeStyle = '#2a2e39';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(boxX, boxY, boxW, boxH);
+
+      msItems.forEach((it, idx) => {
+        const cx = boxX + padX + idx * (colW + colGap);
+        const colors = toneColors[it.tone] || toneColors.fair;
+
+        ctx.font = "500 9.5px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', sans-serif";
+        ctx.fillStyle = '#94a3b8';
+        ctx.textBaseline = 'top';
+        ctx.fillText(it.lbl, cx, boxY + padY, colW);
+
+        ctx.font = "700 11px 'JetBrains Mono', -apple-system, BlinkMacSystemFont, sans-serif";
+        ctx.fillStyle = colors.val;
+        ctx.fillText(it.val, cx, boxY + padY + 12, colW);
+
+        const trackY = boxY + boxH - 8;
+        const trackH = 3;
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.2)';
+        ctx.fillRect(cx, trackY, colW, trackH);
+        if (it.pct > 0) {
+          ctx.fillStyle = colors.fill;
+          ctx.fillRect(cx, trackY, Math.max(2, (colW * it.pct) / 100), trackH);
+        }
+      });
+    }
+  }
 
   // Subtle bottom-left watermark
   const stamp = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -12149,7 +12275,7 @@ window.addEventListener('keydown', e => {
   };
 
   // 1. Shortcut: Alt + W -> Toggle Main Watchlist
-  if (e.altKey && (e.key === 'w' || e.key === 'W' || e.code === 'KeyW' || e.keyCode === 87)) {
+  if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'w' || e.key === 'W' || e.code === 'KeyW' || e.keyCode === 87)) {
     e.preventDefault();
     e.stopPropagation();
     const sym = activeShortcutSym().toUpperCase().replace('.NS', '').trim();
@@ -12160,7 +12286,7 @@ window.addEventListener('keydown', e => {
   }
 
   // 1b. Shortcut: Alt + S -> Toggle Shortlist
-  if (e.altKey && (e.key === 's' || e.key === 'S' || e.code === 'KeyS' || e.keyCode === 83)) {
+  if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 's' || e.key === 'S' || e.code === 'KeyS' || e.keyCode === 83)) {
     e.preventDefault();
     e.stopPropagation();
     const sym = activeShortcutSym().toUpperCase().replace('.NS', '').trim();
@@ -12170,34 +12296,35 @@ window.addEventListener('keydown', e => {
     return;
   }
 
-  // Only handle navigation & typing when user is NOT typing in an input, textarea, select, or contenteditable
+  // Only handle chart shortcuts & typing when user is NOT typing in an input, textarea, select, or contenteditable
   const tag = (e.target && e.target.tagName) || '';
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable)) return;
+
+  // 1c. Drawing Tool Shortcuts: Alt + Key (Chart Studio or Sector Command Chart View)
+  if (e.altKey && !e.ctrlKey && !e.metaKey && (isMaxOpen || isSccChartActive) && typeof setDrawingTool === 'function') {
+    const drawKeyMap = {
+      t: { tool: 'trendline', label: 'Trend Line (Alt+T)' },
+      p: { tool: 'scale', label: 'Price Range (Alt+P)' },
+      r: { tool: 'ray_h', label: 'Horizontal Ray (Alt+R)' },
+      n: { tool: 'pricenote', label: 'Price Note (Alt+N)' },
+      a: { tool: 'ray', label: 'Arrow Ray (Alt+A)' },
+      c: { tool: 'curve', label: 'Curve (Alt+C)' }
+    };
+    const keyChar = (e.key || '').toLowerCase();
+    const codeChar = (e.code && e.code.startsWith('Key')) ? e.code.slice(3).toLowerCase() : '';
+    const match = drawKeyMap[keyChar] || drawKeyMap[codeChar];
+    if (match) {
+      e.preventDefault();
+      e.stopPropagation();
+      setDrawingTool(match.tool);
+      if (typeof showChartToast === 'function') showChartToast(`✏️ <b>${match.label}</b>`, '#38bdf8');
+      return;
+    }
+  }
+
   if (e.ctrlKey || e.metaKey || e.altKey) return;
 
-  // 2. Hotkey: 'W' -> Toggle Main Watchlist (as requested: 'W' Toggle Watch List)
-  if (e.key === 'w' || e.key === 'W') {
-    e.preventDefault();
-    e.stopPropagation();
-    const sym = activeShortcutSym().toUpperCase().replace('.NS', '').trim();
-    if (sym && typeof maxChartToggleMainWl === 'function') {
-      maxChartToggleMainWl(sym);
-    }
-    return;
-  }
-
-  // 2b. Hotkey: 'S' -> Toggle Shortlist (as requested: 'S' Toggle Shortlist)
-  if (e.key === 's' || e.key === 'S') {
-    e.preventDefault();
-    e.stopPropagation();
-    const sym = activeShortcutSym().toUpperCase().replace('.NS', '').trim();
-    if (sym && typeof maxChartToggleShortlist === 'function') {
-      maxChartToggleShortlist(sym);
-    }
-    return;
-  }
-
-  // 3. Universal Navigation: Space / Shift+Space / ArrowDown / ArrowUp / ArrowRight / ArrowLeft / PageDown / PageUp
+  // 2. Universal Navigation: Space / Shift+Space / ArrowDown / ArrowUp / ArrowRight / ArrowLeft / PageDown / PageUp
   const isNextKey = e.key === 'ArrowDown' || e.key === 'ArrowRight' || (e.code === 'Space' && !e.shiftKey) || e.key === ' ' || e.key === 'PageDown';
   const isPrevKey = e.key === 'ArrowUp' || e.key === 'ArrowLeft' || (e.code === 'Space' && e.shiftKey) || e.key === 'PageUp';
 
@@ -12218,28 +12345,10 @@ window.addEventListener('keydown', e => {
     }
   }
 
-  // 3b. Drawing Tool Shortcuts (Chart Studio or Sector Command Chart View)
-  if ((isMaxOpen || isSccChartActive) && typeof setDrawingTool === 'function') {
-    const drawKeyMap = {
-      t: { tool: 'trendline', label: 'Trend Line (T)' },
-      p: { tool: 'scale', label: 'Price Range (P)' },
-      r: { tool: 'ray_h', label: 'Horizontal Ray (R)' },
-      n: { tool: 'pricenote', label: 'Price Note (N)' },
-      a: { tool: 'ray', label: 'Arrow Ray (A)' },
-      c: { tool: 'curve', label: 'Curve (C)' }
-    };
-    const match = drawKeyMap[(e.key || '').toLowerCase()];
-    if (match) {
-      e.preventDefault();
-      e.stopPropagation();
-      setDrawingTool(match.tool);
-      if (typeof showChartToast === 'function') showChartToast(`✏️ <b>${match.label}</b>`, '#38bdf8');
-      return;
-    }
-  }
-
   // Only handle typing when chart studio is open
   if (!isMaxOpen) return;
+  const csOverlay = document.getElementById('mradar-cs-overlay');
+  if (csOverlay && csOverlay.style.display !== 'none') return;
 
   // 4. Typing numbers (0-9) -> Change interval (TV Quick Interval Switcher)
   if (e.key && e.key.length === 1 && /^[0-9]$/.test(e.key)) {
