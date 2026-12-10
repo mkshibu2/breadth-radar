@@ -1,116 +1,116 @@
 {
   "scan_date": "2026-12-10",
-  "scan_time": "10 Dec 2026  06:38 AM",
+  "scan_time": "10 Dec 2026  05:05 PM",
   "total_scanned": 504,
   "sectors": [
     {
       "sector": "NBFCs & Finance",
       "universe": 72,
       "vcp_count": 3,
-      "a20_pct": 45,
-      "a50_pct": 54,
-      "a200_pct": 41
+      "a20_pct": 36,
+      "a50_pct": 50,
+      "a200_pct": 40
     },
     {
       "sector": "Diversified",
       "universe": 5,
       "vcp_count": 0,
-      "a20_pct": 60,
+      "a20_pct": 80,
       "a50_pct": 60,
       "a200_pct": 20
     },
     {
       "sector": "Capital Goods",
       "universe": 36,
-      "vcp_count": 3,
-      "a20_pct": 44,
+      "vcp_count": 1,
+      "a20_pct": 41,
       "a50_pct": 36,
-      "a200_pct": 36
+      "a200_pct": 47
     },
     {
       "sector": "Construction Materials",
       "universe": 10,
       "vcp_count": 0,
-      "a20_pct": 20,
-      "a50_pct": 70,
-      "a200_pct": 30
+      "a20_pct": 10,
+      "a50_pct": 40,
+      "a200_pct": 20
     },
     {
       "sector": "Power",
       "universe": 21,
       "vcp_count": 0,
-      "a20_pct": 28,
-      "a50_pct": 23,
+      "a20_pct": 14,
+      "a50_pct": 14,
       "a200_pct": 14
     },
     {
       "sector": "Metals & Mining",
       "universe": 29,
-      "vcp_count": 1,
-      "a20_pct": 41,
-      "a50_pct": 41,
-      "a200_pct": 24
+      "vcp_count": 2,
+      "a20_pct": 31,
+      "a50_pct": 34,
+      "a200_pct": 17
     },
     {
       "sector": "Banks",
       "universe": 26,
       "vcp_count": 2,
-      "a20_pct": 65,
-      "a50_pct": 76,
+      "a20_pct": 69,
+      "a50_pct": 80,
       "a200_pct": 76
     },
     {
       "sector": "Fast Moving Consumer Goods",
       "universe": 28,
-      "vcp_count": 1,
-      "a20_pct": 75,
-      "a50_pct": 85,
+      "vcp_count": 0,
+      "a20_pct": 50,
+      "a50_pct": 78,
       "a200_pct": 42
     },
     {
       "sector": "Specialty Chemicals",
       "universe": 20,
-      "vcp_count": 3,
-      "a20_pct": 75,
+      "vcp_count": 2,
+      "a20_pct": 55,
       "a50_pct": 65,
-      "a200_pct": 60
+      "a200_pct": 50
     },
     {
       "sector": "Pharma",
       "universe": 37,
       "vcp_count": 7,
-      "a20_pct": 75,
-      "a50_pct": 78,
-      "a200_pct": 78
+      "a20_pct": 72,
+      "a50_pct": 75,
+      "a200_pct": 75
     },
     {
       "sector": "Realty",
       "universe": 12,
-      "vcp_count": 0,
-      "a20_pct": 83,
+      "vcp_count": 1,
+      "a20_pct": 50,
       "a50_pct": 91,
       "a200_pct": 75
     },
     {
       "sector": "Oil Gas & Consumable Fuels",
       "universe": 19,
-      "vcp_count": 2,
-      "a20_pct": 57,
-      "a50_pct": 57,
-      "a200_pct": 52
+      "vcp_count": 1,
+      "a20_pct": 47,
+      "a50_pct": 52,
+      "a200_pct": 47
     },
     {
       "sector": "Consumer Services",
       "universe": 22,
-      "vcp_count": 0,
-      "a20_pct": 59,
-      "a50_pct": 63,
+      "vcp_count": 3,
+      "a20_pct": 54,
+      "a50_pct": 59,
       "a200_pct": 68
     },
     {
       "sector": "Textiles",
       "universe": 7,
-      "vcp_count": 0,
+      "vcp_count": 1,
       "a20_pct": 85,
       "a50_pct": 85,
       "a200_pct": 42
@@ -119,7 +119,7 @@
       "sector": "Information Technology",
       "universe": 26,
       "vcp_count": 2,
-      "a20_pct": 69,
+      "a20_pct": 65,
       "a50_pct": 61,
       "a200_pct": 65
     },
@@ -127,72 +127,72 @@
       "sector": "Construction",
       "universe": 10,
       "vcp_count": 0,
-      "a20_pct": 30,
-      "a50_pct": 40,
+      "a20_pct": 20,
+      "a50_pct": 20,
       "a200_pct": 30
     },
     {
       "sector": "Media Entertainment & Publication",
       "universe": 5,
       "vcp_count": 1,
-      "a20_pct": 40,
-      "a50_pct": 80,
+      "a20_pct": 20,
+      "a50_pct": 60,
       "a200_pct": 80
     },
     {
       "sector": "Automobile and Auto Components",
       "universe": 38,
       "vcp_count": 3,
-      "a20_pct": 63,
+      "a20_pct": 52,
       "a50_pct": 65,
-      "a200_pct": 47
+      "a200_pct": 55
     },
     {
       "sector": "Consumer Durables",
       "universe": 15,
       "vcp_count": 1,
       "a20_pct": 53,
-      "a50_pct": 60,
+      "a50_pct": 53,
       "a200_pct": 46
     },
     {
       "sector": "Hospitals & Healthcare",
       "universe": 11,
-      "vcp_count": 1,
-      "a20_pct": 90,
+      "vcp_count": 0,
+      "a20_pct": 81,
       "a50_pct": 90,
       "a200_pct": 81
     },
     {
       "sector": "Services",
       "universe": 15,
-      "vcp_count": 2,
-      "a20_pct": 73,
-      "a50_pct": 73,
+      "vcp_count": 1,
+      "a20_pct": 60,
+      "a50_pct": 66,
       "a200_pct": 60
     },
     {
       "sector": "Agrochemicals & Fertilizers",
       "universe": 8,
       "vcp_count": 0,
-      "a20_pct": 62,
+      "a20_pct": 25,
       "a50_pct": 37,
       "a200_pct": 25
     },
     {
       "sector": "Defense",
       "universe": 8,
-      "vcp_count": 0,
+      "vcp_count": 1,
       "a20_pct": 87,
-      "a50_pct": 87,
-      "a200_pct": 37
+      "a50_pct": 75,
+      "a200_pct": 50
     },
     {
       "sector": "Telecommunication",
       "universe": 7,
       "vcp_count": 0,
-      "a20_pct": 28,
-      "a50_pct": 57,
+      "a20_pct": 14,
+      "a50_pct": 42,
       "a200_pct": 28
     },
     {
@@ -209,16 +209,16 @@
       "sector": "Finance-Investment Mgmt IN",
       "universe": 14,
       "vcp_count": 1,
-      "a20_pct": 57,
+      "a20_pct": 64,
       "a50_pct": 64,
-      "a200_pct": 57,
+      "a200_pct": 64,
       "parent_sector": "NBFCs & Finance"
     },
     {
       "sector": "Diversified Operations IN",
       "universe": 5,
       "vcp_count": 0,
-      "a20_pct": 60,
+      "a20_pct": 80,
       "a50_pct": 60,
       "a200_pct": 20,
       "parent_sector": "Diversified"
@@ -227,26 +227,26 @@
       "sector": "Electrical-Power/Equipmt IN",
       "universe": 15,
       "vcp_count": 0,
-      "a20_pct": 60,
-      "a50_pct": 40,
-      "a200_pct": 33,
+      "a20_pct": 46,
+      "a50_pct": 33,
+      "a200_pct": 46,
       "parent_sector": "Capital Goods"
     },
     {
       "sector": "Bldg-Cement/Concrt/Ag IN",
       "universe": 10,
       "vcp_count": 0,
-      "a20_pct": 20,
-      "a50_pct": 70,
-      "a200_pct": 30,
+      "a20_pct": 10,
+      "a50_pct": 40,
+      "a200_pct": 20,
       "parent_sector": "Construction Materials"
     },
     {
       "sector": "Energy-Solar IN",
       "universe": 3,
       "vcp_count": 0,
-      "a20_pct": 66,
-      "a50_pct": 33,
+      "a20_pct": 33,
+      "a50_pct": 0,
       "a200_pct": 33,
       "parent_sector": "Power"
     },
@@ -256,24 +256,24 @@
       "vcp_count": 0,
       "a20_pct": 33,
       "a50_pct": 33,
-      "a200_pct": 33,
+      "a200_pct": 0,
       "parent_sector": "Metals & Mining"
     },
     {
       "sector": "Steel-Producers IN",
       "universe": 16,
-      "vcp_count": 1,
-      "a20_pct": 37,
-      "a50_pct": 43,
-      "a200_pct": 37,
+      "vcp_count": 2,
+      "a20_pct": 31,
+      "a50_pct": 37,
+      "a200_pct": 31,
       "parent_sector": "Metals & Mining"
     },
     {
       "sector": "Banks-Money Center IN",
       "universe": 26,
       "vcp_count": 2,
-      "a20_pct": 65,
-      "a50_pct": 76,
+      "a20_pct": 69,
+      "a50_pct": 80,
       "a200_pct": 76,
       "parent_sector": "Banks"
     },
@@ -281,8 +281,8 @@
       "sector": "Food-Packaged IN",
       "universe": 5,
       "vcp_count": 0,
-      "a20_pct": 60,
-      "a50_pct": 80,
+      "a20_pct": 40,
+      "a50_pct": 60,
       "a200_pct": 20,
       "parent_sector": "Fast Moving Consumer Goods"
     },
@@ -290,7 +290,7 @@
       "sector": "Finance-Mrtg&Rel Svc IN",
       "universe": 2,
       "vcp_count": 0,
-      "a20_pct": 0,
+      "a20_pct": 50,
       "a50_pct": 0,
       "a200_pct": 0,
       "parent_sector": "NBFCs & Finance"
@@ -298,17 +298,17 @@
     {
       "sector": "Chemicals-Specialty IN",
       "universe": 17,
-      "vcp_count": 3,
-      "a20_pct": 82,
+      "vcp_count": 2,
+      "a20_pct": 64,
       "a50_pct": 64,
-      "a200_pct": 64,
+      "a200_pct": 52,
       "parent_sector": "Specialty Chemicals"
     },
     {
       "sector": "Finance-Consumer Loans IN",
       "universe": 23,
       "vcp_count": 0,
-      "a20_pct": 26,
+      "a20_pct": 21,
       "a50_pct": 34,
       "a200_pct": 26,
       "parent_sector": "NBFCs & Finance"
@@ -325,7 +325,7 @@
     {
       "sector": "Machinery-Constr/Mining IN",
       "universe": 3,
-      "vcp_count": 2,
+      "vcp_count": 1,
       "a20_pct": 66,
       "a50_pct": 66,
       "a200_pct": 66,
@@ -335,8 +335,8 @@
       "sector": "Utility-Electric Power IN",
       "universe": 10,
       "vcp_count": 0,
-      "a20_pct": 20,
-      "a50_pct": 20,
+      "a20_pct": 0,
+      "a50_pct": 10,
       "a200_pct": 0,
       "parent_sector": "Power"
     },
@@ -361,8 +361,8 @@
     {
       "sector": "Real Estate Dvlpmt/Ops IN",
       "universe": 10,
-      "vcp_count": 0,
-      "a20_pct": 80,
+      "vcp_count": 1,
+      "a20_pct": 50,
       "a50_pct": 90,
       "a200_pct": 80,
       "parent_sector": "Realty"
@@ -380,7 +380,7 @@
       "sector": "Insurance-Brokers IN",
       "universe": 4,
       "vcp_count": 0,
-      "a20_pct": 75,
+      "a20_pct": 25,
       "a50_pct": 75,
       "a200_pct": 50,
       "parent_sector": "NBFCs & Finance"
@@ -389,7 +389,7 @@
       "sector": "Retail-Department Stores IN",
       "universe": 2,
       "vcp_count": 0,
-      "a20_pct": 50,
+      "a20_pct": 0,
       "a50_pct": 50,
       "a200_pct": 50,
       "parent_sector": "Consumer Services"
@@ -397,7 +397,7 @@
     {
       "sector": "Apparel-Clothing Mfg IN",
       "universe": 7,
-      "vcp_count": 0,
+      "vcp_count": 1,
       "a20_pct": 85,
       "a50_pct": 85,
       "a200_pct": 42,
@@ -407,7 +407,7 @@
       "sector": "Finance-Property Reit IN",
       "universe": 1,
       "vcp_count": 0,
-      "a20_pct": 100,
+      "a20_pct": 0,
       "a50_pct": 100,
       "a200_pct": 0,
       "parent_sector": "Realty"
@@ -424,7 +424,7 @@
     {
       "sector": "Oil&Gas-Transprt/Pipelne IN",
       "universe": 3,
-      "vcp_count": 2,
+      "vcp_count": 1,
       "a20_pct": 100,
       "a50_pct": 100,
       "a200_pct": 100,
@@ -434,8 +434,8 @@
       "sector": "Bldg-Heavy Construction IN",
       "universe": 10,
       "vcp_count": 0,
-      "a20_pct": 30,
-      "a50_pct": 40,
+      "a20_pct": 20,
+      "a50_pct": 20,
       "a200_pct": 30,
       "parent_sector": "Construction"
     },
@@ -443,7 +443,7 @@
       "sector": "Comml Svcs-Advertising IN",
       "universe": 1,
       "vcp_count": 0,
-      "a20_pct": 100,
+      "a20_pct": 0,
       "a50_pct": 100,
       "a200_pct": 100,
       "parent_sector": "Media Entertainment & Publication"
@@ -452,7 +452,7 @@
       "sector": "Medical-Generic Drugs IN",
       "universe": 14,
       "vcp_count": 4,
-      "a20_pct": 85,
+      "a20_pct": 78,
       "a50_pct": 78,
       "a200_pct": 85,
       "parent_sector": "Pharma"
@@ -460,8 +460,8 @@
     {
       "sector": "Beverages-Alcoholic IN",
       "universe": 4,
-      "vcp_count": 1,
-      "a20_pct": 100,
+      "vcp_count": 0,
+      "a20_pct": 75,
       "a50_pct": 100,
       "a200_pct": 75,
       "parent_sector": "Fast Moving Consumer Goods"
@@ -470,9 +470,9 @@
       "sector": "Auto/Truck-Original Eqp IN",
       "universe": 16,
       "vcp_count": 2,
-      "a20_pct": 62,
+      "a20_pct": 56,
       "a50_pct": 75,
-      "a200_pct": 50,
+      "a200_pct": 62,
       "parent_sector": "Automobile and Auto Components"
     },
     {
@@ -480,7 +480,7 @@
       "universe": 5,
       "vcp_count": 0,
       "a20_pct": 60,
-      "a50_pct": 60,
+      "a50_pct": 40,
       "a200_pct": 20,
       "parent_sector": "Consumer Durables"
     },
@@ -496,8 +496,8 @@
     {
       "sector": "Medical-Hospitals IN",
       "universe": 8,
-      "vcp_count": 1,
-      "a20_pct": 100,
+      "vcp_count": 0,
+      "a20_pct": 87,
       "a50_pct": 100,
       "a200_pct": 87,
       "parent_sector": "Hospitals & Healthcare"
@@ -508,14 +508,14 @@
       "vcp_count": 0,
       "a20_pct": 80,
       "a50_pct": 100,
-      "a200_pct": 40,
+      "a200_pct": 60,
       "parent_sector": "Automobile and Auto Components"
     },
     {
       "sector": "Auto Manufacturers IN",
       "universe": 14,
       "vcp_count": 1,
-      "a20_pct": 50,
+      "a20_pct": 42,
       "a50_pct": 50,
       "a200_pct": 50,
       "parent_sector": "Automobile and Auto Components"
@@ -541,9 +541,9 @@
     {
       "sector": "Finance-Invest Bnk/Bkrs IN",
       "universe": 5,
-      "vcp_count": 0,
-      "a20_pct": 80,
-      "a50_pct": 80,
+      "vcp_count": 1,
+      "a20_pct": 40,
+      "a50_pct": 60,
       "a200_pct": 80,
       "parent_sector": "NBFCs & Finance"
     },
@@ -551,7 +551,7 @@
       "sector": "Retail-Super/Mini Mkts IN",
       "universe": 2,
       "vcp_count": 0,
-      "a20_pct": 0,
+      "a20_pct": 50,
       "a50_pct": 50,
       "a200_pct": 0,
       "parent_sector": "Consumer Services"
@@ -560,7 +560,7 @@
       "sector": "Comml Svcs-Outsourcing IN",
       "universe": 5,
       "vcp_count": 1,
-      "a20_pct": 100,
+      "a20_pct": 80,
       "a50_pct": 100,
       "a200_pct": 80,
       "parent_sector": "Services"
@@ -569,8 +569,8 @@
       "sector": "Financial Svcs-Specialty IN",
       "universe": 9,
       "vcp_count": 1,
-      "a20_pct": 33,
-      "a50_pct": 55,
+      "a20_pct": 55,
+      "a50_pct": 44,
       "a200_pct": 44,
       "parent_sector": "NBFCs & Finance"
     },
@@ -587,7 +587,7 @@
       "sector": "Chemicals-Agricultural IN",
       "universe": 8,
       "vcp_count": 0,
-      "a20_pct": 62,
+      "a20_pct": 25,
       "a50_pct": 37,
       "a200_pct": 25,
       "parent_sector": "Agrochemicals & Fertilizers"
@@ -595,19 +595,19 @@
     {
       "sector": "Aerospace/Defense IN",
       "universe": 5,
-      "vcp_count": 0,
+      "vcp_count": 1,
       "a20_pct": 100,
       "a50_pct": 100,
-      "a200_pct": 60,
+      "a200_pct": 80,
       "parent_sector": "Defense"
     },
     {
       "sector": "Machinery-Gen Industrial IN",
       "universe": 7,
-      "vcp_count": 1,
-      "a20_pct": 28,
-      "a50_pct": 28,
-      "a200_pct": 28,
+      "vcp_count": 0,
+      "a20_pct": 42,
+      "a50_pct": 42,
+      "a200_pct": 57,
       "parent_sector": "Capital Goods"
     },
     {
@@ -615,7 +615,7 @@
       "universe": 7,
       "vcp_count": 0,
       "a20_pct": 57,
-      "a50_pct": 57,
+      "a50_pct": 42,
       "a200_pct": 71,
       "parent_sector": "Oil Gas & Consumable Fuels"
     },
@@ -641,7 +641,7 @@
       "sector": "Transportation-Logistics IN",
       "universe": 3,
       "vcp_count": 0,
-      "a20_pct": 66,
+      "a20_pct": 33,
       "a50_pct": 66,
       "a200_pct": 33,
       "parent_sector": "Services"
@@ -668,8 +668,8 @@
       "sector": "Food-Misc Preparation IN",
       "universe": 5,
       "vcp_count": 0,
-      "a20_pct": 60,
-      "a50_pct": 60,
+      "a20_pct": 40,
+      "a50_pct": 80,
       "a200_pct": 20,
       "parent_sector": "Fast Moving Consumer Goods"
     },
@@ -686,7 +686,7 @@
       "sector": "Food-Grain & Related IN",
       "universe": 1,
       "vcp_count": 0,
-      "a20_pct": 100,
+      "a20_pct": 0,
       "a50_pct": 100,
       "a200_pct": 0,
       "parent_sector": "Fast Moving Consumer Goods"
@@ -695,7 +695,7 @@
       "sector": "Comp Sftwr-Spec Enterprs IN",
       "universe": 2,
       "vcp_count": 0,
-      "a20_pct": 50,
+      "a20_pct": 0,
       "a50_pct": 0,
       "a200_pct": 0,
       "parent_sector": "Information Technology"
@@ -713,16 +713,16 @@
       "sector": "Insurance-Life IN",
       "universe": 4,
       "vcp_count": 0,
-      "a20_pct": 100,
+      "a20_pct": 25,
       "a50_pct": 75,
-      "a200_pct": 50,
+      "a200_pct": 25,
       "parent_sector": "NBFCs & Finance"
     },
     {
       "sector": "Retail-Internet IN",
       "universe": 4,
-      "vcp_count": 0,
-      "a20_pct": 25,
+      "vcp_count": 1,
+      "a20_pct": 75,
       "a50_pct": 25,
       "a200_pct": 50,
       "parent_sector": "Consumer Services"
@@ -730,7 +730,7 @@
     {
       "sector": "Leisure-Lodging IN",
       "universe": 6,
-      "vcp_count": 0,
+      "vcp_count": 1,
       "a20_pct": 100,
       "a50_pct": 100,
       "a200_pct": 100,
@@ -750,7 +750,7 @@
       "universe": 3,
       "vcp_count": 0,
       "a20_pct": 66,
-      "a50_pct": 66,
+      "a50_pct": 33,
       "a200_pct": 0,
       "parent_sector": "Defense"
     },
@@ -758,8 +758,8 @@
       "sector": "Cosmetics/Personal Care IN",
       "universe": 9,
       "vcp_count": 0,
-      "a20_pct": 77,
-      "a50_pct": 100,
+      "a20_pct": 55,
+      "a50_pct": 88,
       "a200_pct": 55,
       "parent_sector": "Fast Moving Consumer Goods"
     },
@@ -776,7 +776,7 @@
       "sector": "Trucks & Parts-Hvy Duty IN",
       "universe": 1,
       "vcp_count": 0,
-      "a20_pct": 100,
+      "a20_pct": 0,
       "a50_pct": 0,
       "a200_pct": 0,
       "parent_sector": "Automobile and Auto Components"
@@ -785,8 +785,8 @@
       "sector": "Retail-Restaurants IN",
       "universe": 3,
       "vcp_count": 0,
-      "a20_pct": 66,
-      "a50_pct": 66,
+      "a20_pct": 0,
+      "a50_pct": 33,
       "a200_pct": 66,
       "parent_sector": "Consumer Services"
     },
@@ -839,7 +839,7 @@
       "sector": "Insurance-Diversified IN",
       "universe": 3,
       "vcp_count": 0,
-      "a20_pct": 66,
+      "a20_pct": 33,
       "a50_pct": 66,
       "a200_pct": 33,
       "parent_sector": "NBFCs & Finance"
@@ -868,15 +868,15 @@
       "vcp_count": 0,
       "a20_pct": 0,
       "a50_pct": 0,
-      "a200_pct": 0,
+      "a200_pct": 50,
       "parent_sector": "Information Technology"
     },
     {
       "sector": "Metal Proc & Fabrication IN",
       "universe": 3,
       "vcp_count": 0,
-      "a20_pct": 100,
-      "a50_pct": 66,
+      "a20_pct": 33,
+      "a50_pct": 33,
       "a200_pct": 0,
       "parent_sector": "Metals & Mining"
     },
@@ -903,7 +903,7 @@
       "universe": 1,
       "vcp_count": 0,
       "a20_pct": 0,
-      "a50_pct": 100,
+      "a50_pct": 0,
       "a200_pct": 0,
       "parent_sector": "Telecommunication"
     },
@@ -928,7 +928,7 @@
     {
       "sector": "Comml Svcs-Consulting IN",
       "universe": 2,
-      "vcp_count": 1,
+      "vcp_count": 0,
       "a20_pct": 100,
       "a50_pct": 100,
       "a200_pct": 100,
@@ -948,7 +948,7 @@
       "universe": 2,
       "vcp_count": 0,
       "a20_pct": 0,
-      "a50_pct": 50,
+      "a50_pct": 0,
       "a200_pct": 50,
       "parent_sector": "Services"
     },
@@ -974,7 +974,7 @@
       "sector": "Retail-Specialty IN",
       "universe": 1,
       "vcp_count": 0,
-      "a20_pct": 100,
+      "a20_pct": 0,
       "a50_pct": 100,
       "a200_pct": 100,
       "parent_sector": "Consumer Services"
@@ -1001,7 +1001,7 @@
       "sector": "Auto/Truck-Replace Parts IN",
       "universe": 1,
       "vcp_count": 0,
-      "a20_pct": 100,
+      "a20_pct": 0,
       "a50_pct": 100,
       "a200_pct": 100,
       "parent_sector": "Automobile and Auto Components"
@@ -1018,7 +1018,7 @@
     {
       "sector": "Insurance-Acc & Health IN",
       "universe": 2,
-      "vcp_count": 1,
+      "vcp_count": 0,
       "a20_pct": 50,
       "a50_pct": 50,
       "a200_pct": 50,
@@ -1028,7 +1028,7 @@
       "sector": "Oil&Gas-Intl Expl&Prod IN",
       "universe": 2,
       "vcp_count": 0,
-      "a20_pct": 100,
+      "a20_pct": 0,
       "a50_pct": 50,
       "a200_pct": 0,
       "parent_sector": "Oil Gas & Consumable Fuels"
@@ -1039,14 +1039,14 @@
       "vcp_count": 0,
       "a20_pct": 50,
       "a50_pct": 50,
-      "a200_pct": 100,
+      "a200_pct": 50,
       "parent_sector": "Information Technology"
     },
     {
       "sector": "Chemicals-Plastics IN",
       "universe": 2,
       "vcp_count": 0,
-      "a20_pct": 50,
+      "a20_pct": 0,
       "a50_pct": 50,
       "a200_pct": 50,
       "parent_sector": "Specialty Chemicals"
@@ -1063,7 +1063,7 @@
     {
       "sector": "Consumer Svcs-Education IN",
       "universe": 1,
-      "vcp_count": 0,
+      "vcp_count": 1,
       "a20_pct": 100,
       "a50_pct": 100,
       "a200_pct": 100,
@@ -1073,9 +1073,9 @@
       "sector": "Finance-Crdtcard/Pmtpr IN",
       "universe": 2,
       "vcp_count": 0,
-      "a20_pct": 100,
-      "a50_pct": 100,
-      "a200_pct": 50,
+      "a20_pct": 0,
+      "a50_pct": 50,
+      "a200_pct": 0,
       "parent_sector": "NBFCs & Finance"
     },
     {
@@ -1083,8 +1083,8 @@
       "universe": 1,
       "vcp_count": 0,
       "a20_pct": 0,
-      "a50_pct": 100,
-      "a200_pct": 100,
+      "a50_pct": 0,
+      "a200_pct": 0,
       "parent_sector": "Pharma"
     },
     {
@@ -1102,7 +1102,7 @@
       "vcp_count": 0,
       "a20_pct": 0,
       "a50_pct": 100,
-      "a200_pct": 100,
+      "a200_pct": 0,
       "parent_sector": "Oil Gas & Consumable Fuels"
     },
     {
@@ -1119,7 +1119,7 @@
       "universe": 2,
       "vcp_count": 0,
       "a20_pct": 0,
-      "a50_pct": 50,
+      "a50_pct": 0,
       "a200_pct": 50,
       "parent_sector": "Media Entertainment & Publication"
     },
@@ -1145,7 +1145,7 @@
       "sector": "Telecom Svcs-Integrated IN",
       "universe": 2,
       "vcp_count": 0,
-      "a20_pct": 50,
+      "a20_pct": 0,
       "a50_pct": 50,
       "a200_pct": 50,
       "parent_sector": "Telecommunication"
@@ -1154,8 +1154,8 @@
       "sector": "Beverages-Non-Alcoholic IN",
       "universe": 2,
       "vcp_count": 0,
-      "a20_pct": 100,
-      "a50_pct": 100,
+      "a20_pct": 50,
+      "a50_pct": 50,
       "a200_pct": 50,
       "parent_sector": "Fast Moving Consumer Goods"
     },
@@ -62027,97 +62027,97 @@
         "NBFCs & Finance": {
           "universe": 72,
           "vcp_count": 3,
-          "a20_pct": 45,
-          "a50_pct": 54,
-          "a200_pct": 41
+          "a20_pct": 36,
+          "a50_pct": 50,
+          "a200_pct": 40
         },
         "Diversified": {
           "universe": 5,
           "vcp_count": 0,
-          "a20_pct": 60,
+          "a20_pct": 80,
           "a50_pct": 60,
           "a200_pct": 20
         },
         "Capital Goods": {
           "universe": 36,
-          "vcp_count": 3,
-          "a20_pct": 44,
+          "vcp_count": 1,
+          "a20_pct": 41,
           "a50_pct": 36,
-          "a200_pct": 36
+          "a200_pct": 47
         },
         "Construction Materials": {
           "universe": 10,
           "vcp_count": 0,
-          "a20_pct": 20,
-          "a50_pct": 70,
-          "a200_pct": 30
+          "a20_pct": 10,
+          "a50_pct": 40,
+          "a200_pct": 20
         },
         "Power": {
           "universe": 21,
           "vcp_count": 0,
-          "a20_pct": 28,
-          "a50_pct": 23,
+          "a20_pct": 14,
+          "a50_pct": 14,
           "a200_pct": 14
         },
         "Metals & Mining": {
           "universe": 29,
-          "vcp_count": 1,
-          "a20_pct": 41,
-          "a50_pct": 41,
-          "a200_pct": 24
+          "vcp_count": 2,
+          "a20_pct": 31,
+          "a50_pct": 34,
+          "a200_pct": 17
         },
         "Banks": {
           "universe": 26,
           "vcp_count": 2,
-          "a20_pct": 65,
-          "a50_pct": 76,
+          "a20_pct": 69,
+          "a50_pct": 80,
           "a200_pct": 76
         },
         "Fast Moving Consumer Goods": {
           "universe": 28,
-          "vcp_count": 1,
-          "a20_pct": 75,
-          "a50_pct": 85,
+          "vcp_count": 0,
+          "a20_pct": 50,
+          "a50_pct": 78,
           "a200_pct": 42
         },
         "Specialty Chemicals": {
           "universe": 20,
-          "vcp_count": 3,
-          "a20_pct": 75,
+          "vcp_count": 2,
+          "a20_pct": 55,
           "a50_pct": 65,
-          "a200_pct": 60
+          "a200_pct": 50
         },
         "Pharma": {
           "universe": 37,
           "vcp_count": 7,
-          "a20_pct": 75,
-          "a50_pct": 78,
-          "a200_pct": 78
+          "a20_pct": 72,
+          "a50_pct": 75,
+          "a200_pct": 75
         },
         "Realty": {
           "universe": 12,
-          "vcp_count": 0,
-          "a20_pct": 83,
+          "vcp_count": 1,
+          "a20_pct": 50,
           "a50_pct": 91,
           "a200_pct": 75
         },
         "Oil Gas & Consumable Fuels": {
           "universe": 19,
-          "vcp_count": 2,
-          "a20_pct": 57,
-          "a50_pct": 57,
-          "a200_pct": 52
+          "vcp_count": 1,
+          "a20_pct": 47,
+          "a50_pct": 52,
+          "a200_pct": 47
         },
         "Consumer Services": {
           "universe": 22,
-          "vcp_count": 0,
-          "a20_pct": 59,
-          "a50_pct": 63,
+          "vcp_count": 3,
+          "a20_pct": 54,
+          "a50_pct": 59,
           "a200_pct": 68
         },
         "Textiles": {
           "universe": 7,
-          "vcp_count": 0,
+          "vcp_count": 1,
           "a20_pct": 85,
           "a50_pct": 85,
           "a200_pct": 42
@@ -62125,71 +62125,71 @@
         "Information Technology": {
           "universe": 26,
           "vcp_count": 2,
-          "a20_pct": 69,
+          "a20_pct": 65,
           "a50_pct": 61,
           "a200_pct": 65
         },
         "Construction": {
           "universe": 10,
           "vcp_count": 0,
-          "a20_pct": 30,
-          "a50_pct": 40,
+          "a20_pct": 20,
+          "a50_pct": 20,
           "a200_pct": 30
         },
         "Media Entertainment & Publication": {
           "universe": 5,
           "vcp_count": 1,
-          "a20_pct": 40,
-          "a50_pct": 80,
+          "a20_pct": 20,
+          "a50_pct": 60,
           "a200_pct": 80
         },
         "Automobile and Auto Components": {
           "universe": 38,
           "vcp_count": 3,
-          "a20_pct": 63,
+          "a20_pct": 52,
           "a50_pct": 65,
-          "a200_pct": 47
+          "a200_pct": 55
         },
         "Consumer Durables": {
           "universe": 15,
           "vcp_count": 1,
           "a20_pct": 53,
-          "a50_pct": 60,
+          "a50_pct": 53,
           "a200_pct": 46
         },
         "Hospitals & Healthcare": {
           "universe": 11,
-          "vcp_count": 1,
-          "a20_pct": 90,
+          "vcp_count": 0,
+          "a20_pct": 81,
           "a50_pct": 90,
           "a200_pct": 81
         },
         "Services": {
           "universe": 15,
-          "vcp_count": 2,
-          "a20_pct": 73,
-          "a50_pct": 73,
+          "vcp_count": 1,
+          "a20_pct": 60,
+          "a50_pct": 66,
           "a200_pct": 60
         },
         "Agrochemicals & Fertilizers": {
           "universe": 8,
           "vcp_count": 0,
-          "a20_pct": 62,
+          "a20_pct": 25,
           "a50_pct": 37,
           "a200_pct": 25
         },
         "Defense": {
           "universe": 8,
-          "vcp_count": 0,
+          "vcp_count": 1,
           "a20_pct": 87,
-          "a50_pct": 87,
-          "a200_pct": 37
+          "a50_pct": 75,
+          "a200_pct": 50
         },
         "Telecommunication": {
           "universe": 7,
           "vcp_count": 0,
-          "a20_pct": 28,
-          "a50_pct": 57,
+          "a20_pct": 14,
+          "a50_pct": 42,
           "a200_pct": 28
         },
         "Railways": {
@@ -62204,15 +62204,15 @@
         "Finance-Investment Mgmt IN": {
           "universe": 14,
           "vcp_count": 1,
-          "a20_pct": 57,
+          "a20_pct": 64,
           "a50_pct": 64,
-          "a200_pct": 57,
+          "a200_pct": 64,
           "parent_sector": "NBFCs & Finance"
         },
         "Diversified Operations IN": {
           "universe": 5,
           "vcp_count": 0,
-          "a20_pct": 60,
+          "a20_pct": 80,
           "a50_pct": 60,
           "a200_pct": 20,
           "parent_sector": "Diversified"
@@ -62220,24 +62220,24 @@
         "Electrical-Power/Equipmt IN": {
           "universe": 15,
           "vcp_count": 0,
-          "a20_pct": 60,
-          "a50_pct": 40,
-          "a200_pct": 33,
+          "a20_pct": 46,
+          "a50_pct": 33,
+          "a200_pct": 46,
           "parent_sector": "Capital Goods"
         },
         "Bldg-Cement/Concrt/Ag IN": {
           "universe": 10,
           "vcp_count": 0,
-          "a20_pct": 20,
-          "a50_pct": 70,
-          "a200_pct": 30,
+          "a20_pct": 10,
+          "a50_pct": 40,
+          "a200_pct": 20,
           "parent_sector": "Construction Materials"
         },
         "Energy-Solar IN": {
           "universe": 3,
           "vcp_count": 0,
-          "a20_pct": 66,
-          "a50_pct": 33,
+          "a20_pct": 33,
+          "a50_pct": 0,
           "a200_pct": 33,
           "parent_sector": "Power"
         },
@@ -62246,53 +62246,53 @@
           "vcp_count": 0,
           "a20_pct": 33,
           "a50_pct": 33,
-          "a200_pct": 33,
+          "a200_pct": 0,
           "parent_sector": "Metals & Mining"
         },
         "Steel-Producers IN": {
           "universe": 16,
-          "vcp_count": 1,
-          "a20_pct": 37,
-          "a50_pct": 43,
-          "a200_pct": 37,
+          "vcp_count": 2,
+          "a20_pct": 31,
+          "a50_pct": 37,
+          "a200_pct": 31,
           "parent_sector": "Metals & Mining"
         },
         "Banks-Money Center IN": {
           "universe": 26,
           "vcp_count": 2,
-          "a20_pct": 65,
-          "a50_pct": 76,
+          "a20_pct": 69,
+          "a50_pct": 80,
           "a200_pct": 76,
           "parent_sector": "Banks"
         },
         "Food-Packaged IN": {
           "universe": 5,
           "vcp_count": 0,
-          "a20_pct": 60,
-          "a50_pct": 80,
+          "a20_pct": 40,
+          "a50_pct": 60,
           "a200_pct": 20,
           "parent_sector": "Fast Moving Consumer Goods"
         },
         "Finance-Mrtg&Rel Svc IN": {
           "universe": 2,
           "vcp_count": 0,
-          "a20_pct": 0,
+          "a20_pct": 50,
           "a50_pct": 0,
           "a200_pct": 0,
           "parent_sector": "NBFCs & Finance"
         },
         "Chemicals-Specialty IN": {
           "universe": 17,
-          "vcp_count": 3,
-          "a20_pct": 82,
+          "vcp_count": 2,
+          "a20_pct": 64,
           "a50_pct": 64,
-          "a200_pct": 64,
+          "a200_pct": 52,
           "parent_sector": "Specialty Chemicals"
         },
         "Finance-Consumer Loans IN": {
           "universe": 23,
           "vcp_count": 0,
-          "a20_pct": 26,
+          "a20_pct": 21,
           "a50_pct": 34,
           "a200_pct": 26,
           "parent_sector": "NBFCs & Finance"
@@ -62307,7 +62307,7 @@
         },
         "Machinery-Constr/Mining IN": {
           "universe": 3,
-          "vcp_count": 2,
+          "vcp_count": 1,
           "a20_pct": 66,
           "a50_pct": 66,
           "a200_pct": 66,
@@ -62316,8 +62316,8 @@
         "Utility-Electric Power IN": {
           "universe": 10,
           "vcp_count": 0,
-          "a20_pct": 20,
-          "a50_pct": 20,
+          "a20_pct": 0,
+          "a50_pct": 10,
           "a200_pct": 0,
           "parent_sector": "Power"
         },
@@ -62339,8 +62339,8 @@
         },
         "Real Estate Dvlpmt/Ops IN": {
           "universe": 10,
-          "vcp_count": 0,
-          "a20_pct": 80,
+          "vcp_count": 1,
+          "a20_pct": 50,
           "a50_pct": 90,
           "a200_pct": 80,
           "parent_sector": "Realty"
@@ -62356,7 +62356,7 @@
         "Insurance-Brokers IN": {
           "universe": 4,
           "vcp_count": 0,
-          "a20_pct": 75,
+          "a20_pct": 25,
           "a50_pct": 75,
           "a200_pct": 50,
           "parent_sector": "NBFCs & Finance"
@@ -62364,14 +62364,14 @@
         "Retail-Department Stores IN": {
           "universe": 2,
           "vcp_count": 0,
-          "a20_pct": 50,
+          "a20_pct": 0,
           "a50_pct": 50,
           "a200_pct": 50,
           "parent_sector": "Consumer Services"
         },
         "Apparel-Clothing Mfg IN": {
           "universe": 7,
-          "vcp_count": 0,
+          "vcp_count": 1,
           "a20_pct": 85,
           "a50_pct": 85,
           "a200_pct": 42,
@@ -62380,7 +62380,7 @@
         "Finance-Property Reit IN": {
           "universe": 1,
           "vcp_count": 0,
-          "a20_pct": 100,
+          "a20_pct": 0,
           "a50_pct": 100,
           "a200_pct": 0,
           "parent_sector": "Realty"
@@ -62395,7 +62395,7 @@
         },
         "Oil&Gas-Transprt/Pipelne IN": {
           "universe": 3,
-          "vcp_count": 2,
+          "vcp_count": 1,
           "a20_pct": 100,
           "a50_pct": 100,
           "a200_pct": 100,
@@ -62404,15 +62404,15 @@
         "Bldg-Heavy Construction IN": {
           "universe": 10,
           "vcp_count": 0,
-          "a20_pct": 30,
-          "a50_pct": 40,
+          "a20_pct": 20,
+          "a50_pct": 20,
           "a200_pct": 30,
           "parent_sector": "Construction"
         },
         "Comml Svcs-Advertising IN": {
           "universe": 1,
           "vcp_count": 0,
-          "a20_pct": 100,
+          "a20_pct": 0,
           "a50_pct": 100,
           "a200_pct": 100,
           "parent_sector": "Media Entertainment & Publication"
@@ -62420,15 +62420,15 @@
         "Medical-Generic Drugs IN": {
           "universe": 14,
           "vcp_count": 4,
-          "a20_pct": 85,
+          "a20_pct": 78,
           "a50_pct": 78,
           "a200_pct": 85,
           "parent_sector": "Pharma"
         },
         "Beverages-Alcoholic IN": {
           "universe": 4,
-          "vcp_count": 1,
-          "a20_pct": 100,
+          "vcp_count": 0,
+          "a20_pct": 75,
           "a50_pct": 100,
           "a200_pct": 75,
           "parent_sector": "Fast Moving Consumer Goods"
@@ -62436,16 +62436,16 @@
         "Auto/Truck-Original Eqp IN": {
           "universe": 16,
           "vcp_count": 2,
-          "a20_pct": 62,
+          "a20_pct": 56,
           "a50_pct": 75,
-          "a200_pct": 50,
+          "a200_pct": 62,
           "parent_sector": "Automobile and Auto Components"
         },
         "Hsehold-Appliances/Wares IN": {
           "universe": 5,
           "vcp_count": 0,
           "a20_pct": 60,
-          "a50_pct": 60,
+          "a50_pct": 40,
           "a200_pct": 20,
           "parent_sector": "Consumer Durables"
         },
@@ -62459,8 +62459,8 @@
         },
         "Medical-Hospitals IN": {
           "universe": 8,
-          "vcp_count": 1,
-          "a20_pct": 100,
+          "vcp_count": 0,
+          "a20_pct": 87,
           "a50_pct": 100,
           "a200_pct": 87,
           "parent_sector": "Hospitals & Healthcare"
@@ -62470,13 +62470,13 @@
           "vcp_count": 0,
           "a20_pct": 80,
           "a50_pct": 100,
-          "a200_pct": 40,
+          "a200_pct": 60,
           "parent_sector": "Automobile and Auto Components"
         },
         "Auto Manufacturers IN": {
           "universe": 14,
           "vcp_count": 1,
-          "a20_pct": 50,
+          "a20_pct": 42,
           "a50_pct": 50,
           "a200_pct": 50,
           "parent_sector": "Automobile and Auto Components"
@@ -62499,16 +62499,16 @@
         },
         "Finance-Invest Bnk/Bkrs IN": {
           "universe": 5,
-          "vcp_count": 0,
-          "a20_pct": 80,
-          "a50_pct": 80,
+          "vcp_count": 1,
+          "a20_pct": 40,
+          "a50_pct": 60,
           "a200_pct": 80,
           "parent_sector": "NBFCs & Finance"
         },
         "Retail-Super/Mini Mkts IN": {
           "universe": 2,
           "vcp_count": 0,
-          "a20_pct": 0,
+          "a20_pct": 50,
           "a50_pct": 50,
           "a200_pct": 0,
           "parent_sector": "Consumer Services"
@@ -62516,7 +62516,7 @@
         "Comml Svcs-Outsourcing IN": {
           "universe": 5,
           "vcp_count": 1,
-          "a20_pct": 100,
+          "a20_pct": 80,
           "a50_pct": 100,
           "a200_pct": 80,
           "parent_sector": "Services"
@@ -62524,8 +62524,8 @@
         "Financial Svcs-Specialty IN": {
           "universe": 9,
           "vcp_count": 1,
-          "a20_pct": 33,
-          "a50_pct": 55,
+          "a20_pct": 55,
+          "a50_pct": 44,
           "a200_pct": 44,
           "parent_sector": "NBFCs & Finance"
         },
@@ -62540,32 +62540,32 @@
         "Chemicals-Agricultural IN": {
           "universe": 8,
           "vcp_count": 0,
-          "a20_pct": 62,
+          "a20_pct": 25,
           "a50_pct": 37,
           "a200_pct": 25,
           "parent_sector": "Agrochemicals & Fertilizers"
         },
         "Aerospace/Defense IN": {
           "universe": 5,
-          "vcp_count": 0,
+          "vcp_count": 1,
           "a20_pct": 100,
           "a50_pct": 100,
-          "a200_pct": 60,
+          "a200_pct": 80,
           "parent_sector": "Defense"
         },
         "Machinery-Gen Industrial IN": {
           "universe": 7,
-          "vcp_count": 1,
-          "a20_pct": 28,
-          "a50_pct": 28,
-          "a200_pct": 28,
+          "vcp_count": 0,
+          "a20_pct": 42,
+          "a50_pct": 42,
+          "a200_pct": 57,
           "parent_sector": "Capital Goods"
         },
         "Oil&Gas-Refining/Mktg IN": {
           "universe": 7,
           "vcp_count": 0,
           "a20_pct": 57,
-          "a50_pct": 57,
+          "a50_pct": 42,
           "a200_pct": 71,
           "parent_sector": "Oil Gas & Consumable Fuels"
         },
@@ -62588,7 +62588,7 @@
         "Transportation-Logistics IN": {
           "universe": 3,
           "vcp_count": 0,
-          "a20_pct": 66,
+          "a20_pct": 33,
           "a50_pct": 66,
           "a200_pct": 33,
           "parent_sector": "Services"
@@ -62612,8 +62612,8 @@
         "Food-Misc Preparation IN": {
           "universe": 5,
           "vcp_count": 0,
-          "a20_pct": 60,
-          "a50_pct": 60,
+          "a20_pct": 40,
+          "a50_pct": 80,
           "a200_pct": 20,
           "parent_sector": "Fast Moving Consumer Goods"
         },
@@ -62628,7 +62628,7 @@
         "Food-Grain & Related IN": {
           "universe": 1,
           "vcp_count": 0,
-          "a20_pct": 100,
+          "a20_pct": 0,
           "a50_pct": 100,
           "a200_pct": 0,
           "parent_sector": "Fast Moving Consumer Goods"
@@ -62636,7 +62636,7 @@
         "Comp Sftwr-Spec Enterprs IN": {
           "universe": 2,
           "vcp_count": 0,
-          "a20_pct": 50,
+          "a20_pct": 0,
           "a50_pct": 0,
           "a200_pct": 0,
           "parent_sector": "Information Technology"
@@ -62652,22 +62652,22 @@
         "Insurance-Life IN": {
           "universe": 4,
           "vcp_count": 0,
-          "a20_pct": 100,
+          "a20_pct": 25,
           "a50_pct": 75,
-          "a200_pct": 50,
+          "a200_pct": 25,
           "parent_sector": "NBFCs & Finance"
         },
         "Retail-Internet IN": {
           "universe": 4,
-          "vcp_count": 0,
-          "a20_pct": 25,
+          "vcp_count": 1,
+          "a20_pct": 75,
           "a50_pct": 25,
           "a200_pct": 50,
           "parent_sector": "Consumer Services"
         },
         "Leisure-Lodging IN": {
           "universe": 6,
-          "vcp_count": 0,
+          "vcp_count": 1,
           "a20_pct": 100,
           "a50_pct": 100,
           "a200_pct": 100,
@@ -62685,15 +62685,15 @@
           "universe": 3,
           "vcp_count": 0,
           "a20_pct": 66,
-          "a50_pct": 66,
+          "a50_pct": 33,
           "a200_pct": 0,
           "parent_sector": "Defense"
         },
         "Cosmetics/Personal Care IN": {
           "universe": 9,
           "vcp_count": 0,
-          "a20_pct": 77,
-          "a50_pct": 100,
+          "a20_pct": 55,
+          "a50_pct": 88,
           "a200_pct": 55,
           "parent_sector": "Fast Moving Consumer Goods"
         },
@@ -62708,7 +62708,7 @@
         "Trucks & Parts-Hvy Duty IN": {
           "universe": 1,
           "vcp_count": 0,
-          "a20_pct": 100,
+          "a20_pct": 0,
           "a50_pct": 0,
           "a200_pct": 0,
           "parent_sector": "Automobile and Auto Components"
@@ -62716,8 +62716,8 @@
         "Retail-Restaurants IN": {
           "universe": 3,
           "vcp_count": 0,
-          "a20_pct": 66,
-          "a50_pct": 66,
+          "a20_pct": 0,
+          "a50_pct": 33,
           "a200_pct": 66,
           "parent_sector": "Consumer Services"
         },
@@ -62764,7 +62764,7 @@
         "Insurance-Diversified IN": {
           "universe": 3,
           "vcp_count": 0,
-          "a20_pct": 66,
+          "a20_pct": 33,
           "a50_pct": 66,
           "a200_pct": 33,
           "parent_sector": "NBFCs & Finance"
@@ -62790,14 +62790,14 @@
           "vcp_count": 0,
           "a20_pct": 0,
           "a50_pct": 0,
-          "a200_pct": 0,
+          "a200_pct": 50,
           "parent_sector": "Information Technology"
         },
         "Metal Proc & Fabrication IN": {
           "universe": 3,
           "vcp_count": 0,
-          "a20_pct": 100,
-          "a50_pct": 66,
+          "a20_pct": 33,
+          "a50_pct": 33,
           "a200_pct": 0,
           "parent_sector": "Metals & Mining"
         },
@@ -62821,7 +62821,7 @@
           "universe": 1,
           "vcp_count": 0,
           "a20_pct": 0,
-          "a50_pct": 100,
+          "a50_pct": 0,
           "a200_pct": 0,
           "parent_sector": "Telecommunication"
         },
@@ -62843,7 +62843,7 @@
         },
         "Comml Svcs-Consulting IN": {
           "universe": 2,
-          "vcp_count": 1,
+          "vcp_count": 0,
           "a20_pct": 100,
           "a50_pct": 100,
           "a200_pct": 100,
@@ -62861,7 +62861,7 @@
           "universe": 2,
           "vcp_count": 0,
           "a20_pct": 0,
-          "a50_pct": 50,
+          "a50_pct": 0,
           "a200_pct": 50,
           "parent_sector": "Services"
         },
@@ -62884,7 +62884,7 @@
         "Retail-Specialty IN": {
           "universe": 1,
           "vcp_count": 0,
-          "a20_pct": 100,
+          "a20_pct": 0,
           "a50_pct": 100,
           "a200_pct": 100,
           "parent_sector": "Consumer Services"
@@ -62908,7 +62908,7 @@
         "Auto/Truck-Replace Parts IN": {
           "universe": 1,
           "vcp_count": 0,
-          "a20_pct": 100,
+          "a20_pct": 0,
           "a50_pct": 100,
           "a200_pct": 100,
           "parent_sector": "Automobile and Auto Components"
@@ -62923,7 +62923,7 @@
         },
         "Insurance-Acc & Health IN": {
           "universe": 2,
-          "vcp_count": 1,
+          "vcp_count": 0,
           "a20_pct": 50,
           "a50_pct": 50,
           "a200_pct": 50,
@@ -62932,7 +62932,7 @@
         "Oil&Gas-Intl Expl&Prod IN": {
           "universe": 2,
           "vcp_count": 0,
-          "a20_pct": 100,
+          "a20_pct": 0,
           "a50_pct": 50,
           "a200_pct": 0,
           "parent_sector": "Oil Gas & Consumable Fuels"
@@ -62942,13 +62942,13 @@
           "vcp_count": 0,
           "a20_pct": 50,
           "a50_pct": 50,
-          "a200_pct": 100,
+          "a200_pct": 50,
           "parent_sector": "Information Technology"
         },
         "Chemicals-Plastics IN": {
           "universe": 2,
           "vcp_count": 0,
-          "a20_pct": 50,
+          "a20_pct": 0,
           "a50_pct": 50,
           "a200_pct": 50,
           "parent_sector": "Specialty Chemicals"
@@ -62963,7 +62963,7 @@
         },
         "Consumer Svcs-Education IN": {
           "universe": 1,
-          "vcp_count": 0,
+          "vcp_count": 1,
           "a20_pct": 100,
           "a50_pct": 100,
           "a200_pct": 100,
@@ -62972,17 +62972,17 @@
         "Finance-Crdtcard/Pmtpr IN": {
           "universe": 2,
           "vcp_count": 0,
-          "a20_pct": 100,
-          "a50_pct": 100,
-          "a200_pct": 50,
+          "a20_pct": 0,
+          "a50_pct": 50,
+          "a200_pct": 0,
           "parent_sector": "NBFCs & Finance"
         },
         "Medical-Systems/Equip IN": {
           "universe": 1,
           "vcp_count": 0,
           "a20_pct": 0,
-          "a50_pct": 100,
-          "a200_pct": 100,
+          "a50_pct": 0,
+          "a200_pct": 0,
           "parent_sector": "Pharma"
         },
         "Computer-Hardware/Perip IN": {
@@ -62998,7 +62998,7 @@
           "vcp_count": 0,
           "a20_pct": 0,
           "a50_pct": 100,
-          "a200_pct": 100,
+          "a200_pct": 0,
           "parent_sector": "Oil Gas & Consumable Fuels"
         },
         "Bldg-Resident/Comml IN": {
@@ -63013,7 +63013,7 @@
           "universe": 2,
           "vcp_count": 0,
           "a20_pct": 0,
-          "a50_pct": 50,
+          "a50_pct": 0,
           "a200_pct": 50,
           "parent_sector": "Media Entertainment & Publication"
         },
@@ -63036,7 +63036,7 @@
         "Telecom Svcs-Integrated IN": {
           "universe": 2,
           "vcp_count": 0,
-          "a20_pct": 50,
+          "a20_pct": 0,
           "a50_pct": 50,
           "a200_pct": 50,
           "parent_sector": "Telecommunication"
@@ -63044,8 +63044,8 @@
         "Beverages-Non-Alcoholic IN": {
           "universe": 2,
           "vcp_count": 0,
-          "a20_pct": 100,
-          "a50_pct": 100,
+          "a20_pct": 50,
+          "a50_pct": 50,
           "a200_pct": 50,
           "parent_sector": "Fast Moving Consumer Goods"
         },
