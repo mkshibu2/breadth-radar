@@ -4199,7 +4199,7 @@ window.syncWatchlistPriceInDom = syncWatchlistPriceInDom;
 async function sccWatchlistFetchSymbolData(symbol) {
   const sym = symbol.toUpperCase().replace(/\.(NS|BO)$/i, '').trim();
   if (!sym) return;
-  if (_chartDataSource === 'fyers' && typeof fetchFyersQuote === 'function' && typeof fyersGetCreds === 'function') {
+  if (_chartDataSource === 'fyers' && !_fyersAuthInvalid && typeof fetchFyersQuote === 'function' && typeof fyersGetCreds === 'function') {
     const creds = fyersGetCreds();
     if (creds && creds.appId && creds.token) {
       try {
@@ -4248,7 +4248,7 @@ async function sccWatchlistFetchAll(bypassCache = false) {
         ...normSyms.filter(s => _sccWatchlistData[s] && !_sccWatchlistData[s].error && _sccWatchlistData[s].price != null)
       ].slice(0, 100);
 
-  if (_chartDataSource === 'fyers' && typeof fetchFyersQuotesBatch === 'function' && typeof fyersGetCreds === 'function') {
+  if (_chartDataSource === 'fyers' && !_fyersAuthInvalid && typeof fetchFyersQuotesBatch === 'function' && typeof fyersGetCreds === 'function') {
     const creds = fyersGetCreds();
     if (creds && creds.appId && creds.token && symsToFetch.length > 0) {
       try {
@@ -7635,19 +7635,6 @@ async function pullFromCloudSilently() {
         if (typeof fyersSaveCreds === 'function') {
           fyersSaveCreds(cloudFyers.appId || '', cloudFyers.token || '', cloudFyers.secretId || '');
           console.log('[Fyers Cloud Pull] Adopted fresh Fyers credentials from cloud.');
-        }
-      }
-    }
-    // Pull Fyers credentials & active token if present in cloud
-    if (typeof raw === 'object' && !Array.isArray(raw) && raw.fyersCreds && raw.fyersCreds.token) {
-      const localFyers = (typeof fyersGetCreds === 'function') ? fyersGetCreds() : null;
-      const cloudFyers = raw.fyersCreds;
-      const cloudSavedAt = cloudFyers.savedAt || raw._pushedAt || 0;
-      const localSavedAt = localFyers ? (localFyers.savedAt || 0) : 0;
-      if (cloudSavedAt >= localSavedAt || !localFyers || !localFyers.token) {
-        if (typeof fyersSaveCreds === 'function') {
-          fyersSaveCreds(cloudFyers.appId || '', cloudFyers.token || '', cloudFyers.secretId || '');
-          console.log('[Fyers Cloud Sync] Adopted fresh Fyers credentials from cloud.');
         }
       }
     }
@@ -11136,6 +11123,13 @@ window.dhanQuickOAuthLogin = dhanQuickOAuthLogin;
 
 // ── FYERS API v3 ENGINE ──────────────────────────────────────
 const FYERS_LS_CRED = 'nse_fyers_cred_v1';
+let _fyersAuthInvalid = false;
+
+function isFyersAuthError(err) {
+  if (!err) return false;
+  if (err.status === 401 || err.status === 403) return true;
+  return /(401|token|authenticate|unauthorized)/i.test(err.message || '');
+}
 
 function fyersGetCreds() {
   try {
@@ -11147,6 +11141,7 @@ function fyersGetCreds() {
 
 function fyersSaveCreds(appId, token, secretId) {
   const existing = fyersGetCreds() || {};
+  _fyersAuthInvalid = false;
   localStorage.setItem(FYERS_LS_CRED, JSON.stringify({
     appId: (appId || existing.appId || '').trim(),
     token: (token || existing.token || '').trim(),
@@ -11367,6 +11362,52 @@ function toFyersSymbol(rawSymbol) {
   return `NSE:${sym}-EQ`;
 }
 
+async function fyersFetchJson(localPath, directUrl, authHeader) {
+  const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.protocol === 'file:';
+  const workerUrl = `https://nse-chart-proxy.shibu-mk.workers.dev/?url=${encodeURIComponent(directUrl)}`;
+  const urls = isLocal
+    ? [`http://localhost:9090${localPath}`, directUrl, workerUrl]
+    : [directUrl, workerUrl];
+
+  let lastErr;
+  for (let i = 0; i < urls.length; i++) {
+    const url = urls[i];
+    try {
+      const resp = await fetch(url, {
+        method: 'GET',
+        headers: {
+          'Authorization': authHeader,
+          'Content-Type': 'application/json'
+        }
+      });
+      if (!resp.ok) {
+        const errObj = await resp.json().catch(() => ({}));
+        const err = new Error(errObj.message || errObj.error || (`HTTP ${resp.status}`));
+        err.status = resp.status;
+        if (resp.status === 401 || resp.status === 403 || isFyersAuthError(err)) {
+          _fyersAuthInvalid = true;
+        }
+        throw err;
+      }
+      const data = await resp.json();
+      _fyersAuthInvalid = false;
+      return data;
+    } catch (e) {
+      lastErr = e;
+      if (isFyersAuthError(e)) {
+        _fyersAuthInvalid = true;
+        throw e;
+      }
+      const isNetOrCors = e.name === 'TypeError' || /cors|failed to fetch|networkerror/i.test(e.message || '');
+      if (i < urls.length - 1 && isNetOrCors) {
+        continue;
+      }
+      throw e;
+    }
+  }
+  throw lastErr;
+}
+
 // Fetch historical candlestick bars from Fyers API v3
 async function fetchFyersCandles(symbol, range, interval, rawTf) {
   const fyersSym = toFyersSymbol(symbol);
@@ -11412,7 +11453,6 @@ async function fetchFyersCandles(symbol, range, interval, rawTf) {
   }
 
   const authHeader = `${creds.appId}:${creds.token}`;
-  const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.protocol === 'file:';
 
   const fetchChunk = async (chunk) => {
     const queryParams = new URLSearchParams({
@@ -11424,44 +11464,18 @@ async function fetchFyersCandles(symbol, range, interval, rawTf) {
       cont_flag: '1'
     }).toString();
 
-    const directUrl = `https://api-t1.fyers.in/data/history?${queryParams}`;
-    const urls = isLocal
-      ? [`http://localhost:9090/fyers/data/history?${queryParams}`, directUrl]
-      : [directUrl];
-
-    let lastErr;
-    for (const url of urls) {
-      try {
-        const resp = await fetch(url, {
-          method: 'GET',
-          headers: {
-            'Authorization': authHeader,
-            'Content-Type': 'application/json'
-          }
-        });
-
-        if (!resp.ok) {
-          const errObj = await resp.json().catch(() => ({}));
-          throw new Error(errObj.message || errObj.error || (`HTTP ${resp.status}`));
-        }
-
-        const data = await resp.json();
-        if (data.s === 'ok' && Array.isArray(data.candles)) {
-          return data.candles;
-        }
-        if (data.s === 'no_data') {
-          return [];
-        }
-        throw new Error(data.message || `No candles returned for ${fyersSym}`);
-      } catch (e) {
-        lastErr = e;
-        if (url === urls[0] && urls.length > 1 && (e.name === 'TypeError' || e.message.includes('CORS') || e.message.includes('Failed to fetch'))) {
-          continue;
-        }
-        throw e;
-      }
+    const data = await fyersFetchJson(
+      `/fyers/data/history?${queryParams}`,
+      `https://api-t1.fyers.in/data/history?${queryParams}`,
+      authHeader
+    );
+    if (data.s === 'ok' && Array.isArray(data.candles)) {
+      return data.candles;
     }
-    throw lastErr;
+    if (data.s === 'no_data') {
+      return [];
+    }
+    throw new Error(data.message || `No candles returned for ${fyersSym}`);
   };
 
   const chunkResults = await Promise.all(chunks.map((c, idx) =>
@@ -11506,40 +11520,15 @@ async function fetchFyersQuote(symbol) {
   }
   const authHeader = `${creds.appId}:${creds.token}`;
   const qs = `symbols=${encodeURIComponent(fyersSym)}`;
-  const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.protocol === 'file:';
-  const directUrl = `https://api-t1.fyers.in/data/quotes?${qs}`;
-  const urls = isLocal
-    ? [`http://localhost:9090/fyers/data/quotes?${qs}`, directUrl]
-    : [directUrl];
-
-  let lastErr;
-  for (const url of urls) {
-    try {
-      const resp = await fetch(url, {
-        method: 'GET',
-        headers: {
-          'Authorization': authHeader,
-          'Content-Type': 'application/json'
-        }
-      });
-      if (!resp.ok) {
-        const errObj = await resp.json().catch(() => ({}));
-        throw new Error(errObj.message || errObj.error || (`HTTP ${resp.status}`));
-      }
-      const data = await resp.json();
-      if (data.s !== 'ok' || !Array.isArray(data.d) || !data.d.length || !data.d[0].v) {
-        throw new Error(data.message || `No quote returned for ${fyersSym}`);
-      }
-      return data.d[0].v;
-    } catch (e) {
-      lastErr = e;
-      if (url === urls[0] && urls.length > 1 && (e.name === 'TypeError' || e.message.includes('CORS') || e.message.includes('Failed to fetch'))) {
-        continue;
-      }
-      throw e;
-    }
+  const data = await fyersFetchJson(
+    `/fyers/data/quotes?${qs}`,
+    `https://api-t1.fyers.in/data/quotes?${qs}`,
+    authHeader
+  );
+  if (data.s !== 'ok' || !Array.isArray(data.d) || !data.d.length || !data.d[0].v) {
+    throw new Error(data.message || `No quote returned for ${fyersSym}`);
   }
-  throw lastErr;
+  return data.d[0].v;
 }
 
 async function fetchFyersQuotesBatch(symbols) {
@@ -11548,7 +11537,6 @@ async function fetchFyersQuotesBatch(symbols) {
     throw new Error('Fyers App ID or Access Token missing');
   }
   const authHeader = `${creds.appId}:${creds.token}`;
-  const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.protocol === 'file:';
 
   const result = {};
   const list = Array.from(new Set((symbols || []).map(s => String(s || '').toUpperCase().trim()).filter(Boolean)));
@@ -11566,37 +11554,12 @@ async function fetchFyersQuotesBatch(symbols) {
     });
 
     const qs = `symbols=${encodeURIComponent(fyersSyms.join(','))}`;
-    const directUrl = `https://api-t1.fyers.in/data/quotes?${qs}`;
-    const urls = isLocal
-      ? [`http://localhost:9090/fyers/data/quotes?${qs}`, directUrl]
-      : [directUrl];
-
-    let data = null;
-    let lastErr;
-    for (const url of urls) {
-      try {
-        const resp = await fetch(url, {
-          method: 'GET',
-          headers: {
-            'Authorization': authHeader,
-            'Content-Type': 'application/json'
-          }
-        });
-        if (!resp.ok) {
-          const errObj = await resp.json().catch(() => ({}));
-          throw new Error(errObj.message || errObj.error || (`HTTP ${resp.status}`));
-        }
-        data = await resp.json();
-        break;
-      } catch (e) {
-        lastErr = e;
-        if (url === urls[0] && urls.length > 1 && (e.name === 'TypeError' || e.message.includes('CORS') || e.message.includes('Failed to fetch'))) {
-          continue;
-        }
-        throw e;
-      }
-    }
-    if (!data) throw lastErr || new Error('No quotes response');
+    const data = await fyersFetchJson(
+      `/fyers/data/quotes?${qs}`,
+      `https://api-t1.fyers.in/data/quotes?${qs}`,
+      authHeader
+    );
+    if (!data) throw new Error('No quotes response');
 
     if (data.s === 'ok' && Array.isArray(data.d)) {
       data.d.forEach(item => {
@@ -11631,8 +11594,10 @@ window.stopFyersLivePolling = stopFyersLivePolling;
 
 function startFyersLivePolling({ symbol, interval, priceSeries, volSeries, lastCandle, onBarUpdate }) {
   stopFyersLivePolling();
-  if (!symbol || !priceSeries || !lastCandle) return;
+  if (_fyersAuthInvalid || !symbol || !priceSeries || !lastCandle) return;
   if (typeof isNseMarketWindow === 'function' && !isNseMarketWindow()) return;
+
+  let consecutiveNetErrs = 0;
 
   let liveBar = {
     time: lastCandle.time,
@@ -11657,6 +11622,7 @@ function startFyersLivePolling({ symbol, interval, priceSeries, volSeries, lastC
     _fyersLiveInFlight = true;
     try {
       const v = await fetchFyersQuote(symbol);
+      consecutiveNetErrs = 0;
       const ltp = Number(v.lp);
       if (!isFinite(ltp) || ltp <= 0) return;
 
@@ -11728,7 +11694,9 @@ function startFyersLivePolling({ symbol, interval, priceSeries, volSeries, lastC
       }
     } catch (err) {
       console.warn('[Fyers Live Poll]', err.message);
-      if (err.message.includes('401') || err.message.includes('Token')) {
+      const isNetOrCors = err.name === 'TypeError' || /failed to fetch|networkerror|cors/i.test(err.message || '');
+      if (isNetOrCors) consecutiveNetErrs++;
+      if (isFyersAuthError(err) || consecutiveNetErrs >= 3) {
         stopFyersLivePolling();
       }
     } finally {

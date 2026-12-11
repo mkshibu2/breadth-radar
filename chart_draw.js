@@ -2755,14 +2755,15 @@ function positionFloatingToolbar() {
   const { timeScale, series } = getDrawingContext();
   const pxEntry = _lastProjFrameKey ? _drawPxCache.get(d) : null;
   let pt1, pt2;
+  let minY, maxY;
   if (d.type === 'path' && d.points && d.points.length) {
-    if (pxEntry && pxEntry.frameKey === _lastProjFrameKey && pxEntry.pts && pxEntry.pts.length) {
-      pt1 = pxEntry.pts[0];
-      pt2 = pxEntry.pts[pxEntry.pts.length - 1];
-    } else {
-      pt1 = pointToPixels(d.points[0], timeScale, series);
-      pt2 = pointToPixels(d.points[d.points.length - 1], timeScale, series);
-    }
+    const pts = (pxEntry && pxEntry.frameKey === _lastProjFrameKey && pxEntry.pts && pxEntry.pts.length)
+      ? pxEntry.pts
+      : d.points.map(p => pointToPixels(p, timeScale, series));
+    pt1 = pts[0];
+    pt2 = pts[pts.length - 1];
+    minY = pts.reduce((m, p) => Math.min(m, p.y), Infinity);
+    maxY = pts.reduce((m, p) => Math.max(m, p.y), -Infinity);
   } else {
     pt1 = (pxEntry && pxEntry.frameKey === _lastProjFrameKey && pxEntry.pt1)
       ? pxEntry.pt1
@@ -2770,10 +2771,11 @@ function positionFloatingToolbar() {
     pt2 = (pxEntry && pxEntry.frameKey === _lastProjFrameKey && pxEntry.pt2)
       ? pxEntry.pt2
       : (d.p2 ? pointToPixels(d.p2, timeScale, series) : pt1);
+    minY = Math.min(pt1.y, pt2.y);
+    maxY = Math.max(pt1.y, pt2.y);
   }
 
   const midX = (pt1.x + pt2.x) / 2;
-  const minY = Math.min(pt1.y, pt2.y);
 
   const info = getCachedStageRect(false);
   const stage = document.getElementById('max-chart-stage');
@@ -2782,11 +2784,21 @@ function positionFloatingToolbar() {
 
   const isScale = (d.type === 'scale' || d.type === 'measure');
   const hasFill = (d.type === 'rect' || isScale);
-  const barW = d.type === 'pricenote' ? 290 : (hasFill ? 230 : 200);
+  const barW = bar.offsetWidth || (d.type === 'pricenote' ? 290 : (hasFill ? 230 : 200));
+  const barH = bar.offsetHeight || 38;
   const anchorX = d.type === 'pricenote' ? pt2.x : midX;
-  const topPad = d.type === 'pricenote' ? 48 : 44;
+  // Leave clear breathing room above the drawing (and price badge for pricenote);
+  // if too close to the top edge, flip below the drawing when space allows.
+  const gap = d.type === 'pricenote' ? 44 : 32;
+  const aboveTop = minY - barH - gap;
+  const belowTop = maxY + gap;
+  let desiredTop = aboveTop;
+  if (aboveTop < 48 && belowTop + barH <= stageH - 12) {
+    desiredTop = belowTop;
+  }
+
   const targetLeft = Math.round(Math.max(10, Math.min(stageW - barW - 10, anchorX - barW / 2)));
-  const targetTop = Math.round(Math.max(48, Math.min(stageH - 60, minY - topPad)));
+  const targetTop = Math.round(Math.max(48, Math.min(stageH - barH - 12, desiredTop)));
 
   const leftPx = targetLeft + 'px';
   const topPx = targetTop + 'px';
@@ -2808,10 +2820,10 @@ function updateFloatingToolbar() {
 
   const d = drawings[_selectedDrawingIndex];
   bar.style.display = 'flex';
-  positionFloatingToolbar();
 
   if (d.type === 'pricenote') {
     renderPriceNoteFloatingToolbar(bar, d);
+    positionFloatingToolbar();
     return;
   }
 
@@ -2891,6 +2903,7 @@ function updateFloatingToolbar() {
     '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>' +
     '</button>' +
     '<button class="tv-float-btn" onclick="deselectDrawing(event)" title="Close" style="color:#94a3b8;font-size:12px;">✕</button>';
+  positionFloatingToolbar();
 }
 window.updateFloatingToolbar = updateFloatingToolbar;
 
