@@ -7767,7 +7767,7 @@ let _maxBaDragActive = false;    // dragging bottom axis (horizontal zoom)
 let _maxBaDragStartX = 0;
 let _maxBaDragStartBw = 8;
 let _sccChartSymbols = ['RELIANCE', 'TCS', 'INFY', 'HDFCBANK']; let _sccChartTimeframes = ['D', 'W', '1H', 'M']; let _sccChartLayout = '1'; let _sccChartType = 'candlestick'; let _sccSyncSymbols = false; let _sccChartZoomFactors = [1.0, 1.0, 1.0, 1.0]; let _sccWatchlists = { "Main": ['RELIANCE', 'TCS', 'INFY', 'HDFCBANK', 'ICICIBANK', 'TATASTEEL', 'SBIN', 'BHARTIARTL', 'LT'] }; let _sccActiveWatchlist = "Main"; let _sccWatchlistSymbols = _sccWatchlists["Main"]; let _sccWatchlistData = {}; let _sccSymbolFlags = {}; let _sccShowWatchlist = true; let _sccWlSelectedSymbols = []; let _sccWlLastSelectedSymbol = null; let _sccWlCollapsedSectors = new Set(); let _sccWlCollapsedSections = new Set(); let _sccWlOriginalOrders = {}; let _sccWlIsBreadthSorted = false; let _sccDraggedTabName = null; let _sccDraggedRowSymbol = null; let _sccTouchActive = false; let _sccTouchTimeout = null; let _sccTouchDraggedSym = null; let _sccTouchStartY = 0; let _sccTouchDraggedEl = null; let _sccFlagHoldTimeout = null; let _sccFlagHoldActive = false; try {
-  const savedSyms = localStorage.getItem('_sccChartSymbols'); if (savedSyms) _sccChartSymbols = JSON.parse(savedSyms); const savedTfs = localStorage.getItem('_sccChartTimeframes'); if (savedTfs) _sccChartTimeframes = JSON.parse(savedTfs); const savedLayout = localStorage.getItem('_sccChartLayout'); if (savedLayout) _sccChartLayout = savedLayout; if (window.innerWidth <= 600 && _sccChartLayout !== 'watchlist') _sccChartLayout = '1'; const savedType = localStorage.getItem('_sccChartType'); if (savedType && savedType !== 'volume_candles') _sccChartType = savedType; const savedSync = localStorage.getItem('_sccSyncSymbols'); if (savedSync) _sccSyncSymbols = JSON.parse(savedSync); const savedZooms = localStorage.getItem('_sccChartZoomFactors'); if (savedZooms) _sccChartZoomFactors = JSON.parse(savedZooms); const savedWls = localStorage.getItem('_sccWatchlists'); if (savedWls) _sccWatchlists = JSON.parse(savedWls); const savedActiveWl = localStorage.getItem('_sccActiveWatchlist'); if (savedActiveWl) _sccActiveWatchlist = savedActiveWl; const savedFlags = localStorage.getItem('_sccSymbolFlags'); if (savedFlags) _sccSymbolFlags = JSON.parse(savedFlags);
+  const savedSyms = localStorage.getItem('_sccChartSymbols'); if (savedSyms) _sccChartSymbols = JSON.parse(savedSyms); const savedTfs = localStorage.getItem('_sccChartTimeframes'); if (savedTfs) _sccChartTimeframes = JSON.parse(savedTfs); const savedLayout = localStorage.getItem('_sccChartLayout'); if (savedLayout) _sccChartLayout = savedLayout; if (window.innerWidth <= 600 && _sccChartLayout !== 'watchlist') _sccChartLayout = '1'; const savedType = localStorage.getItem('_sccChartType'); if (savedType) _sccChartType = savedType; const savedSync = localStorage.getItem('_sccSyncSymbols'); if (savedSync) _sccSyncSymbols = JSON.parse(savedSync); const savedZooms = localStorage.getItem('_sccChartZoomFactors'); if (savedZooms) _sccChartZoomFactors = JSON.parse(savedZooms); const savedWls = localStorage.getItem('_sccWatchlists'); if (savedWls) _sccWatchlists = JSON.parse(savedWls); const savedActiveWl = localStorage.getItem('_sccActiveWatchlist'); if (savedActiveWl) _sccActiveWatchlist = savedActiveWl; const savedFlags = localStorage.getItem('_sccSymbolFlags'); if (savedFlags) _sccSymbolFlags = JSON.parse(savedFlags);
   const savedCollapsedSecs = localStorage.getItem('_sccWlCollapsedSections'); if (savedCollapsedSecs) _sccWlCollapsedSections = new Set(JSON.parse(savedCollapsedSecs));
   if (_sccActiveWatchlist && _sccActiveWatchlist.startsWith('__flag_')) { const color = _sccActiveWatchlist.replace('__flag_', ''); _sccWatchlistSymbols = Object.keys(_sccSymbolFlags).filter(s => _sccSymbolFlags[s] === color); } else {
     if (!sccIsValidWatchlist(_sccActiveWatchlist)) { const keys = Object.keys(_sccWatchlists || {}); _sccActiveWatchlist = keys.length > 0 ? keys[0] : "Main"; if (keys.length === 0) { _sccWatchlists["Main"] = ['RELIANCE', 'TCS', 'INFY', 'HDFCBANK', 'ICICIBANK', 'TATASTEEL', 'SBIN', 'BHARTIARTL', 'LT']; } }
@@ -8389,6 +8389,10 @@ function drawMaxChartLightweight() {
     state.indHandles = indRes;
 
     state.curCtx.cleanCandles = cleanCandles;
+    state.cs = _cs;
+    if (_sdChartType === 'volcandles' && typeof scheduleMradarVolumeCandlesDraw === 'function') {
+      scheduleMradarVolumeCandlesDraw(state);
+    }
     state.curCtx.tf = _sdChartsInterval;
     state.curCtx.lastC = lastC;
     state.curCtx.isCrosshairHovering = false;
@@ -8436,29 +8440,28 @@ function drawMaxChartLightweight() {
       };
   _maxLwChart = LightweightCharts.createChart(container, _lwOpts);
 
-  let priceSeries;
-  if (_sdChartType === 'ohlc') {
-    priceSeries = _maxLwChart.addBarSeries({
-      upColor: _cs.upColor || '#26a69a',
-      downColor: _cs.downColor || '#ef5350',
-      wickVisible: true,
-      thinBars: !_cs.boldBars,
-      priceLineVisible: _cs.showLastPriceLine !== false,
-      lastValueVisible: _cs.showLastPriceLine !== false,
-    });
-  } else {
-    priceSeries = _maxLwChart.addCandlestickSeries({
-      upColor: _cs.upColor || '#26a69a',
-      downColor: _cs.downColor || '#ef5350',
-      borderVisible: !!_cs.borderVisible,
-      borderUpColor: _cs.upColor || '#26a69a',
-      borderDownColor: _cs.downColor || '#ef5350',
-      wickUpColor: _cs.wickUpColor || _cs.upColor || '#26a69a',
-      wickDownColor: _cs.wickDownColor || _cs.downColor || '#ef5350',
-      priceLineVisible: _cs.showLastPriceLine !== false,
-      lastValueVisible: _cs.showLastPriceLine !== false,
-    });
-  }
+  const priceSeries = typeof createMradarPriceSeries === 'function'
+    ? createMradarPriceSeries(_maxLwChart, _sdChartType, _cs)
+    : (_sdChartType === 'ohlc'
+      ? _maxLwChart.addBarSeries({
+          upColor: _cs.upColor || '#26a69a',
+          downColor: _cs.downColor || '#ef5350',
+          wickVisible: true,
+          thinBars: !_cs.boldBars,
+          priceLineVisible: _cs.showLastPriceLine !== false,
+          lastValueVisible: _cs.showLastPriceLine !== false,
+        })
+      : _maxLwChart.addCandlestickSeries({
+          upColor: _cs.upColor || '#26a69a',
+          downColor: _cs.downColor || '#ef5350',
+          borderVisible: !!_cs.borderVisible,
+          borderUpColor: _cs.upColor || '#26a69a',
+          borderDownColor: _cs.downColor || '#ef5350',
+          wickUpColor: _cs.wickUpColor || _cs.upColor || '#26a69a',
+          wickDownColor: _cs.wickDownColor || _cs.downColor || '#ef5350',
+          priceLineVisible: _cs.showLastPriceLine !== false,
+          lastValueVisible: _cs.showLastPriceLine !== false,
+        }));
   priceSeries.setData(cleanCandles);
   _maxLwPriceSeries = priceSeries;
 
@@ -8471,6 +8474,7 @@ function drawMaxChartLightweight() {
     priceSeries,
     indHandles: indRes,
     chartType: _sdChartType,
+    cs: _cs,
     styleSig: maxStyleSig,
     width,
     height,
@@ -8505,6 +8509,9 @@ function drawMaxChartLightweight() {
   };
   state.formatTip = formatTip;
   _maxLwReuseState = state;
+  if (_sdChartType === 'volcandles' && typeof attachMradarVolumeCandlesOverlay === 'function') {
+    attachMradarVolumeCandlesOverlay(state);
+  }
 
   formatTip(lastC.time, lastC, lastC.volume);
 
@@ -8583,6 +8590,9 @@ function drawMaxChartLightweight() {
       _maxLwChart.applyOptions({ width: cr.width, height: cr.height });
       state.width = cr.width;
       state.height = cr.height;
+      if (state.chartType === 'volcandles' && typeof scheduleMradarVolumeCandlesDraw === 'function') {
+        scheduleMradarVolumeCandlesDraw(state);
+      }
       if (typeof syncCanvasSize === 'function') syncCanvasSize(true);
       if (typeof scheduleDrawingRedraw === 'function') scheduleDrawingRedraw(true);
       else if (typeof redrawChartDrawings === 'function') redrawChartDrawings();
@@ -9616,7 +9626,8 @@ window.maxChartChangeTimeframe = maxChartChangeTimeframe;
 
 const TV_CHART_TYPE_ICONS = {
   candlestick: `<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><line x1="6" y1="3" x2="6" y2="17"/><rect x="4" y="6" width="4" height="7" fill="currentColor" rx="0.5"/><line x1="14" y1="4" x2="14" y2="16"/><rect x="12" y="7" width="4" height="5" fill="none" rx="0.5"/></svg>`,
-  ohlc: `<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="6" y1="3" x2="6" y2="17"/><line x1="3.5" y1="12" x2="6" y2="12"/><line x1="6" y1="7" x2="8.5" y2="7"/><line x1="14" y1="4" x2="14" y2="16"/><line x1="11.5" y1="8" x2="14" y2="8"/><line x1="14" y1="13" x2="16.5" y2="13"/></svg>`
+  ohlc: `<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="6" y1="3" x2="6" y2="17"/><line x1="3.5" y1="12" x2="6" y2="12"/><line x1="6" y1="7" x2="8.5" y2="7"/><line x1="14" y1="4" x2="14" y2="16"/><line x1="11.5" y1="8" x2="14" y2="8"/><line x1="14" y1="13" x2="16.5" y2="13"/></svg>`,
+  volcandles: `<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="5" y1="3" x2="5" y2="17"/><rect x="3.5" y="7" width="3" height="6" fill="currentColor" rx="0.5"/><line x1="13" y1="3" x2="13" y2="17"/><rect x="9.5" y="5" width="7" height="8" fill="none" rx="0.5"/></svg>`
 };
 
 function closeMaxChartHeaderMenus() {
@@ -9660,6 +9671,9 @@ function toggleMaxChartTypeMenu(ev) {
       </button>
       <button class="tv-type-opt" data-type="ohlc" onclick="maxChartChangeType('ohlc');closeMaxChartHeaderMenus();">
         ${TV_CHART_TYPE_ICONS.ohlc}<span>Bars</span>
+      </button>
+      <button class="tv-type-opt" data-type="volcandles" onclick="maxChartChangeType('volcandles');closeMaxChartHeaderMenus();">
+        ${TV_CHART_TYPE_ICONS.volcandles}<span>Volume Candles</span>
       </button>`;
     document.body.appendChild(menu);
   }
@@ -10854,29 +10868,28 @@ async function maxChartRenderSubTile(tileNum, symbol) {
   const chart = LightweightCharts.createChart(container, _lwOpts);
   _subLwCharts[tileNum] = chart;
 
-  let series;
-  if (_sdChartType === 'ohlc') {
-    series = chart.addBarSeries({
-      upColor: _cs.upColor || '#26a69a',
-      downColor: _cs.downColor || '#ef5350',
-      wickVisible: true,
-      thinBars: !_cs.boldBars,
-      priceLineVisible: _cs.showLastPriceLine !== false,
-      lastValueVisible: _cs.showLastPriceLine !== false,
-    });
-  } else {
-    series = chart.addCandlestickSeries({
-      upColor: _cs.upColor || '#26a69a',
-      downColor: _cs.downColor || '#ef5350',
-      borderVisible: !!_cs.borderVisible,
-      borderUpColor: _cs.upColor || '#26a69a',
-      borderDownColor: _cs.downColor || '#ef5350',
-      wickUpColor: _cs.wickUpColor || _cs.upColor || '#26a69a',
-      wickDownColor: _cs.wickDownColor || _cs.downColor || '#ef5350',
-      priceLineVisible: _cs.showLastPriceLine !== false,
-      lastValueVisible: _cs.showLastPriceLine !== false,
-    });
-  }
+  const series = typeof createMradarPriceSeries === 'function'
+    ? createMradarPriceSeries(chart, _sdChartType, _cs)
+    : (_sdChartType === 'ohlc'
+      ? chart.addBarSeries({
+          upColor: _cs.upColor || '#26a69a',
+          downColor: _cs.downColor || '#ef5350',
+          wickVisible: true,
+          thinBars: !_cs.boldBars,
+          priceLineVisible: _cs.showLastPriceLine !== false,
+          lastValueVisible: _cs.showLastPriceLine !== false,
+        })
+      : chart.addCandlestickSeries({
+          upColor: _cs.upColor || '#26a69a',
+          downColor: _cs.downColor || '#ef5350',
+          borderVisible: !!_cs.borderVisible,
+          borderUpColor: _cs.upColor || '#26a69a',
+          borderDownColor: _cs.downColor || '#ef5350',
+          wickUpColor: _cs.wickUpColor || _cs.upColor || '#26a69a',
+          wickDownColor: _cs.wickDownColor || _cs.downColor || '#ef5350',
+          priceLineVisible: _cs.showLastPriceLine !== false,
+          lastValueVisible: _cs.showLastPriceLine !== false,
+        }));
   _subLwSeries[tileNum] = series;
 
   try {
@@ -10904,6 +10917,18 @@ async function maxChartRenderSubTile(tileNum, symbol) {
       }
       clean.sort((a, b) => a.time - b.time);
       series.setData(clean);
+      if (_sdChartType === 'volcandles' && typeof attachMradarVolumeCandlesOverlay === 'function') {
+        attachMradarVolumeCandlesOverlay({
+          chart,
+          chartEl: chart.chartElement ? chart.chartElement() : (document.getElementById('max-chart-lw-container-' + tileNum)?.firstElementChild),
+          priceSeries: series,
+          chartType: _sdChartType,
+          cs: _cs,
+          width: rect.width,
+          height: rect.height,
+          ctx: { cleanCandles: clean }
+        });
+      }
       applyMaxChartIndicators(chart, series, clean, tf, _cs, niftyCandles, document.getElementById('max-chart-lw-container-' + tileNum));
       if (typeof renderMaxTileEpsTable === 'function') renderMaxTileEpsTable(tileNum, symbol);
       if (clean.length > 0 && typeof syncWatchlistPriceInDom === 'function') {

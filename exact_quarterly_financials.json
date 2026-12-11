@@ -18067,28 +18067,6 @@
       "sales_growth": 14
     }
   ],
-  "REDTAPE": [
-    {
-      "qtr": "Sep-26",
-      "eps_growth": 27,
-      "sales_growth": -4
-    },
-    {
-      "qtr": "Jun-26",
-      "eps_growth": 15,
-      "sales_growth": 4
-    },
-    {
-      "qtr": "Mar-26",
-      "eps_growth": 70,
-      "sales_growth": 34
-    },
-    {
-      "qtr": "Dec-25",
-      "eps_growth": 43,
-      "sales_growth": 19
-    }
-  ],
   "WHEELS": [
     {
       "qtr": "Sep-26",
@@ -27981,28 +27959,6 @@
       "sales_growth": null
     }
   ],
-  "STEELXIND": [
-    {
-      "qtr": "Sep-26",
-      "eps_growth": 718,
-      "sales_growth": 48
-    },
-    {
-      "qtr": "Jun-26",
-      "eps_growth": 41,
-      "sales_growth": -10
-    },
-    {
-      "qtr": "Mar-26",
-      "eps_growth": 149,
-      "sales_growth": -1
-    },
-    {
-      "qtr": "Dec-25",
-      "eps_growth": -86,
-      "sales_growth": -27
-    }
-  ],
   "MOL": [
     {
       "qtr": "Sep-26",
@@ -28944,28 +28900,6 @@
       "sales_growth": -100
     }
   ],
-  "MICEL": [
-    {
-      "qtr": "Sep-26",
-      "eps_growth": 72,
-      "sales_growth": 140
-    },
-    {
-      "qtr": "Jun-26",
-      "eps_growth": 28,
-      "sales_growth": 276
-    },
-    {
-      "qtr": "Mar-26",
-      "eps_growth": -613,
-      "sales_growth": 13
-    },
-    {
-      "qtr": "Dec-25",
-      "eps_growth": -13,
-      "sales_growth": 668
-    }
-  ],
   "MMP": [
     {
       "qtr": "Sep-26",
@@ -29030,28 +28964,6 @@
       "qtr": "Dec-25",
       "eps_growth": -68,
       "sales_growth": 2
-    }
-  ],
-  "HARIOMPIPE": [
-    {
-      "qtr": "Sep-26",
-      "eps_growth": 135,
-      "sales_growth": 65
-    },
-    {
-      "qtr": "Jun-26",
-      "eps_growth": -30,
-      "sales_growth": -7
-    },
-    {
-      "qtr": "Mar-26",
-      "eps_growth": 75,
-      "sales_growth": 27
-    },
-    {
-      "qtr": "Dec-25",
-      "eps_growth": 3,
-      "sales_growth": 21
     }
   ],
   "LAXMIDENTL": [
@@ -29274,23 +29186,6 @@
       "sales_growth": 692
     }
   ],
-  "FLYSBS": [
-    {
-      "qtr": "Sep-26 (H)",
-      "eps_growth": 58,
-      "sales_growth": 41
-    },
-    {
-      "qtr": "Mar-26 (H)",
-      "eps_growth": null,
-      "sales_growth": null
-    },
-    {
-      "qtr": "Sep-25 (H)",
-      "eps_growth": null,
-      "sales_growth": null
-    }
-  ],
   "PRADPME": [
     {
       "qtr": "Sep-26",
@@ -29399,28 +29294,6 @@
       "qtr": "Sep-25",
       "eps_growth": 41,
       "sales_growth": 20
-    }
-  ],
-  "TNPETRO": [
-    {
-      "qtr": "Sep-26",
-      "eps_growth": 90,
-      "sales_growth": 105
-    },
-    {
-      "qtr": "Jun-26",
-      "eps_growth": 127,
-      "sales_growth": 68
-    },
-    {
-      "qtr": "Mar-26",
-      "eps_growth": -70,
-      "sales_growth": -73
-    },
-    {
-      "qtr": "Dec-25",
-      "eps_growth": 70,
-      "sales_growth": -8
     }
   ],
   "IRMENERGY": [
@@ -29577,28 +29450,6 @@
       "sales_growth": 13
     }
   ],
-  "CENTENKA": [
-    {
-      "qtr": "Sep-26",
-      "eps_growth": -17,
-      "sales_growth": 37
-    },
-    {
-      "qtr": "Jun-26",
-      "eps_growth": 301,
-      "sales_growth": 38
-    },
-    {
-      "qtr": "Mar-26",
-      "eps_growth": 483,
-      "sales_growth": 9
-    },
-    {
-      "qtr": "Dec-25",
-      "eps_growth": 70,
-      "sales_growth": -17
-    }
-  ],
   "WEL": [
     {
       "qtr": "Sep-26",
@@ -29621,28 +29472,6 @@
       "sales_growth": -31
     }
   ],
-  "PRIMESECU": [
-    {
-      "qtr": "Jun-26",
-      "eps_growth": -78,
-      "sales_growth": -30
-    },
-    {
-      "qtr": "Mar-26",
-      "eps_growth": -1565,
-      "sales_growth": 142
-    },
-    {
-      "qtr": "Dec-25",
-      "eps_growth": -74,
-      "sales_growth": 43
-    },
-    {
-      "qtr": "Sep-25",
-      "eps_growth": -18,
-      "sales_growth": 28
-    }
-  ],
   "SOLARWORLD": [
     {
       "qtr": "Jun-26",
@@ -29663,28 +29492,6 @@
       "qtr": "Sep-25",
       "eps_growth": null,
       "sales_growth": null
-    }
-  ],
-  "CONTROLPR": [
-    {
-      "qtr": "Sep-26",
-      "eps_growth": -29,
-      "sales_growth": 29
-    },
-    {
-      "qtr": "Jun-26",
-      "eps_growth": -54,
-      "sales_growth": 4
-    },
-    {
-      "qtr": "Mar-26",
-      "eps_growth": -83,
-      "sales_growth": 15
-    },
-    {
-      "qtr": "Dec-25",
-      "eps_growth": -36,
-      "sales_growth": 15
     }
   ],
   "RAJOOENG": [
@@ -30777,6 +30584,94 @@
       "qtr": "Jun-25",
       "eps_growth": null,
       "sales_growth": null
+    }
+  ],
+  "PFS": [
+    {
+      "qtr": "Sep-26",
+      "eps_growth": -50,
+      "sales_growth": -14
+    },
+    {
+      "qtr": "Jun-26",
+      "eps_growth": -71,
+      "sales_growth": -27
+    },
+    {
+      "qtr": "Mar-26",
+      "eps_growth": -22,
+      "sales_growth": -24
+    },
+    {
+      "qtr": "Dec-25",
+      "eps_growth": -27,
+      "sales_growth": -19
+    }
+  ],
+  "ACCELYA": [
+    {
+      "qtr": "Sep-26",
+      "eps_growth": -3,
+      "sales_growth": 1
+    },
+    {
+      "qtr": "Jun-26",
+      "eps_growth": -10,
+      "sales_growth": -3
+    },
+    {
+      "qtr": "Mar-26",
+      "eps_growth": -29,
+      "sales_growth": 0
+    },
+    {
+      "qtr": "Dec-25",
+      "eps_growth": -57,
+      "sales_growth": 0
+    }
+  ],
+  "GODAVARIB": [
+    {
+      "qtr": "Sep-26",
+      "eps_growth": 63,
+      "sales_growth": 28
+    },
+    {
+      "qtr": "Jun-26",
+      "eps_growth": -21,
+      "sales_growth": 5
+    },
+    {
+      "qtr": "Mar-26",
+      "eps_growth": -26,
+      "sales_growth": -3
+    },
+    {
+      "qtr": "Dec-25",
+      "eps_growth": 23,
+      "sales_growth": 3
+    }
+  ],
+  "SRM": [
+    {
+      "qtr": "Sep-26",
+      "eps_growth": 50,
+      "sales_growth": 47
+    },
+    {
+      "qtr": "Jun-26",
+      "eps_growth": 55,
+      "sales_growth": 38
+    },
+    {
+      "qtr": "Mar-26",
+      "eps_growth": 125,
+      "sales_growth": 96
+    },
+    {
+      "qtr": "Dec-25",
+      "eps_growth": 51,
+      "sales_growth": 54
     }
   ]
 }

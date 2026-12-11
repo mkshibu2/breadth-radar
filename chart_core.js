@@ -566,6 +566,209 @@
     return volSeries;
   }
 
+  function _ccDrawVolumeCandlesOverlay(state) {
+    if (!state || state.chartType !== 'volcandles' || !state.volCandleCanvas || !state.chart || !state.priceSeries) return;
+    const canvas = state.volCandleCanvas;
+    const chart = state.chart;
+    const priceSeries = state.priceSeries;
+    const candles = (state.ctx && state.ctx.cleanCandles) || (state.curCtx && state.curCtx.cleanCandles) || [];
+    const chartEl = state.chartEl;
+    if (!chartEl) return;
+
+    const totalW = chartEl.clientWidth || state.width || 0;
+    const totalH = chartEl.clientHeight || state.height || 0;
+    if (totalW <= 0 || totalH <= 0) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const targetW = Math.round(totalW * dpr);
+    const targetH = Math.round(totalH * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+      canvas.style.width = totalW + 'px';
+      canvas.style.height = totalH + 'px';
+    }
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, totalW, totalH);
+    if (!candles.length) return;
+
+    let rightAxisW = 65;
+    let timeAxisH = 26;
+    try {
+      const ps = chart.priceScale('right');
+      if (ps && typeof ps.width === 'function') {
+        const pw = ps.width();
+        if (isFinite(pw) && pw > 0) rightAxisW = pw;
+      }
+      const ts = chart.timeScale();
+      if (ts && typeof ts.height === 'function') {
+        const th = ts.height();
+        if (isFinite(th) && th > 0) timeAxisH = th;
+      }
+    } catch (_) {}
+
+    const plotW = Math.max(10, totalW - rightAxisW);
+    const plotH = Math.max(10, totalH - timeAxisH);
+
+    const ts = chart.timeScale();
+    const logicalRange = ts.getVisibleLogicalRange();
+    const fromIdx = logicalRange ? Math.max(0, Math.floor(logicalRange.from) - 2) : 0;
+    const toIdx = logicalRange ? Math.min(candles.length - 1, Math.ceil(logicalRange.to) + 2) : candles.length - 1;
+    if (toIdx < fromIdx) return;
+
+    const visibleBars = [];
+    let volSum = 0;
+    let volCount = 0;
+    for (let i = fromIdx; i <= toIdx; i++) {
+      const c = candles[i];
+      if (!c) continue;
+      const x = ts.timeToCoordinate(c.time);
+      if (x == null || !isFinite(x)) continue;
+      const v = Number(c.volume) || 0;
+      if (v > 0) {
+        volSum += v;
+        volCount++;
+      }
+      visibleBars.push({ c, x, v });
+    }
+    if (!visibleBars.length) return;
+
+    let barSpacing = plotW / Math.max(10, visibleBars.length);
+    if (visibleBars.length >= 2) {
+      let minDx = Infinity;
+      for (let i = 1; i < visibleBars.length; i++) {
+        const dx = visibleBars[i].x - visibleBars[i - 1].x;
+        if (dx > 0.5 && dx < minDx) minDx = dx;
+      }
+      if (isFinite(minDx)) barSpacing = minDx;
+    }
+
+    const refVol = volCount > 0 ? (volSum / volCount) : 1;
+    const baseW = Math.max(2, barSpacing * 0.72);
+    const minW = Math.max(1.5, Math.min(baseW, barSpacing * 0.18));
+    const maxW = Math.max(baseW, Math.min(barSpacing * 1.85, 42));
+
+    const cs = state.cs || {};
+    const upColor = cs.upColor || '#26a69a';
+    const downColor = cs.downColor || '#ef5350';
+    const wickUpColor = cs.wickUpColor || upColor;
+    const wickDownColor = cs.wickDownColor || downColor;
+    const wickW = Math.max(1, Math.min(2, barSpacing * 0.12));
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, plotW, plotH);
+    ctx.clip();
+
+    for (let i = 0; i < visibleBars.length; i++) {
+      const { c, x, v } = visibleBars[i];
+      const yO = priceSeries.priceToCoordinate(c.open);
+      const yH = priceSeries.priceToCoordinate(c.high);
+      const yL = priceSeries.priceToCoordinate(c.low);
+      const yC = priceSeries.priceToCoordinate(c.close);
+      if (yO == null || yH == null || yL == null || yC == null) continue;
+
+      const isUp = c.close >= c.open;
+      const bodyCol = isUp ? upColor : downColor;
+      const wickCol = isUp ? wickUpColor : wickDownColor;
+
+      let w = baseW;
+      if (volCount > 0) {
+        const ratio = v > 0 ? (v / refVol) : 0;
+        w = ratio > 0 ? baseW * Math.pow(ratio, 0.6) : minW;
+        w = Math.max(minW, Math.min(maxW, w));
+      }
+
+      const cx = Math.round(x) + (wickW % 2 === 1 ? 0.5 : 0);
+      ctx.fillStyle = wickCol;
+      ctx.fillRect(Math.round(x - wickW / 2), Math.round(yH), Math.max(1, Math.round(wickW)), Math.max(1, Math.round(yL - yH)));
+
+      const topY = Math.min(yO, yC);
+      const bodyH = Math.max(1.5, Math.abs(yC - yO));
+      const leftX = Math.round(cx - w / 2);
+      ctx.fillStyle = bodyCol;
+      ctx.fillRect(leftX, Math.round(topY), Math.max(1, Math.round(w)), Math.round(bodyH));
+    }
+
+    ctx.restore();
+  }
+
+  function _ccScheduleVolumeCandlesDraw(state) {
+    if (!state || state.chartType !== 'volcandles') return;
+    if (state._vcRaf) return;
+    state._vcRaf = requestAnimationFrame(() => {
+      state._vcRaf = null;
+      _ccDrawVolumeCandlesOverlay(state);
+    });
+  }
+
+  function _ccAttachVolumeCandlesOverlay(state) {
+    if (!state || state.chartType !== 'volcandles' || !state.chartEl || !state.chart) return;
+    if (getComputedStyle(state.chartEl).position === 'static') {
+      state.chartEl.style.position = 'relative';
+    }
+    const canvas = document.createElement('canvas');
+    canvas.className = 'cc-vol-candles-canvas';
+    canvas.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:2;';
+    state.chartEl.appendChild(canvas);
+    state.volCandleCanvas = canvas;
+
+    state.chart.timeScale().subscribeVisibleLogicalRangeChange(() => {
+      _ccScheduleVolumeCandlesDraw(state);
+    });
+
+    if (state.priceSeries && typeof state.priceSeries.update === 'function') {
+      const origUpdate = state.priceSeries.update.bind(state.priceSeries);
+      state.priceSeries.update = (bar) => {
+        origUpdate(bar);
+        _ccScheduleVolumeCandlesDraw(state);
+      };
+    }
+
+    _ccScheduleVolumeCandlesDraw(state);
+  }
+
+  function createMradarPriceSeries(chart, chartType, cs) {
+    const cfg = cs || {};
+    if (chartType === 'ohlc') {
+      return chart.addBarSeries({
+        upColor: cfg.upColor || '#26a69a',
+        downColor: cfg.downColor || '#ef5350',
+        wickVisible: true,
+        thinBars: !cfg.boldBars,
+        priceLineVisible: cfg.showLastPriceLine !== false,
+        lastValueVisible: cfg.showLastPriceLine !== false,
+      });
+    }
+    if (chartType === 'volcandles') {
+      return chart.addCandlestickSeries({
+        upColor: 'rgba(0,0,0,0)',
+        downColor: 'rgba(0,0,0,0)',
+        borderVisible: false,
+        borderUpColor: 'rgba(0,0,0,0)',
+        borderDownColor: 'rgba(0,0,0,0)',
+        wickUpColor: 'rgba(0,0,0,0)',
+        wickDownColor: 'rgba(0,0,0,0)',
+        priceLineVisible: cfg.showLastPriceLine !== false,
+        lastValueVisible: cfg.showLastPriceLine !== false,
+      });
+    }
+    return chart.addCandlestickSeries({
+      upColor: cfg.upColor || '#26a69a',
+      downColor: cfg.downColor || '#ef5350',
+      borderVisible: !!cfg.borderVisible,
+      borderUpColor: cfg.upColor || '#26a69a',
+      borderDownColor: cfg.downColor || '#ef5350',
+      wickUpColor: cfg.wickUpColor || cfg.upColor || '#26a69a',
+      wickDownColor: cfg.wickDownColor || cfg.downColor || '#ef5350',
+      priceLineVisible: cfg.showLastPriceLine !== false,
+      lastValueVisible: cfg.showLastPriceLine !== false,
+    });
+  }
+
   function renderLwCardChart({
     container,
     candles,
@@ -743,6 +946,9 @@
 
       priceSeries.setData(cleanCandles);
       if (updateGlobalMaxPriceSeries) global._maxLwPriceSeries = priceSeries;
+      if (state.ctx) state.ctx.cleanCandles = cleanCandles;
+      state.cs = cs;
+      if (chartType === 'volcandles') _ccScheduleVolumeCandlesDraw(state);
 
       const volSeries = renderMradarVolumeOverlay(chart, cleanCandles, volScaleId, cs, priceSeries, container, volOverlayCache, {
         volSeries: state.volSeries,
@@ -837,29 +1043,7 @@
     const chart = LightweightCharts.createChart(container, getMradarLwChartOptions(width, height, timeframe));
     if (chartsMap && mapKey != null) chartsMap[mapKey] = chart;
 
-    let priceSeries;
-    if (chartType === 'ohlc') {
-      priceSeries = chart.addBarSeries({
-        upColor: cs.upColor || '#26a69a',
-        downColor: cs.downColor || '#ef5350',
-        wickVisible: true,
-        thinBars: !cs.boldBars,
-        priceLineVisible: cs.showLastPriceLine !== false,
-        lastValueVisible: cs.showLastPriceLine !== false,
-      });
-    } else {
-      priceSeries = chart.addCandlestickSeries({
-        upColor: cs.upColor || '#26a69a',
-        downColor: cs.downColor || '#ef5350',
-        borderVisible: !!cs.borderVisible,
-        borderUpColor: cs.upColor || '#26a69a',
-        borderDownColor: cs.downColor || '#ef5350',
-        wickUpColor: cs.wickUpColor || cs.upColor || '#26a69a',
-        wickDownColor: cs.wickDownColor || cs.downColor || '#ef5350',
-        priceLineVisible: cs.showLastPriceLine !== false,
-        lastValueVisible: cs.showLastPriceLine !== false,
-      });
-    }
+    const priceSeries = createMradarPriceSeries(chart, chartType, cs);
     priceSeries.setData(cleanCandles);
     if (updateGlobalMaxPriceSeries) global._maxLwPriceSeries = priceSeries;
 
@@ -943,6 +1127,7 @@
       rsSeries,
       vtPriceLine,
       chartType,
+      cs,
       styleSig,
       width,
       height,
@@ -952,6 +1137,9 @@
       ctx,
     };
     container._ccReuseState = state;
+    if (chartType === 'volcandles') {
+      _ccAttachVolumeCandlesOverlay(state);
+    }
 
     const updateStats = (bar) => {
       const targetEl = state.ctx.statsEl;
@@ -1040,6 +1228,7 @@
           liveChart.applyOptions({ width: cr.width, height: cr.height });
           state.width = cr.width;
           state.height = cr.height;
+          if (state.chartType === 'volcandles') _ccScheduleVolumeCandlesDraw(state);
           if (typeof global.resetChartPriceScale === 'function') global.resetChartPriceScale(liveChart, 'right');
           const cached = candlesMap ? candlesMap[mapKey] : state.ctx.cleanCandles;
           if (cached && cached.length > 0 && typeof global.applyPreservedChartZoom === 'function') {
@@ -1677,6 +1866,9 @@
   global.applyChartUiVisibilityFromSettings = applyChartUiVisibilityFromSettings;
   global.openChartSettingsModal = openChartSettingsModal;
   global.renderLwCardChart = renderLwCardChart;
+  global.createMradarPriceSeries = createMradarPriceSeries;
+  global.attachMradarVolumeCandlesOverlay = _ccAttachVolumeCandlesOverlay;
+  global.scheduleMradarVolumeCandlesDraw = _ccScheduleVolumeCandlesDraw;
   global.renderHighlightedStatPill = renderHighlightedStatPill;
   global.getRsHighlightTone = getRsHighlightTone;
   global.getRvolHighlightTone = getRvolHighlightTone;
