@@ -1,0 +1,90 @@
+name: Daily VCP Scanner
+
+on:
+  schedule:
+    # 10:25 UTC = 15:55 IST (3:55 PM IST, Monday - Friday)
+    - cron: '25 10 * * 1-5'
+    # 10:45 UTC = 16:15 IST (4:15 PM IST, Monday - Friday backup after complete market settlement)
+    - cron: '45 10 * * 1-5'
+  workflow_dispatch:
+
+concurrency:
+  group: update-screener
+  cancel-in-progress: false
+
+# FIX 1: Explicitly grant write permissions so it can push the HTML file (Prevents 128)
+permissions:
+  contents: write
+
+jobs:
+  run-scanner:
+    runs-on: ubuntu-latest
+    
+    # FIX 2: Opt into Node.js 24 to clear the deprecation warning
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      # FIX 3: Bump setup-python to v5 (which natively supports newer Node versions)
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install yfinance pandas numpy openpyxl
+
+      - name: Run EOD Automation Script
+        env:
+          CF_WORKER_URL: ${{ secrets.CF_WORKER_URL }}
+          CF_SYNC_TOKEN: ${{ secrets.CF_SYNC_TOKEN }}
+          JSONBIN_KEY: ${{ secrets.JSONBIN_KEY || secrets.JSONBIN_MASTER_KEY }}
+          JSONBIN_BIN: ${{ secrets.JSONBIN_BIN || secrets.JSONBIN_ID }}
+        run: |
+          if [ -n "$CF_WORKER_URL" ] || { [ -n "$JSONBIN_KEY" ] && [ -n "$JSONBIN_BIN" ]; }; then
+            python automate_eod.py --push
+          else
+            echo "⚠️ CF_WORKER_URL or JSONBIN secrets not set in GitHub Secrets. Skipping automated EOD push."
+          fi
+
+      - name: Run VCP Scanner Script
+        run: python vcp_scanner.py
+
+      - name: Update NSE Screener & Themes Universe
+        run: python fetch_tv_universe.py
+
+      - name: Commit and Push Results
+        run: |
+          # Configure the Git bot identity
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+
+          # Preserve freshly generated scan files, sync latest origin/main cleanly, then re-apply
+          mkdir -p /tmp/mradar_out
+          for f in sector_breadth.json sector_stocks.json screener_stocks.js eod_breadth_latest.json nse_equity_l.csv; do
+            if [ -f "$f" ] && ! git check-ignore -q "$f"; then
+              cp -f "$f" /tmp/mradar_out/
+            fi
+          done
+          git reset --hard HEAD
+          git pull --rebase origin main
+          cp -f /tmp/mradar_out/* . 2>/dev/null || true
+
+          # Stage only tracked / non-ignored scan outputs (screener_stocks.json is in .gitignore)
+          git add sector_breadth.json sector_stocks.json screener_stocks.js
+          if [ -f eod_breadth_latest.json ] && ! git check-ignore -q eod_breadth_latest.json; then git add eod_breadth_latest.json; fi
+          if [ -f nse_equity_l.csv ] && ! git check-ignore -q nse_equity_l.csv; then git add nse_equity_l.csv; fi
+
+          # Only commit and push IF there are actual changes
+          if ! git diff --cached --quiet; then
+            git commit -m "📊 Auto-updated VCP Scanner Results"
+            git push
+            echo "✅ Changes pushed to GitHub successfully."
+          else
+            echo "⏸️ No changes detected in the watchlist today. Skipping commit."
+          fi

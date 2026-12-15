@@ -1,0 +1,1177 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/png" href="assets/m-radar-icon.png">
+  <link rel="apple-touch-icon" href="assets/m-radar-icon.png">
+  <meta name="theme-color" content="#161e2e">
+  <meta name="application-name" content="M.Radar Chart Studio">
+  <title>M.Radar — Chart Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=Barlow+Condensed:wght@600;700;800&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="index.css?v=3.2.0">
+  <style>
+    @media (max-width: 960px) {
+      .cs-mod-links { display: none !important; }
+    }
+  </style>
+  <script>
+    window.MRADAR_STANDALONE_CHART = true;
+    (function () {
+      var m = localStorage.getItem('tj_color_mode') || 'carbon';
+      document.documentElement.setAttribute('data-theme', m);
+    })();
+  </script>
+  <script src="mradar_chart_engine.js?v=1.0.1"></script>
+</head>
+
+<body style="margin:0;padding:0;background:#050508;overflow:hidden;">
+
+  <div id="chart-max-overlay" style="display:flex;">
+    <div id="chart-max-content" onclick="event.stopPropagation()">
+
+      <!-- ── Single-row header on desktop; 2-row (primary + scrollable controls) on mobile ── -->
+      <div id="chart-max-header"
+        style="flex-shrink:0;display:flex;align-items:center;gap:8px;padding:6px 12px;border-bottom:1px solid var(--border);flex-wrap:wrap;min-height:44px;background:var(--bg3);">
+
+        <div class="max-hdr-primary">
+          <!-- Standalone Brand & Linked Module Switcher -->
+          <div class="cs-module-strip" style="display:flex;align-items:center;gap:6px;flex-shrink:0;margin-right:4px;">
+            <a href="index.html" title="M.Radar Home" style="display:inline-flex;align-items:center;gap:5px;text-decoration:none;color:var(--text);padding:2px 6px 2px 3px;border-radius:4px;border:1px solid rgba(45,212,191,0.28);background:rgba(45,212,191,0.06);">
+              <img src="assets/m-radar-icon.png" alt="M.Radar" style="width:18px;height:18px;border-radius:4px;object-fit:cover;">
+              <span style="font-family:var(--disp);font-size:13px;font-weight:800;letter-spacing:.5px;"><span style="color:#f59e0b;">M.</span>RADAR</span>
+            </a>
+            <div class="cs-mod-links" style="display:inline-flex;align-items:center;gap:3px;font-size:11px;">
+              <a href="dashboard.html" title="Breadth Dashboard" style="text-decoration:none;color:var(--sub);padding:3px 7px;border-radius:4px;border:1px solid var(--border);background:var(--bg4);font-weight:600;">Dashboard</a>
+              <a href="screener.html" title="Stock Screener" style="text-decoration:none;color:#38bdf8;padding:3px 7px;border-radius:4px;border:1px solid rgba(56,189,248,0.25);background:rgba(56,189,248,0.08);font-weight:600;">Screener</a>
+              <a href="sectors.html" title="Sector Command" style="text-decoration:none;color:var(--teal);padding:3px 7px;border-radius:4px;border:1px solid rgba(45,212,191,0.25);background:rgba(45,212,191,0.08);font-weight:600;">Sectors</a>
+              <a href="TJ.html" title="Trade Journal" style="text-decoration:none;color:var(--gold);padding:3px 7px;border-radius:4px;border:1px solid rgba(251,191,36,0.25);background:rgba(251,191,36,0.08);font-weight:600;">Journal</a>
+            </div>
+            <div style="width:1px;height:20px;background:var(--border);margin:0 2px;"></div>
+          </div>
+          <!-- Mobile Back / Close button (also visible on mobile left) -->
+          <button id="max-chart-mobile-back-btn" class="max-hdr-back-btn" onclick="closeMaximizedChart()"
+            title="Close chart &amp; go back">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+              stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="15 18 9 12 15 6" />
+            </svg>
+          </button>
+
+          <!-- Symbol -->
+          <span id="max-chart-symbol"
+            style="font-family:var(--disp);font-size:20px;font-weight:800;color:var(--teal);line-height:1;white-space:nowrap;">—</span>
+
+          <div class="max-hdr-right-actions">
+            <!-- Stock Search / Selector -->
+            <div id="max-chart-search-wrap" style="position:relative;flex-shrink:0;">
+              <input type="text" id="max-chart-search" placeholder="Search…"
+                oninput="maxChartSearchInput(this.value)"
+                onkeydown="maxChartSearchKeyDown(event)"
+                onfocus="this.style.borderColor='var(--teal)';maxChartSearchInput(this.value);"
+                onblur="setTimeout(()=>document.getElementById('max-chart-suggest').style.display='none',200);"
+                style="background:var(--bg);border:1px solid var(--border);color:var(--text);font-family:var(--body);font-size:11px;padding:0 8px;outline:none;border-radius:4px;height:28px;width:120px;box-sizing:border-box;">
+              <div id="max-chart-suggest" class="max-suggest-box"></div>
+            </div>
+
+            <!-- Watchlist Sidebar Toggle (Mobile & Desktop) -->
+            <button id="max-chart-wl-toggle-btn" onclick="toggleMaxChartSidebar()" class="tv-shortlist-btn"
+              title="Toggle Watchlist Sidebar"
+              style="color:var(--teal);border-color:rgba(45,212,191,0.35);font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;cursor:pointer;background:rgba(45,212,191,0.08);transition:all .15s ease;">
+              📋 WL
+            </button>
+
+            <!-- Close -->
+            <button id="max-chart-close-btn" class="max-hdr-close-btn" onclick="closeMaximizedChart()"
+              title="Close chart &amp; go back"
+              style="display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;font-size:16px;color:var(--dim);background:none;border:1px solid transparent;cursor:pointer;border-radius:4px;line-height:1;flex-shrink:0;"
+              onmouseenter="this.style.color='var(--text)';this.style.borderColor='var(--border)';"
+              onmouseleave="this.style.color='var(--dim)';this.style.borderColor='transparent';">✕</button>
+          </div>
+        </div>
+
+        <div class="max-hdr-secondary">
+          <!-- TV button -->
+          <a id="max-chart-tv-link" href="javascript:void(0)"
+            onclick="if(typeof openMaxChartExternalTv==='function')openMaxChartExternalTv();"
+            style="display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 9px;font-size:12px;font-weight:700;color:var(--accent);text-decoration:none;border-radius:4px;border:1px solid rgba(91,163,245,.35);background:rgba(91,163,245,.10);white-space:nowrap;flex-shrink:0;cursor:pointer;">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+              stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
+              <polyline points="16 7 22 7 22 13" />
+            </svg>
+            TV
+          </a>
+
+          <!-- MS button -->
+          <a id="max-chart-ms-link" href="javascript:void(0)"
+            onclick="if(typeof openMaxChartExternalMs==='function')openMaxChartExternalMs();"
+            style="display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 9px;font-size:12px;font-weight:700;color:#f59e0b;text-decoration:none;border-radius:4px;border:1px solid rgba(245,158,11,.35);background:rgba(245,158,11,.10);white-space:nowrap;flex-shrink:0;cursor:pointer;">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+              stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" y1="8" x2="12" y2="12" />
+              <line x1="12" y1="16" x2="12.01" y2="16" />
+            </svg>
+            MS
+          </a>
+
+          <!-- Main WL button -->
+          <button id="max-chart-main-wl-btn" onclick="maxChartToggleMainWl()" class="tv-shortlist-btn"
+            title="Add active stock to Main Watchlist (Press 'Alt+W' to toggle)"
+            style="color:#2dd4bf;border-color:rgba(45,212,191,0.35);font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;cursor:pointer;background:rgba(45,212,191,0.08);transition:all .15s ease;">
+            + Main WL
+          </button>
+
+          <!-- Shortlist toggle button -->
+          <button id="max-chart-shortlist-btn" onclick="maxChartToggleShortlist()" class="tv-shortlist-btn"
+            title="Toggle Shortlist (Press 'Alt+S' to toggle)">
+            ☆ Shortlist
+          </button>
+
+          <!-- Divider -->
+          <div style="width:1px;height:20px;background:var(--border);flex-shrink:0;"></div>
+
+          <!-- MarketSmith 4-Score Ratings (inline in header, zero chart space lost) -->
+          <div id="max-chart-ms-bar" class="ms-ratings-bar inline" style="display:none;"></div>
+
+          <!-- Divider -->
+          <div style="width:1px;height:20px;background:var(--border);flex-shrink:0;"></div>
+
+          <!-- TF select -->
+          <select id="max-chart-timeframe" onchange="maxChartChangeTimeframe(this.value)"
+            style="background:var(--bg4);border:1px solid var(--border);color:var(--text);font-size:11px;font-weight:600;padding:0 6px;border-radius:4px;outline:none;height:28px;cursor:pointer;flex-shrink:0;">
+            <option value="1m">1m</option>
+            <option value="2m">2m</option>
+            <option value="3m">3m</option>
+            <option value="5m">5m</option>
+            <option value="10m">10m</option>
+            <option value="15m">15m</option>
+            <option value="30m">30m</option>
+            <option value="45m">45m</option>
+            <option value="1H">1H</option>
+            <option value="2H">2H</option>
+            <option value="4H">4H</option>
+            <option value="D" selected>D</option>
+            <option value="W">W</option>
+            <option value="M">M</option>
+          </select>
+
+          <!-- Layout switcher (TV-style icon + popover) -->
+          <div class="tv-hdr-dropdown-wrap" id="max-chart-layout-wrap" style="position:relative;flex-shrink:0;">
+            <button id="max-chart-layout-btn" onclick="toggleMaxChartLayoutMenu(event)" class="tv-header-icon-btn tv-hdr-layout-btn"
+              title="Select Layout">
+              <span id="max-chart-layout-icon" style="display:inline-flex;align-items:center;">
+                <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <rect x="2.5" y="2.5" width="13" height="13" rx="2" />
+                </svg>
+              </span>
+              <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="opacity:0.7;">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- Instant Save Drawings & Layout Settings button -->
+          <button id="max-chart-save-btn" onclick="saveChartWorkspaceNow()" class="tv-header-icon-btn tv-hdr-save-btn"
+            title="Save Drawings &amp; Layout Settings now (Ctrl+S)">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+              <polyline points="17 21 17 13 7 13 7 21" />
+              <polyline points="7 3 7 8 15 8" />
+            </svg>
+            <span id="max-chart-save-label">Save</span>
+            <span id="max-chart-save-dot" class="tv-save-dot"></span>
+          </button>
+
+          <!-- Data Source select (Yahoo Finance vs Fyers Free API vs Dhan HQ API) -->
+          <select id="max-chart-datasource" onchange="maxChartSetDataSource(this.value)" title="Chart Data Source"
+            style="background:var(--bg4);border:1px solid var(--border);color:var(--text);font-size:11px;font-weight:600;padding:0 6px;border-radius:4px;outline:none;height:28px;cursor:pointer;flex-shrink:0;">
+            <option value="yf" selected>YF Data</option>
+            <option value="fyers">⚡ Fyers (Free API)</option>
+            <option value="dhan">Dhan HQ (API)</option>
+          </select>
+
+          <!-- Chart Type icon-only switcher (Candles / Bars) -->
+          <div class="tv-hdr-dropdown-wrap" id="max-chart-type-wrap" style="position:relative;flex-shrink:0;">
+            <button id="max-chart-type-btn" onclick="toggleMaxChartTypeMenu(event)" class="tv-header-icon-btn tv-hdr-type-btn"
+              title="Chart Style: Candles / Bars / Volume Candles">
+              <span id="max-chart-type-icon" style="display:inline-flex;align-items:center;">
+                <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                  <line x1="6" y1="3" x2="6" y2="17" />
+                  <rect x="4" y="6" width="4" height="7" fill="currentColor" rx="0.5" />
+                  <line x1="14" y1="4" x2="14" y2="16" />
+                  <rect x="12" y="7" width="4" height="5" fill="none" rx="0.5" />
+                </svg>
+              </span>
+              <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="opacity:0.7;">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- Chart Settings Gear (TV style) -->
+          <button id="max-chart-settings-btn" onclick="openChartSettingsModal()" class="tv-header-icon-btn"
+            title="Chart Settings">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+          </button>
+
+          <!-- Refresh button -->
+          <button id="max-chart-refresh-btn" onclick="maxChartRefresh()" title="Refresh chart data"
+            style="display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;background:var(--bg4);border:1px solid var(--border);color:var(--dim);border-radius:4px;cursor:pointer;flex-shrink:0;transition:color .15s,border-color .15s;"
+            onmouseenter="this.style.color='var(--teal)';this.style.borderColor='rgba(45,212,191,.4)';"
+            onmouseleave="this.style.color='var(--dim)';this.style.borderColor='var(--border)';">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+              stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="23 4 23 10 17 10" />
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+            </svg>
+          </button>
+
+          <!-- Fullscreen button (TV style) -->
+          <button id="max-chart-fullscreen-btn" onclick="toggleMaxChartFullscreen()" class="tv-header-icon-btn"
+            title="Fullscreen mode">
+            <svg id="max-chart-fullscreen-icon" width="16" height="16" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+              <path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+              <path d="M3 16v3a2 2 0 0 0 2 2h3" />
+              <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+            </svg>
+          </button>
+
+          <!-- Snapshot button (TV style) -->
+          <button id="max-chart-snapshot-btn" onclick="toggleMaxChartSnapshotMenu(event)" class="tv-header-icon-btn"
+            title="Take a snapshot">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+              <circle cx="12" cy="13" r="4" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- ── Chart body ── -->
+      <div style="flex:1;background:#050508;position:relative;display:flex;flex-direction:column;min-height:0;">
+        <div id="max-chart-wrapper" style="flex:1;position:relative;min-height:0;display:flex;">
+          <!-- TV Left Drawing Toolbar -->
+          <div id="max-chart-draw-toolbar" class="tv-draw-toolbar">
+            <button id="draw-tool-select" class="tv-draw-btn active" onclick="setDrawingTool('select')"
+              title="Cursor">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+                <path d="M3 3l7 18 3-7 7-3L3 3z" />
+              </svg>
+            </button>
+            <button id="draw-tool-trendline" class="tv-draw-btn" onclick="setDrawingTool('trendline')"
+              title="Trend Line (Alt+T)">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+                <line x1="4" y1="20" x2="20" y2="4" />
+                <circle cx="4" cy="20" r="2.5" fill="currentColor" />
+                <circle cx="20" cy="4" r="2.5" fill="currentColor" />
+              </svg>
+            </button>
+            <button id="draw-tool-scale" class="tv-draw-btn" onclick="setDrawingTool('scale')"
+              title="Price Range (Alt+P)">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+                <rect x="3" y="5" width="18" height="14" rx="2" />
+                <line x1="12" y1="7" x2="12" y2="17" />
+                <polyline points="9 9 12 6 15 9" />
+                <polyline points="9 15 12 18 15 15" />
+              </svg>
+            </button>
+            <button id="draw-tool-ray_h" class="tv-draw-btn" onclick="setDrawingTool('ray_h')" title="Horizontal Ray (Alt+R)">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+                <circle cx="5" cy="12" r="2.5" fill="currentColor" />
+                <line x1="7.5" y1="12" x2="22" y2="12" />
+                <polyline points="18 9 22 12 18 15" />
+              </svg>
+            </button>
+            <button id="draw-tool-pricenote" class="tv-draw-btn" onclick="setDrawingTool('pricenote')"
+              title="Price Note (Alt+N)">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+                <rect x="3" y="3" width="18" height="13" rx="2" />
+                <circle cx="8" cy="20" r="1.5" fill="currentColor" />
+                <path d="M8 16l4-5" />
+              </svg>
+            </button>
+            <button id="draw-tool-ray" class="tv-draw-btn" onclick="setDrawingTool('ray')" title="Arrow Ray (Alt+A)">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+                <line x1="5" y1="19" x2="19" y2="5" />
+                <polyline points="12 5 19 5 19 12" />
+                <circle cx="5" cy="19" r="2" fill="currentColor" />
+              </svg>
+            </button>
+            <button id="draw-tool-fib" class="tv-draw-btn" onclick="setDrawingTool('fib')"
+              title="Fib Retracement">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="3" y1="4" x2="21" y2="4" />
+                <line x1="3" y1="9" x2="21" y2="9" />
+                <line x1="3" y1="15" x2="21" y2="15" />
+                <line x1="3" y1="20" x2="21" y2="20" />
+                <line x1="6" y1="4" x2="18" y2="20" stroke-dasharray="2 2" stroke-width="1.2" />
+              </svg>
+            </button>
+            <button id="draw-tool-fib_ext" class="tv-draw-btn" onclick="setDrawingTool('fib_ext')"
+              title="Fib Extension">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="3" y1="4" x2="21" y2="4" />
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="20" x2="21" y2="20" />
+                <polyline points="4 20 12 4 20 12" stroke-dasharray="2 2" stroke-width="1.3" />
+                <circle cx="4" cy="20" r="1.5" fill="currentColor" />
+                <circle cx="12" cy="4" r="1.5" fill="currentColor" />
+                <circle cx="20" cy="12" r="1.5" fill="currentColor" />
+              </svg>
+            </button>
+            <button id="draw-tool-curve" class="tv-draw-btn" onclick="setDrawingTool('curve')"
+              title="Curve (Alt+C)">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M4 19 C 10 5, 14 5, 20 19" />
+                <circle cx="4" cy="19" r="2" fill="currentColor" />
+                <circle cx="12" cy="8.5" r="2" fill="currentColor" />
+                <circle cx="20" cy="19" r="2" fill="currentColor" />
+              </svg>
+            </button>
+            <button id="draw-tool-rect" class="tv-draw-btn" onclick="setDrawingTool('rect')" title="Rectangle">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+              </svg>
+            </button>
+            <button id="draw-tool-path" class="tv-draw-btn" onclick="setDrawingTool('path')" title="Path">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="4 19 9 9 15 15 20 5" />
+                <polyline points="15 5 20 5 20 10" />
+                <circle cx="4" cy="19" r="1.5" fill="currentColor" />
+                <circle cx="9" cy="9" r="1.5" fill="currentColor" />
+                <circle cx="15" cy="15" r="1.5" fill="currentColor" />
+              </svg>
+            </button>
+            <button id="draw-tool-text" class="tv-draw-btn" onclick="setDrawingTool('text')" title="Text">
+              <span style="font-weight:800;font-size:12px;font-family:serif;">T</span>
+            </button>
+            <button id="draw-tool-comment" class="tv-draw-btn" onclick="setDrawingTool('comment')"
+              title="Comment">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+                <line x1="8" y1="11" x2="16" y2="11" stroke-width="1.8" />
+              </svg>
+            </button>
+            <div style="height:1px;background:#2a2e39;margin:4px 3px;"></div>
+            <button id="draw-tool-magnet" class="tv-draw-btn" onclick="toggleDrawMagnetMode()" title="Magnet Mode (Snap to OHLC)">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+                <path d="M6 15v-5a6 6 0 1 1 12 0v5" />
+                <line x1="6" y1="15" x2="6" y2="19" />
+                <line x1="18" y1="15" x2="18" y2="19" />
+                <line x1="4" y1="15" x2="8" y2="15" />
+                <line x1="16" y1="15" x2="20" y2="15" />
+              </svg>
+            </button>
+            <button class="tv-draw-btn" onclick="undoChartDrawing()" title="Undo (Ctrl+Z)">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M9 14L4 9l5-5" />
+                <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11" />
+              </svg>
+            </button>
+            <button class="tv-draw-btn" onclick="redoChartDrawing()" title="Redo (Ctrl+Y)">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M15 14l5-5-5-5" />
+                <path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5v0A5.5 5.5 0 0 0 9.5 20H13" />
+              </svg>
+            </button>
+            <button class="tv-draw-btn" onclick="clearChartDrawings()" title="Clear Drawings">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+                <polyline points="3 6 5 6 21 6" />
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+              </svg>
+            </button>
+          </div>
+          <!-- Chart area wrapper (for single or multi-chart grid) -->
+          <div id="max-chart-stage" style="flex:1;position:relative;height:100%;min-width:0;overflow:hidden;">
+            <div id="max-chart-lw-container" style="width:100%;height:100%;position:absolute;inset:0;"></div>
+            <!-- Drawing overlay canvas -->
+            <canvas id="max-chart-draw-canvas"
+              style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:12;"></canvas>
+            <!-- Multi-chart secondary containers -->
+            <div id="max-chart-lw-container-2" style="display:none;position:absolute;"></div>
+            <div id="max-chart-lw-container-3" style="display:none;position:absolute;"></div>
+            <div id="max-chart-lw-container-4" style="display:none;position:absolute;"></div>
+
+            <!-- Legend & OHLC Row Overlay -->
+            <div style="position:absolute;top:10px;left:12px;right:76px;z-index:18;display:flex;align-items:center;gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;pointer-events:none;">
+              <div id="max-chart-tv-legend"
+                style="flex-shrink:0;display:flex;align-items:center;gap:5px;background:rgba(19,23,34,0.85);border:1px solid #2a2e39;padding:3px 7px;border-radius:4px;font-size:11px;font-family:-apple-system,BlinkMacSystemFont,'Trebuchet MS',sans-serif;color:#d1d4dc;backdrop-filter:blur(4px);pointer-events:auto;user-select:none;">
+                <span style="font-weight:700;color:#f0f3fa;">SWin</span>
+                <span id="max-chart-tv-legend-params" style="display:none;color:#787b86;font-size:10px;"></span>
+                <button onclick="openWinSettingsModal()" title="SWin Indicator Settings"
+                  style="background:rgba(41,98,255,0.15);border:1px solid rgba(41,98,255,0.35);color:#2962ff;cursor:pointer;padding:2px 4px;display:flex;align-items:center;border-radius:4px;transition:all .15s;"
+                  onmouseenter="this.style.background='rgba(41,98,255,0.3)';this.style.color='#fff';"
+                  onmouseleave="this.style.background='rgba(41,98,255,0.15)';this.style.color='#2962ff';">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="3"></circle>
+                    <path
+                      d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z">
+                    </path>
+                  </svg>
+                </button>
+              </div>
+
+              <!-- Floating OHLC tooltip -->
+              <div id="max-chart-ohlc-tip"
+                style="display:none;flex-shrink:0;background:rgba(12,13,18,0.92);border:1px solid var(--border);border-radius:4px;padding:3px 8px;font-family:var(--mono);font-size:10.5px;line-height:1.4;pointer-events:none;white-space:nowrap;">
+              </div>
+            </div>
+
+            <!-- Floating Down-Centre TradingView Zoom / Reset Bar -->
+            <div id="max-chart-reset-btn" class="tv-bottom-nav-bar" style="display:none;">
+              <button type="button" class="tv-bottom-nav-btn" onclick="maxChartZoom(1)" title="Zoom In">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              </button>
+              <button type="button" class="tv-bottom-nav-btn" onclick="maxChartZoom(-1)" title="Zoom Out">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              </button>
+              <button type="button" class="tv-bottom-nav-btn" onclick="maxChartResetView()" title="Reset Chart View">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                  <path d="M3 3v5h5" />
+                </svg>
+              </button>
+            </div>
+
+            <!-- Floating EPS & Sales Table -->
+            <div id="max-chart-eps-table" class="tv-floating-table" style="display:none;"></div>
+
+            <!-- Floating Drawing Customization Toolbar -->
+            <div id="tv-drawing-floating-toolbar" class="tv-drawing-float-bar" style="display:none;"></div>
+          </div>
+          <canvas id="max-chart-canvas" style="display:none;"></canvas>
+          <div id="max-chart-loader"
+            style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#050508;color:var(--dim);font-size:11px;pointer-events:none;">
+            Loading chart…
+          </div>
+
+          <!-- TradingView Studio Right Watchlist Sidebar (Visible by default) -->
+          <div id="max-chart-sidebar-wl" class="tv-max-sidebar-wl" style="display:flex;">
+            <div class="tv-max-sidebar-hdr">
+              <button id="max-chart-wl-select-btn" class="tv-wl-select-btn"
+                onclick="sccWlToggleSelectDropdown(event, this)" title="Select Watchlist or Screener">
+                <span class="tv-wl-select-label">Watchlist</span>
+                <span class="tv-wl-select-caret">▾</span>
+              </button>
+              <div id="max-chart-sidebar-flags" class="tv-max-flags-bar"></div>
+              <button class="tv-wl-menu-trigger" onclick="sccWlToggleManageMenu(event, this)"
+                title="Watchlist options: Import, Export, Rename, New">⋯</button>
+              <button class="tv-max-close-wl-btn" onclick="toggleMaxChartSidebar(false)"
+                title="Close Watchlist Sidebar">✕</button>
+            </div>
+            <div id="max-chart-sidebar-tabs" class="tv-max-sidebar-tabs"
+              style="display:flex;align-items:center;gap:4px;overflow-x:auto;padding:4px 8px;background:#0e111a;border-bottom:1px solid #2a2e39;scrollbar-width:none;">
+            </div>
+            <div style="position:relative;padding:6px 10px;border-bottom:1px solid #2a2e39;background:#141722;display:flex;align-items:center;gap:6px;">
+              <div style="position:relative;flex:1;">
+                <input id="max-chart-sidebar-add-input" placeholder="+ Add symbol or ###Section…"
+                  style="width:100%;box-sizing:border-box;background:#1e222d;border:1px solid #2a2e39;color:#f0f3fa;font-size:11px;padding:6px 8px;border-radius:4px;outline:none;"
+                  autocomplete="off" oninput="maxChartSidebarSearchInput(this.value)"
+                  onfocus="if(this.value.trim().length > 0) maxChartSidebarSearchInput(this.value)"
+                  onkeydown="maxChartSidebarKeyDown(event)">
+                <div id="max-chart-sidebar-suggest" class="max-suggest-box"
+                  style="display:none;position:absolute;top:100%;left:0;right:0;width:auto;z-index:9000;max-height:260px;overflow-y:auto;background:#1e222d;border:1px solid #363c4e;border-radius:5px;box-shadow:0 12px 28px rgba(0,0,0,0.85);">
+                </div>
+              </div>
+              <button onclick="sccWlPromptAddSection()" title="Add Section or Separator (TradingView style)"
+                class="tv-btn-add-section">+ Section</button>
+            </div>
+            <div id="max-chart-sidebar-rows" class="tv-max-sidebar-rows"></div>
+          </div>
+        </div>
+        <div id="max-chart-table-container"
+          style="flex-shrink:0;background:var(--bg3);border-top:1px solid var(--border);"></div>
+        <!-- Snapshot Dropdown Menu (TV style) -->
+        <div id="max-chart-snapshot-menu" class="tv-snapshot-menu" style="display:none;" onclick="event.stopPropagation()">
+          <button class="tv-snapshot-item" onclick="maxChartSnapshotAction('download')">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            <span>Download image</span>
+          </button>
+          <button class="tv-snapshot-item" onclick="maxChartSnapshotAction('copy')">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+            </svg>
+            <span>Copy image</span>
+          </button>
+          <button class="tv-snapshot-item" onclick="maxChartSnapshotAction('open')">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+              <polyline points="15 3 21 3 21 9" />
+              <line x1="10" y1="14" x2="21" y2="3" />
+            </svg>
+            <span>Open image in new tab</span>
+          </button>
+        </div>
+        <!-- TradingView Precise Coordinates & Style Settings Modal -->
+        <div id="tv-coords-dialog"
+          style="display:none;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:99999;background:#1e222d;border:1px solid #363c4e;border-radius:10px;box-shadow:0 20px 48px rgba(0,0,0,0.85);width:420px;max-width:94vw;max-height:90vh;color:#f0f3fa;font-family:-apple-system,BlinkMacSystemFont,'Trebuchet MS',sans-serif;padding:16px;box-sizing:border-box;">
+          <div
+            style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;padding-bottom:4px;">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span id="tv-coords-title" style="font-weight:600;font-size:15px;color:#f0f3fa;">Price range</span>
+              <span style="color:#787b86;font-size:13px;cursor:pointer;">✎</span>
+            </div>
+            <button onclick="closeCoordsDialog()"
+              style="background:none;border:none;color:#868993;font-size:16px;cursor:pointer;padding:2px 6px;">✕</button>
+          </div>
+          <div id="tv-coords-fields" style="display:flex;flex-direction:column;gap:10px;font-size:12px;max-height:calc(88vh - 125px);overflow-y:auto;padding-right:6px;"></div>
+          <div
+            style="display:flex;align-items:center;justify-content:space-between;margin-top:20px;border-top:1px solid #2a2e39;padding-top:14px;">
+            <div style="position:relative;">
+              <button id="tv-coords-tpl-btn" type="button"
+                onclick="if(typeof toggleCoordsDialogTemplateMenu==='function')toggleCoordsDialogTemplateMenu(event)"
+                style="background:#2a2e39;border:1px solid #363c4e;color:#d1d4dc;padding:6px 12px;border-radius:6px;font-size:12px;font-weight:500;cursor:pointer;">Template
+                ⌄</button>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button type="button" onclick="closeCoordsDialog()"
+                style="background:#2a2e39;border:none;color:#d1d4dc;padding:6px 14px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">Cancel</button>
+              <button type="button" onclick="applyDrawingCoordinates()"
+                style="background:#f0f3fa;border:none;color:#131722;padding:6px 18px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;">Ok</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ── TRADINGVIEW STYLE INDICATOR SETTINGS MODAL ── -->
+  <div id="win-settings-overlay" onclick="if(event.target===this)closeWinSettingsModal()"
+    style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.68);z-index:99999;align-items:center;justify-content:center;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);">
+    <div id="win-settings-dialog" onclick="event.stopPropagation()"
+      style="width:520px;max-width:94vw;max-height:88vh;background:#1e222d;border:1px solid #2a2e39;border-radius:8px;box-shadow:0 20px 48px rgba(0,0,0,0.7);display:flex;flex-direction:column;overflow:hidden;color:#d1d4dc;font-family:-apple-system,BlinkMacSystemFont,'Trebuchet MS',Roboto,sans-serif;">
+
+      <!-- Modal Header -->
+      <div
+        style="display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid #2a2e39;background:#191d28;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#2962ff" stroke-width="2.3"
+            stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path
+              d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z">
+            </path>
+          </svg>
+          <span style="font-size:14px;font-weight:700;color:#f0f3fa;">Shibu's WIN</span>
+          <span style="font-size:11px;color:#787b86;font-weight:500;">Indicator Settings</span>
+        </div>
+        <button onclick="closeWinSettingsModal()" title="Close"
+          style="background:none;border:none;color:#787b86;font-size:16px;cursor:pointer;padding:4px 8px;border-radius:4px;line-height:1;transition:color .15s;"
+          onmouseenter="this.style.color='#f0f3fa'" onmouseleave="this.style.color='#787b86'">✕</button>
+      </div>
+
+      <!-- TV Tabs: Inputs | Style -->
+      <div
+        style="display:flex;align-items:center;border-bottom:1px solid #2a2e39;background:#191d28;padding:0 18px;gap:24px;">
+        <button id="win-tab-btn-inputs" class="win-settings-tab active" onclick="switchWinTab('inputs')">Inputs</button>
+        <button id="win-tab-btn-style" class="win-settings-tab" onclick="switchWinTab('style')">Style</button>
+      </div>
+
+      <!-- Modal Body (Scrollable) -->
+      <div style="flex:1;overflow-y:auto;padding:16px 20px;max-height:440px;font-size:12px;">
+
+        <!-- ── TAB: INPUTS ── -->
+        <div id="win-tab-content-inputs">
+          <div class="tv-section-title">Moving Average Lengths</div>
+          <div class="tv-row">
+            <span class="tv-label">EMA 1 Length</span>
+            <input type="number" id="tv-in-ema1Period" class="tv-input" min="1" max="500">
+          </div>
+          <div class="tv-row">
+            <span class="tv-label">EMA 2 Length</span>
+            <input type="number" id="tv-in-ema2Period" class="tv-input" min="1" max="500">
+          </div>
+          <div class="tv-row">
+            <span class="tv-label">SMA 1 Length (Daily)</span>
+            <input type="number" id="tv-in-sma1Period" class="tv-input" min="1" max="500">
+          </div>
+          <div class="tv-row">
+            <span class="tv-label">SMA 2 Length (Daily)</span>
+            <input type="number" id="tv-in-sma2Period" class="tv-input" min="1" max="500">
+          </div>
+          <div class="tv-row">
+            <span class="tv-label">Weekly SMA Length</span>
+            <input type="number" id="tv-in-sma30wPeriod" class="tv-input" min="1" max="500">
+          </div>
+
+          <div class="tv-section-title">Core Indicator Lookbacks</div>
+          <div class="tv-row">
+            <span class="tv-label">Avg Volume Length</span>
+            <input type="number" id="tv-in-volLen" class="tv-input" min="5" max="200">
+          </div>
+          <div class="tv-row">
+            <span class="tv-label">ATR Length</span>
+            <input type="number" id="tv-in-atrLen" class="tv-input" min="1" max="100">
+          </div>
+          <div class="tv-row">
+            <span class="tv-label">ADR Length</span>
+            <input type="number" id="tv-in-adrLen" class="tv-input" min="1" max="100">
+          </div>
+          <div class="tv-row">
+            <span class="tv-label">U/D Volume Ratio Length</span>
+            <input type="number" id="tv-in-udLen" class="tv-input" min="5" max="200">
+          </div>
+
+          <div class="tv-section-title">Signals & Patterns</div>
+          <div class="tv-row">
+            <span class="tv-label">Purple Dot Min ROC %</span>
+            <input type="number" id="tv-in-purpleRoc" class="tv-input" step="0.5" min="1" max="50">
+          </div>
+          <div class="tv-row">
+            <span class="tv-label">Purple Dot Min Volume</span>
+            <input type="number" id="tv-in-purpleVol" class="tv-input" step="100000" min="10000">
+          </div>
+          <div class="tv-row">
+            <span class="tv-label">VCP Max Range % (3 Days)</span>
+            <input type="number" id="tv-in-vcpRangePct" class="tv-input" step="0.1" min="0.5" max="10">
+          </div>
+          <div class="tv-row">
+            <span class="tv-label">Power Pocket Vol Multiple</span>
+            <input type="number" id="tv-in-powerPocketVolMult" class="tv-input" step="0.1" min="1" max="10">
+          </div>
+
+          <div class="tv-section-title">Volume Trigger V4 (GTT Level)</div>
+          <div class="tv-row">
+            <span class="tv-label">VT Lookback Bars</span>
+            <input type="number" id="tv-in-vtLookback" class="tv-input" min="10" max="100">
+          </div>
+          <div class="tv-row">
+            <span class="tv-label">VT Price Rows</span>
+            <input type="number" id="tv-in-vtRows" class="tv-input" min="10" max="60">
+          </div>
+          <div class="tv-row">
+            <span class="tv-label">VT HVN Threshold %</span>
+            <input type="number" id="tv-in-vtHvnPct" class="tv-input" step="5" min="40" max="90">
+          </div>
+          <div class="tv-row">
+            <span class="tv-label">VT LVN Threshold %</span>
+            <input type="number" id="tv-in-vtLvnPct" class="tv-input" step="5" min="10" max="60">
+          </div>
+
+          <!-- EPS & Sales Fundamentals -->
+          <div class="tv-section-title">EPS & Sales Fundamentals</div>
+          <div class="tv-row">
+            <span class="tv-label">Show EPS & Sales Table</span>
+            <input type="checkbox" id="tv-in-showEpsTable" style="accent-color:#2962ff;width:15px;height:15px;">
+          </div>
+          <div class="tv-row">
+            <span class="tv-label">EPS/Sales Rows to Show</span>
+            <input type="number" id="tv-in-epsRowsToShow" class="tv-input" min="1" max="8">
+          </div>
+        </div>
+
+        <!-- ── TAB: STYLE ── -->
+        <div id="win-tab-content-style" style="display:none;">
+          <div class="tv-section-title">Plots & Moving Averages</div>
+
+          <!-- EMA 1 -->
+          <div class="tv-row">
+            <div class="tv-label">
+              <input type="checkbox" id="tv-style-ema10-vis" class="tv-checkbox">
+              <span id="tv-style-lbl-ema10">10 EMA</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input type="color" id="tv-style-ema10-col" class="tv-color-picker">
+              <select id="tv-style-ema10-op" class="tv-select" title="Opacity">
+                <option value="100">100%</option>
+                <option value="85">85%</option>
+                <option value="70">70%</option>
+                <option value="50">50%</option>
+                <option value="30">30%</option>
+              </select>
+              <select id="tv-style-ema10-w" class="tv-select">
+                <option value="1">1 px</option>
+                <option value="1.5">1.5 px</option>
+                <option value="2">2 px</option>
+                <option value="3">3 px</option>
+              </select>
+              <select id="tv-style-ema10-st" class="tv-select">
+                <option value="0">Solid</option>
+                <option value="2">Dashed</option>
+                <option value="1">Dotted</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- EMA 2 -->
+          <div class="tv-row">
+            <div class="tv-label">
+              <input type="checkbox" id="tv-style-ema20-vis" class="tv-checkbox">
+              <span id="tv-style-lbl-ema20">20 EMA</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input type="color" id="tv-style-ema20-col" class="tv-color-picker">
+              <select id="tv-style-ema20-op" class="tv-select" title="Opacity">
+                <option value="100">100%</option>
+                <option value="85">85%</option>
+                <option value="70">70%</option>
+                <option value="50">50%</option>
+                <option value="30">30%</option>
+              </select>
+              <select id="tv-style-ema20-w" class="tv-select">
+                <option value="1">1 px</option>
+                <option value="1.5">1.5 px</option>
+                <option value="2">2 px</option>
+                <option value="3">3 px</option>
+              </select>
+              <select id="tv-style-ema20-st" class="tv-select">
+                <option value="0">Solid</option>
+                <option value="2">Dashed</option>
+                <option value="1">Dotted</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- SMA 1 -->
+          <div class="tv-row">
+            <div class="tv-label">
+              <input type="checkbox" id="tv-style-sma50-vis" class="tv-checkbox">
+              <span id="tv-style-lbl-sma50">50 SMA</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input type="color" id="tv-style-sma50-col" class="tv-color-picker">
+              <select id="tv-style-sma50-op" class="tv-select" title="Opacity">
+                <option value="100">100%</option>
+                <option value="85">85%</option>
+                <option value="70">70%</option>
+                <option value="50">50%</option>
+                <option value="30">30%</option>
+              </select>
+              <select id="tv-style-sma50-w" class="tv-select">
+                <option value="1">1 px</option>
+                <option value="1.5">1.5 px</option>
+                <option value="2">2 px</option>
+                <option value="3">3 px</option>
+              </select>
+              <select id="tv-style-sma50-st" class="tv-select">
+                <option value="0">Solid</option>
+                <option value="2">Dashed</option>
+                <option value="1">Dotted</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- SMA 2 -->
+          <div class="tv-row">
+            <div class="tv-label">
+              <input type="checkbox" id="tv-style-sma200-vis" class="tv-checkbox">
+              <span id="tv-style-lbl-sma200">200 SMA</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input type="color" id="tv-style-sma200-col" class="tv-color-picker">
+              <select id="tv-style-sma200-op" class="tv-select" title="Opacity">
+                <option value="100">100%</option>
+                <option value="85">85%</option>
+                <option value="70">70%</option>
+                <option value="50">50%</option>
+                <option value="30">30%</option>
+              </select>
+              <select id="tv-style-sma200-w" class="tv-select">
+                <option value="1">1 px</option>
+                <option value="1.5">1.5 px</option>
+                <option value="2">2 px</option>
+                <option value="3">3 px</option>
+              </select>
+              <select id="tv-style-sma200-st" class="tv-select">
+                <option value="0">Solid</option>
+                <option value="2">Dashed</option>
+                <option value="1">Dotted</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Weekly SMA -->
+          <div class="tv-row">
+            <div class="tv-label">
+              <input type="checkbox" id="tv-style-sma30w-vis" class="tv-checkbox">
+              <span id="tv-style-lbl-sma30w">Weekly 30 SMA</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input type="color" id="tv-style-sma30w-col" class="tv-color-picker">
+              <select id="tv-style-sma30w-op" class="tv-select" title="Opacity">
+                <option value="100">100%</option>
+                <option value="85">85%</option>
+                <option value="70">70%</option>
+                <option value="50">50%</option>
+                <option value="30">30%</option>
+              </select>
+              <select id="tv-style-sma30w-w" class="tv-select">
+                <option value="1">1 px</option>
+                <option value="1.5">1.5 px</option>
+                <option value="2">2 px</option>
+                <option value="3">3 px</option>
+              </select>
+              <select id="tv-style-sma30w-st" class="tv-select">
+                <option value="0">Solid</option>
+                <option value="2">Dashed</option>
+                <option value="1">Dotted</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- RS Nifty -->
+          <div class="tv-row">
+            <div class="tv-label">
+              <input type="checkbox" id="tv-style-rs-vis" class="tv-checkbox">
+              <span>RS vs Nifty</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input type="color" id="tv-style-rs-col" class="tv-color-picker">
+              <select id="tv-style-rs-op" class="tv-select" title="Opacity">
+                <option value="100">100%</option>
+                <option value="85">85%</option>
+                <option value="70">70%</option>
+                <option value="50">50%</option>
+                <option value="30">30%</option>
+              </select>
+              <select id="tv-style-rs-w" class="tv-select">
+                <option value="1">1 px</option>
+                <option value="1.5">1.5 px</option>
+                <option value="1.8">1.8 px</option>
+                <option value="2.5">2.5 px</option>
+              </select>
+              <select id="tv-style-rs-st" class="tv-select">
+                <option value="0">Solid</option>
+                <option value="2">Dashed</option>
+                <option value="1">Dotted</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- VT GTT Line -->
+          <div class="tv-row">
+            <div class="tv-label">
+              <input type="checkbox" id="tv-style-vt-vis" class="tv-checkbox">
+              <span>Volume Trigger Line</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input type="color" id="tv-style-vt-col" class="tv-color-picker">
+              <select id="tv-style-vt-op" class="tv-select" title="Opacity">
+                <option value="100">100%</option>
+                <option value="85">85%</option>
+                <option value="70">70%</option>
+                <option value="50">50%</option>
+                <option value="30">30%</option>
+              </select>
+              <select id="tv-style-vt-w" class="tv-select">
+                <option value="1">1 px</option>
+                <option value="1.5">1.5 px</option>
+                <option value="2">2 px</option>
+              </select>
+              <select id="tv-style-vt-st" class="tv-select">
+                <option value="2">Dashed</option>
+                <option value="0">Solid</option>
+                <option value="1">Dotted</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="tv-section-title">Markers & Signals</div>
+
+          <!-- Purple Momentum Dot -->
+          <div class="tv-row">
+            <div class="tv-label">
+              <input type="checkbox" id="tv-style-purpleDot-vis" class="tv-checkbox">
+              <span>Purple Momentum Dot</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input type="color" id="tv-style-purpleDot-col" class="tv-color-picker">
+              <select id="tv-style-purpleDot-op" class="tv-select" title="Opacity">
+                <option value="100">100%</option>
+                <option value="85">85%</option>
+                <option value="70">70%</option>
+                <option value="50">50%</option>
+                <option value="30">30%</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- VCP Tightness Square -->
+          <div class="tv-row">
+            <div class="tv-label">
+              <input type="checkbox" id="tv-style-vcp-vis" class="tv-checkbox">
+              <span>VCP Tightness Marker</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input type="color" id="tv-style-vcp-col" class="tv-color-picker">
+              <select id="tv-style-vcp-op" class="tv-select" title="Opacity">
+                <option value="100">100%</option>
+                <option value="85">85%</option>
+                <option value="70">70%</option>
+                <option value="50">50%</option>
+                <option value="30">30%</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Power Pocket -->
+          <div class="tv-row">
+            <div class="tv-label">
+              <input type="checkbox" id="tv-style-powerPocket-vis" class="tv-checkbox">
+              <span>Power Pocket Marker</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input type="color" id="tv-style-powerPocket-col" class="tv-color-picker">
+              <select id="tv-style-powerPocket-op" class="tv-select" title="Opacity">
+                <option value="100">100%</option>
+                <option value="85">85%</option>
+                <option value="70">70%</option>
+                <option value="50">50%</option>
+                <option value="30">30%</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="tv-section-title">Display & Tables</div>
+
+          <!-- WIN HUD Table -->
+          <div class="tv-row">
+            <div class="tv-label">
+              <input type="checkbox" id="tv-style-hud-vis" class="tv-checkbox">
+              <span>WIN HUD Metrics Table (Bottom)</span>
+            </div>
+          </div>
+
+          <!-- EPS & Sales Table -->
+          <div class="tv-row">
+            <div class="tv-label">
+              <input type="checkbox" id="tv-style-epsTable-vis" class="tv-checkbox">
+              <span>EPS & Sales Table (Bottom Right)</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <select id="tv-style-epsTable-op" class="tv-select" title="Opacity">
+                <option value="100">100%</option>
+                <option value="90">90%</option>
+                <option value="80">80%</option>
+                <option value="60">60%</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- TV Modal Footer -->
+      <div
+        style="display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-top:1px solid #2a2e39;background:#191d28;">
+        <button onclick="resetWinSettingsToDefault()"
+          style="background:none;border:1px solid #363a45;color:#787b86;font-size:12px;font-weight:600;padding:5px 12px;border-radius:4px;cursor:pointer;transition:all .15s;"
+          onmouseenter="this.style.color='#f0f3fa';this.style.borderColor='#787b86'"
+          onmouseleave="this.style.color='#787b86';this.style.borderColor='#363a45'">
+          Defaults
+        </button>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button onclick="closeWinSettingsModal()"
+            style="background:none;border:1px solid #363a45;color:#d1d4dc;font-size:12px;font-weight:600;padding:5px 14px;border-radius:4px;cursor:pointer;transition:all .15s;"
+            onmouseenter="this.style.borderColor='#787b86'" onmouseleave="this.style.borderColor='#363a45'">
+            Cancel
+          </button>
+          <button onclick="applyWinSettingsFromModal()"
+            style="background:#2962ff;border:1px solid #2962ff;color:#ffffff;font-size:12px;font-weight:700;padding:5px 18px;border-radius:4px;cursor:pointer;transition:all .15s;"
+            onmouseenter="this.style.background='#1e53e5'" onmouseleave="this.style.background='#2962ff'">
+            Ok
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+
+
+  <div id="scc-wl-copy-overlay" onclick="if(event.target===this)sccWlCloseCopyModal()">
+    <div id="scc-wl-copy-modal">
+      <div class="scc-wl-copy-head">
+        <div class="scc-wl-copy-title">
+          <span>📋 COPY WATCHLIST SYMBOLS</span>
+        </div>
+        <button class="scc-wl-copy-close" onclick="sccWlCloseCopyModal()">✕</button>
+      </div>
+      <div class="scc-wl-copy-body">
+        <div class="scc-wl-copy-desc">
+          Watchlist contains <b id="scc-wl-copy-count">0</b> symbols. Since it is more than 10 symbols, they are
+          displayed below separated by commas with trailing commas for line continuity (max 10 symbols per line).
+        </div>
+        <textarea id="scc-wl-copy-textarea" class="scc-wl-copy-textarea" rows="8" readonly
+          onclick="this.select()"></textarea>
+        <div class="scc-wl-copy-actions">
+          <button class="btn btn-sec" onclick="sccWlCloseCopyModal()">Close</button>
+          <button class="btn btn-primary" onclick="sccWlCopyTextareaContent()">Copy to Clipboard</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+
+  <!-- Fyers Quick Connect Modal -->
+  <div id="fyers-chart-modal"
+    style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.75);z-index:999999;align-items:center;justify-content:center;backdrop-filter:blur(6px);">
+    <div
+      style="background:#131722;border:1px solid #2a2e39;border-radius:8px;width:460px;max-width:92vw;padding:20px;box-shadow:0 12px 36px rgba(0,0,0,0.8);font-family:-apple-system,BlinkMacSystemFont,sans-serif;color:#f0f3fa;">
+      <div
+        style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;border-bottom:1px solid #2a2e39;padding-bottom:10px;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span style="font-size:16px;">⚡</span>
+          <b style="font-size:14px;">Connect Fyers API (Free Historical &amp; Live Data)</b>
+        </div>
+        <button onclick="closeFyersConnectModal()"
+          style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:16px;">✕</button>
+      </div>
+
+      <div
+        style="background:rgba(34,197,94,0.08);border:1px solid rgba(34,197,94,0.25);border-radius:6px;padding:10px;margin-bottom:14px;font-size:11px;line-height:1.5;">
+        <div style="font-weight:700;color:#4ade80;margin-bottom:4px;">100% Free Standard API:</div>
+        <div>Includes 5 years of daily candles, 1 year of intraday candles, and full NSE REITs coverage (e.g. <b>BAGMANE</b>, <b>EMBASSY</b>) with zero subscription fees.</div>
+      </div>
+
+      <!-- Step 1: App Credentials -->
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
+        <div>
+          <label style="display:block;font-size:10px;font-weight:700;margin-bottom:3px;color:#d1d4dc;">
+            App ID (Client ID):
+          </label>
+          <input id="fyers-quick-appid" type="text" placeholder="e.g. XXXXXXXX-100"
+            style="width:100%;box-sizing:border-box;background:#1e222d;border:1px solid #2a2e39;color:#f0f3fa;font-size:11px;padding:6px 8px;border-radius:4px;outline:none;">
+        </div>
+        <div>
+          <label style="display:block;font-size:10px;font-weight:700;margin-bottom:3px;color:#d1d4dc;">
+            Secret ID:
+          </label>
+          <input id="fyers-quick-secretid" type="password" placeholder="From myapi.fyers.in"
+            style="width:100%;box-sizing:border-box;background:#1e222d;border:1px solid #2a2e39;color:#f0f3fa;font-size:11px;padding:6px 8px;border-radius:4px;outline:none;">
+        </div>
+      </div>
+
+      <!-- Quick 1-Click Browser Login -->
+      <div style="background:rgba(255,255,255,0.03);border:1px solid #2a2e39;border-radius:6px;padding:10px;margin-bottom:12px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+          <span style="font-size:11px;font-weight:700;color:#38bdf8;">1-Click OAuth Login:</span>
+          <button onclick="fyersOpenOAuthLogin()"
+            style="background:#0284c7;color:#fff;border:none;padding:5px 12px;border-radius:4px;font-size:10px;font-weight:700;cursor:pointer;">
+            Open Fyers Login ↗
+          </button>
+        </div>
+        <div style="font-size:10px;color:var(--dim);line-height:1.4;margin-bottom:6px;">
+          After logging in on Fyers, you will be redirected. Copy the <b>auth_code</b> (or entire redirected URL) and paste it below:
+        </div>
+        <div style="display:flex;gap:6px;">
+          <input id="fyers-quick-authcode" type="text" placeholder="Paste auth_code or full redirected URL"
+            style="flex:1;background:#1e222d;border:1px solid #2a2e39;color:#f0f3fa;font-size:11px;padding:6px 8px;border-radius:4px;outline:none;">
+          <button id="fyers-exchange-btn" onclick="fyersExchangeAuthCode()"
+            style="background:#22c55e;color:#0e1420;border:none;padding:6px 12px;border-radius:4px;font-size:10px;font-weight:700;cursor:pointer;white-space:nowrap;">
+            Generate &amp; Connect
+          </button>
+        </div>
+      </div>
+
+      <!-- Or Manual Token Paste -->
+      <div style="font-size:10px;color:var(--dim);margin-bottom:4px;display:flex;align-items:center;justify-content:space-between;">
+        <span>Or paste existing Access Token:</span>
+        <button onclick="fyersSaveQuickToken()" style="background:none;border:none;color:#38bdf8;cursor:pointer;font-size:10px;text-decoration:underline;">Save Token</button>
+      </div>
+      <input id="fyers-quick-token" type="password" placeholder="Existing Access Token (optional)"
+        style="width:100%;box-sizing:border-box;background:#1e222d;border:1px solid #2a2e39;color:#f0f3fa;font-size:11px;padding:6px 8px;border-radius:4px;outline:none;">
+    </div>
+  </div>
+
+  <!-- Dhan Quick Connect Modal -->
+  <div id="dhan-chart-modal"
+    style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.75);z-index:999999;align-items:center;justify-content:center;backdrop-filter:blur(6px);">
+    <div
+      style="background:#131722;border:1px solid #2a2e39;border-radius:8px;width:440px;max-width:92vw;padding:20px;box-shadow:0 12px 36px rgba(0,0,0,0.8);font-family:-apple-system,BlinkMacSystemFont,sans-serif;color:#f0f3fa;">
+      <div
+        style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;border-bottom:1px solid #2a2e39;padding-bottom:10px;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span style="font-size:16px;">⚡</span>
+          <b style="font-size:14px;">Connect Dhan HQ Data API</b>
+        </div>
+        <button onclick="closeDhanConnectModal()"
+          style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:16px;">✕</button>
+      </div>
+
+      <div
+        style="background:rgba(41,98,255,0.08);border:1px solid rgba(41,98,255,0.25);border-radius:6px;padding:10px;margin-bottom:14px;font-size:11px;line-height:1.5;">
+        <div style="font-weight:700;color:#38bdf8;margin-bottom:4px;">App Credentials Configured:</div>
+        <div>App Name: <b style="color:#f0f3fa;">M.Radar</b> <span style="font-size:10px;color:var(--dim)">(Market
+            Radar)</span></div>
+        <div>API Key: <code style="color:#22c55e;">232aeb71</code> · Secret: <code
+            style="color:#94a3b8;">608f20b6...</code></div>
+      </div>
+
+      <!-- Mode 1: Access Token (Quick 24h) -->
+      <div style="margin-bottom:14px;">
+        <label style="display:block;font-size:11px;font-weight:700;margin-bottom:4px;color:#d1d4dc;">
+          Enter 24-hour Dhan Access Token:
+        </label>
+        <input id="dhan-quick-token" type="password" placeholder="Paste Access Token from web.dhan.co"
+          style="width:100%;box-sizing:border-box;background:#1e222d;border:1px solid #2a2e39;color:#f0f3fa;font-size:11px;padding:8px;border-radius:4px;outline:none;margin-bottom:6px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <a href="https://web.dhan.co" target="_blank"
+            style="color:#2962ff;font-size:10px;text-decoration:none;font-weight:600;">
+            Open web.dhan.co to copy Access Token ↗
+          </a>
+          <button onclick="dhanSaveQuickToken()"
+            style="background:#2962ff;color:#fff;border:none;padding:5px 14px;border-radius:4px;font-size:11px;font-weight:700;cursor:pointer;">
+            Save &amp; Connect
+          </button>
+        </div>
+      </div>
+
+      <div style="height:1px;background:#2a2e39;margin:12px 0;"></div>
+
+      <!-- Mode 2: Client ID + OAuth Login -->
+      <div style="font-size:11px;">
+        <label style="display:block;font-size:11px;font-weight:700;margin-bottom:4px;color:#d1d4dc;">
+          Or Login via Dhan OAuth:
+        </label>
+        <div style="display:flex;gap:8px;">
+          <input id="dhan-quick-clientid" type="text" placeholder="Dhan Client ID (e.g. 1000...)"
+            style="flex:1;background:#1e222d;border:1px solid #2a2e39;color:#f0f3fa;font-size:11px;padding:6px 8px;border-radius:4px;outline:none;">
+          <button onclick="dhanQuickOAuthLogin()"
+            style="background:#1e293b;border:1px solid #2a2e39;color:#f0f3fa;padding:6px 12px;border-radius:4px;font-size:11px;font-weight:600;cursor:pointer;">
+            Open Login ↗
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+
+  <script src="screener_stocks.js"></script>
+  <script src="radar_fundamentals.js"></script>
+  <script src="radar_themes.js"></script>
+  <script src="chart_core.js?v=1.0.6"></script>
+  <script src="chart_draw.js?v=1.2.1"></script>
+  <script src="screener_presets.js?v=1.0.0"></script>
+  <script src="index.js?v=3.2.16"></script>
+
+</body>
+
+</html>

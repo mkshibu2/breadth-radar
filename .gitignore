@@ -1,0 +1,19 @@
+__pycache__/
+*.pyc
+
+# Large local cache (browser loads screener_stocks.js directly)
+screener_stocks.json
+
+# Obsolete static report (now superseded by screener.html)
+vcp_scanner_results.html
+
+# Wrangler local cache & state
+cloudflare-worker/.wrangler/
+
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example

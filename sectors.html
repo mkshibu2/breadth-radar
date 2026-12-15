@@ -1,0 +1,1710 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="carbon">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NSE Sector Command · Breadth Radar</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=DM+Sans:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700;800&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="index.css?v=3.2.0">
+  <script>
+    (function () {
+      var m = localStorage.getItem('tj_color_mode') || 'carbon';
+      document.documentElement.setAttribute('data-theme', m);
+    })();
+  </script>
+  <script src="mradar_chart_engine.js?v=1.0.1"></script>
+
+  <style>
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+      color: var(--text);
+      overflow-x: hidden;
+      margin: 0;
+      padding: 0;
+    }
+
+    /* Top Navigation Bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 clamp(12px, 1.8vw, 24px);
+      height: 48px;
+      background: var(--bg2);
+      border-bottom: 1px solid var(--line);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .brand {
+      font-family: var(--disp);
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: 1.2px;
+      color: var(--text);
+      text-transform: uppercase;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand em {
+      color: var(--teal);
+      font-style: normal;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .nav-link {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      color: var(--sub);
+      text-decoration: none;
+      transition: all .15s ease;
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    .nav-link:hover {
+      color: var(--text);
+      border-color: var(--teal);
+      background: rgba(45, 212, 191, 0.08);
+    }
+
+    .nav-link.active {
+      color: var(--teal);
+      border-color: var(--teal);
+      background: rgba(45, 212, 191, 0.12);
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .topbar-btn {
+      background: rgba(45, 212, 191, 0.1);
+      border: 1px solid rgba(45, 212, 191, 0.3);
+      color: var(--teal);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 5px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all .15s ease;
+    }
+
+    .topbar-btn:hover {
+      background: rgba(45, 212, 191, 0.2);
+      color: #fff;
+    }
+
+    .topbar-theme-select {
+      background: var(--bg4);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 4px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    /* Main Container */
+    .sectors-main-wrap {
+      flex: 1;
+      padding: 16px clamp(12px, 2vw, 28px);
+      width: 100%;
+      max-width: 1800px;
+      margin: 0 auto;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .sectors-card-shell {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+      overflow: hidden;
+      display: flex;
+      flex-direction: row;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .scc-tab-bar {
+      display: flex;
+      flex-direction: column;
+      width: 190px;
+      flex-shrink: 0;
+      border-right: 1px solid var(--border);
+      background: var(--bg3);
+      padding: 12px 8px;
+      gap: 4px;
+    }
+
+    .scc-side-hdr {
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      color: var(--dim);
+      padding: 4px 10px 8px;
+    }
+
+    .scc-tab-bar .scc-tab {
+      white-space: nowrap;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-radius: 6px;
+      border-bottom: none !important;
+      border-left: 3px solid transparent;
+      font-size: 11.5px;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .scc-tab-bar .scc-tab:hover {
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text) !important;
+    }
+
+    .scc-tab-bar .scc-tab.active {
+      background: rgba(45, 212, 191, 0.09);
+      border-left-color: currentColor;
+    }
+
+    .sectors-content-pane {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    @media (max-width: 900px) {
+      .sectors-card-shell {
+        flex-direction: column;
+      }
+
+      .scc-tab-bar {
+        flex-direction: row;
+        width: 100%;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0;
+        gap: 0;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        flex-wrap: nowrap !important;
+      }
+
+      .scc-tab-bar::-webkit-scrollbar {
+        display: none;
+      }
+
+      .scc-side-hdr {
+        display: none;
+      }
+
+      .scc-tab-bar .scc-tab {
+        border-left: none;
+        border-radius: 0;
+        padding: 10px 12px;
+      }
+
+      .scc-tab-bar .scc-tab.active {
+        background: transparent;
+      }
+
+      .topbar {
+        height: auto;
+        padding: 8px 12px;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+      }
+
+      .brand-group {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .topbar-right {
+        width: 100%;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .nav-links {
+        display: flex !important;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        gap: 6px;
+        width: 100%;
+        padding: 2px 0 4px;
+      }
+
+      .nav-links::-webkit-scrollbar {
+        display: none;
+      }
+
+      .nav-link {
+        white-space: nowrap;
+        flex-shrink: 0;
+        font-size: 11px;
+        padding: 3px 8px;
+        background: var(--bg3);
+        border: 1px solid var(--border);
+        border-radius: 4px;
+      }
+
+      .sectors-main-wrap {
+        padding: 6px;
+      }
+
+      .cluster-summary-ribbon {
+        grid-template-columns: repeat(2, 1fr) !important;
+      }
+
+      .cluster-controls-bar {
+        flex-direction: column;
+        align-items: stretch;
+      }
+
+      .cluster-ctrl-group input,
+      .cluster-ctrl-group select {
+        width: 100% !important;
+      }
+
+      .vcpb-filters-row,
+      .vcpb-sort-row {
+        flex-wrap: nowrap !important;
+      }
+
+      .vcpb-filter-btn {
+        flex-shrink: 0;
+        white-space: nowrap;
+      }
+
+      #scc-chart-controls {
+        overflow-x: auto !important;
+        flex-wrap: nowrap !important;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+      }
+
+      #scc-chart-controls::-webkit-scrollbar {
+        display: none;
+      }
+
+      #scc-chart-controls>div {
+        flex-shrink: 0;
+      }
+
+      #scc-chart-workspace {
+        flex-direction: column !important;
+        height: auto !important;
+      }
+
+      #scc-chart-grid {
+        min-height: 580px !important;
+        height: auto !important;
+      }
+
+      #scc-chart-grid .sd-chart-card {
+        min-height: 580px !important;
+        height: 580px !important;
+      }
+
+      #scc-chart-grid .sd-chart-container {
+        min-height: 350px !important;
+        flex: 1;
+      }
+
+      #scc-watchlist-panel {
+        width: 100% !important;
+        border-left: none !important;
+        border-top: 1px solid var(--border) !important;
+        height: 380px !important;
+        max-height: 50vh !important;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- Top Navigation Bar -->
+  <nav class="topbar">
+    <div class="brand-group">
+      <a href="index.html" class="brand">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+          <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+          <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+          <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+        </svg>
+        NSE <em>Sector</em> Command
+      </a>
+
+      <div class="nav-links">
+        <a href="index.html" class="nav-link">🏠 Home</a>
+        <a href="dashboard.html" class="nav-link">← Dashboard</a>
+        <a href="screener.html" class="nav-link">🎯 Stock Screener</a>
+        <a href="chart.html" class="nav-link" style="color:#60a5fa;border-color:rgba(96,165,250,0.3)">📈 Chart Studio</a>
+        <a href="TJ.html" class="nav-link">📓 Trade Journal</a>
+        <a href="playbook.html" class="nav-link">📋 Playbook</a>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <button class="topbar-btn" onclick="vcpbFetch(true)" title="Refresh Sector Breadth &amp; Themes">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <polyline points="23 4 23 10 17 10"></polyline>
+          <polyline points="1 20 1 14 7 14"></polyline>
+          <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+        </svg>
+        <span>Refresh</span>
+      </button>
+
+      <select id="sidebarThemeSelect" onchange="setColorMode(this.value)" class="topbar-theme-select">
+        <option value="carbon">Carbon</option>
+        <option value="warmcharcoal">Warm Charcoal</option>
+        <option value="darkgray">Dark Gray</option>
+        <option value="light">Light</option>
+      </select>
+    </div>
+  </nav>
+
+  <!-- Full-Page Sector Command Workspace -->
+  <main class="sectors-main-wrap">
+    <div class="sectors-card-shell" id="srt-home-card">
+      <aside class="scc-tab-bar" aria-label="Sector Command Views">
+        <div class="scc-side-hdr">Sector Command</div>
+        <div id="scc-tab-breadth" class="scc-tab active" onclick="sccTab('breadth')"
+          style="color: var(--teal); font-weight: 700;">
+          <span style="color:inherit;font-weight:inherit">📶 SECTORS</span>
+          <button class="info-btn" onclick="event.stopPropagation();showInfoTip('scc-feature-breadth',this)"
+            title="About SECTORS tab features">i</button>
+        </div>
+        <div id="scc-tab-clusters" class="scc-tab" onclick="sccTab('clusters')">
+          <span style="color:inherit;font-weight:inherit">⭐ THEMES</span>
+          <button class="info-btn" onclick="event.stopPropagation();showInfoTip('scc-feature-clusters',this)"
+            title="About Fresh High Sectoral Themes">i</button>
+        </div>
+        <div id="scc-tab-rrg" class="scc-tab" onclick="sccTab('rrg')">
+          <span style="color:inherit;font-weight:inherit">📡 RRG</span>
+          <button class="info-btn" onclick="event.stopPropagation();showInfoTip('scc-feature-rrg',this)"
+            title="About RRG tab features">i</button>
+        </div>
+        <div id="scc-tab-heatmap" class="scc-tab" onclick="sccTab('heatmap')">
+          <span style="color:inherit;font-weight:inherit">🌡 Heatmap</span>
+          <button class="info-btn" onclick="event.stopPropagation();showInfoTip('scc-feature-heatmap',this)"
+            title="About Heatmap tab features">i</button>
+        </div>
+      </aside>
+
+      <div class="sectors-content-pane">
+        <div id="scc-pane-breadth">
+
+          <div id="vcpb-source-row"
+            style="padding:4px 14px 0;font-size:9px;color:var(--dim);font-family:var(--mono);display:none;align-items:center;gap:6px;flex-wrap:wrap">
+            <span id="vcpb-source-url" style="color:var(--accent)"></span>
+            <button onclick="vcpbToggleLocalGlobal()" id="vcpb-toggle-src-btn"
+              style="background:rgba(91,163,245,.1);border:1px solid rgba(91,163,245,.2);color:var(--accent);font-size:8px;padding:1px 5px;border-radius:3px;cursor:pointer;font-family:var(--body);font-weight:600">Switch
+              to Local</button>
+            &nbsp;·&nbsp; <span id="vcpb-scan-time"></span>
+            &nbsp;·&nbsp; Scan universe: <span id="vcpb-qualified" style="color:var(--teal)"></span>
+          </div>
+
+          <div id="vcpb-loading" style="padding:20px 14px;text-align:center;font-size:11px;color:var(--dim)">
+            <span style="opacity:.6">Fetching sector breadth from VCP Scanner…</span>
+          </div>
+
+          <div id="vcpb-needs-config" style="display:none;padding:16px 14px">
+            <div style="font-size:11px;color:var(--dim);line-height:1.7">
+              Enter your GitHub Pages base URL to auto-load daily sector breadth.<br>
+              <code style="color:var(--accent);font-size:10px">https://&lt;username&gt;.github.io/&lt;repo&gt;</code>
+            </div>
+            <div style="display:flex;gap:8px;margin-top:10px;align-items:center;flex-wrap:wrap">
+              <input id="vcpb-url-input" type="text" placeholder="https://yourusername.github.io/breadth-radar"
+                style="flex:1;min-width:220px;background:var(--bg3);border:1px solid var(--border);color:var(--text);border-radius:4px;padding:6px 10px;font-size:11px;font-family:var(--mono)">
+              <button onclick="vcpbSaveUrl()"
+                style="padding:6px 14px;background:var(--teal);color:#0e1420;border:none;border-radius:4px;font-size:11px;font-weight:700;cursor:pointer">Save
+                &amp; Load</button>
+            </div>
+            <div id="vcpb-url-msg" style="font-size:10px;margin-top:6px;min-height:14px"></div>
+          </div>
+
+          <div id="vcpb-error" style="display:none;padding:12px 14px">
+            <div style="font-size:11px;color:var(--red)" id="vcpb-error-msg"></div>
+            <div style="font-size:10px;color:var(--dim);margin-top:4px">
+              Make sure <code>sector_breadth.json</code> is in your GitHub repo root.
+              <button onclick="vcpbShowConfig()"
+                style="background:none;border:none;color:var(--accent);font-size:10px;cursor:pointer;text-decoration:underline;padding:0 0 0 6px">Change
+                URL</button>
+            </div>
+          </div>
+
+          <div id="vcpb-data" style="display:none">
+
+            <div id="vcpb-leader-strip"
+              style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;padding:12px 18px;border-bottom:1px solid var(--border);background:transparent;">
+              <div style="min-width:0;">
+                <div style="display:flex;align-items:baseline;gap:6px;margin-bottom:5px;">
+                  <span
+                    style="font-size:10px;color:var(--lime);text-transform:uppercase;letter-spacing:.7px;font-weight:700;">Leaders</span>
+                  <span style="font-size:9px;color:var(--dim);">Top 25%</span>
+                </div>
+                <div id="vcpb-ls-lead"
+                  style="display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11px;line-height:1.6;color:var(--dim)">—
+                </div>
+              </div>
+              <div style="min-width:0;border-left:1px solid rgba(255,255,255,0.06);padding-left:14px;">
+                <div style="display:flex;align-items:baseline;gap:6px;margin-bottom:5px;">
+                  <span
+                    style="font-size:10px;color:var(--yellow);text-transform:uppercase;letter-spacing:.7px;font-weight:700;">Watch</span>
+                  <span style="font-size:9px;color:var(--dim);">Mid 50%</span>
+                </div>
+                <div id="vcpb-ls-watch"
+                  style="display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11px;line-height:1.6;color:var(--dim)">—
+                </div>
+              </div>
+              <div style="min-width:0;border-left:1px solid rgba(255,255,255,0.06);padding-left:14px;">
+                <div style="display:flex;align-items:baseline;gap:6px;margin-bottom:5px;">
+                  <span
+                    style="font-size:10px;color:var(--red);text-transform:uppercase;letter-spacing:.7px;font-weight:700;">Laggards</span>
+                  <span style="font-size:9px;color:var(--dim);">Bottom 25%</span>
+                </div>
+                <div id="vcpb-ls-avoid"
+                  style="display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11px;line-height:1.6;color:var(--dim)">—
+                </div>
+              </div>
+            </div>
+
+            <!-- Unified Modern Primary Toolbar -->
+            <div
+              style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px;background:var(--bg2);border-bottom:1px solid var(--border);flex-wrap:wrap;font-size:11px">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <div
+                  style="display:flex;background:var(--bg4);border:1px solid var(--border);border-radius:5px;overflow:hidden">
+                  <button id="vcpb-view-sector" onclick="vcpbSetViewMode('sector')"
+                    style="background:var(--accent);color:#050508;border:none;font-size:10.5px;font-weight:700;padding:5px 11px;cursor:pointer;transition:all .15s">Sector</button>
+                  <button id="vcpb-view-industry" onclick="vcpbSetViewMode('industry')"
+                    style="background:transparent;color:var(--sub);border:none;font-size:10.5px;font-weight:600;padding:5px 11px;cursor:pointer;transition:all .15s">Industry</button>
+                </div>
+
+                <div style="display:flex;align-items:center;gap:4px;">
+                  <button class="vcpb-filter-btn active" onclick="vcpbSetFilter('all')" data-filter="all"
+                    style="background:var(--border);border:1px solid var(--border);color:var(--text);padding:4px 9px;border-radius:4px;cursor:pointer;font-size:10px;font-weight:600;transition:all .15s">All</button>
+                  <button class="vcpb-filter-btn" onclick="vcpbSetFilter('strong')" data-filter="strong"
+                    style="background:transparent;border:1px solid var(--border);color:var(--dim);padding:4px 9px;border-radius:4px;cursor:pointer;font-size:10px;font-weight:600;transition:all .15s"
+                    title="Score >= 60%">Strong</button>
+                  <button class="vcpb-filter-btn" onclick="vcpbSetFilter('weak')" data-filter="weak"
+                    style="background:transparent;border:1px solid var(--border);color:var(--dim);padding:4px 9px;border-radius:4px;cursor:pointer;font-size:10px;font-weight:600;transition:all .15s"
+                    title="Score < 40%">Weak</button>
+                  <button class="vcpb-filter-btn" onclick="vcpbSetFilter('top10')" data-filter="top10"
+                    style="background:transparent;border:1px solid var(--border);color:var(--dim);padding:4px 9px;border-radius:4px;cursor:pointer;font-size:10px;font-weight:600;transition:all .15s">Top
+                    10</button>
+                </div>
+              </div>
+
+              <div
+                style="display:flex;align-items:center;gap:6px;position:relative;flex:1;min-width:190px;max-width:280px">
+                <input id="vcpb-search" type="text" oninput="vcpbApplySearch(this.value)"
+                  placeholder="🔍 Search sectors..."
+                  style="width:100%;background:var(--bg4);border:1px solid var(--border);color:var(--text);border-radius:5px;padding:5px 10px;font-size:11px;outline:none;transition:border-color .15s">
+                <span id="vcpb-search-clear" onclick="vcpbClearSearch()"
+                  style="display:none;position:absolute;right:8px;top:50%;transform:translateY(-50%);color:var(--dim);cursor:pointer;font-size:12px">×</span>
+              </div>
+
+              <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                <button onclick="vcpbSetPreset('minervini')"
+                  style="font-size:10px;padding:4px 8px;border-radius:4px;border:1px solid rgba(167,139,250,.3);background:rgba(167,139,250,.06);color:var(--purple);cursor:pointer;font-weight:600"
+                  title="Minervini preset: Stage > RS wk > Score > Accel > @Top > Med90%">⚡ Minervini</button>
+                <button onclick="vcpbSetPreset('oneil')"
+                  style="font-size:10px;padding:4px 8px;border-radius:4px;border:1px solid rgba(45,212,191,.3);background:rgba(45,212,191,.06);color:var(--teal);cursor:pointer;font-weight:600"
+                  title="O'Neil preset: RS wk > Breadth A/D > Score > @Top > Accel > Med90%">📈 O'Neil</button>
+                <button onclick="vcpbSetPreset('zanger')"
+                  style="font-size:10px;padding:4px 8px;border-radius:4px;border:1px solid rgba(251,146,60,.3);background:rgba(251,146,60,.06);color:var(--orange);cursor:pointer;font-weight:600"
+                  title="Zanger preset: Med90% > Accel > RS wk > Stage > Score > @Top">🔥 Zanger</button>
+                <button onclick="vcpbResetSort()"
+                  style="font-size:10px;padding:4px 7px;border-radius:4px;border:1px solid rgba(248,113,113,.3);background:rgba(248,113,113,.06);color:var(--red);cursor:pointer;font-weight:600"
+                  title="Reset sort to default">↺</button>
+                <button id="vcpb-adv-toggle-btn"
+                  onclick="var el=document.getElementById('vcpb-advanced-bar');var show=el.style.display==='none';el.style.display=show?'flex':'none';this.style.borderColor=show?'var(--teal)':'var(--border)';this.style.color=show?'var(--teal)':'var(--sub)';"
+                  style="font-size:10px;padding:4px 9px;border-radius:4px;border:1px solid var(--border);background:var(--bg4);color:var(--sub);cursor:pointer;font-weight:600"
+                  title="Toggle 6-level Multi-Sort &amp; extra filters">⚙ Multi-Sort &amp; Filters</button>
+              </div>
+            </div>
+
+            <!-- Collapsible Advanced Filters & 6-Level Multi-Sort Drawer -->
+            <div id="vcpb-advanced-bar"
+              style="display:none;flex-direction:column;background:var(--bg3);border-bottom:1px solid var(--border);">
+              <div class="vcpb-filters-row"
+                style="display:flex;align-items:center;gap:6px;padding:8px 16px;border-bottom:1px solid rgba(255,255,255,0.04);flex-wrap:wrap;font-size:10px;">
+                <span
+                  style="color:var(--dim);text-transform:uppercase;font-weight:600;letter-spacing:.5px;font-size:9px">More
+                  Filters:</span>
+                <button class="vcpb-filter-btn" onclick="vcpbSetFilter('neutral')" data-filter="neutral"
+                  style="background:transparent;border:1px solid var(--border);color:var(--dim);padding:3px 8px;border-radius:4px;cursor:pointer;font-size:9.5px;font-weight:600"
+                  title="Score 40-59%">Neutral</button>
+                <button class="vcpb-filter-btn" onclick="vcpbSetFilter('stage2')" data-filter="stage2"
+                  style="background:transparent;border:1px solid var(--border);color:var(--dim);padding:3px 8px;border-radius:4px;cursor:pointer;font-size:9.5px;font-weight:600"
+                  title="Stage is S2">Stage 2</button>
+                <button class="vcpb-filter-btn" onclick="vcpbSetFilter('high_conf')" data-filter="high_conf"
+                  style="background:transparent;border:1px solid var(--border);color:var(--dim);padding:3px 8px;border-radius:4px;cursor:pointer;font-size:9.5px;font-weight:600"
+                  title="High Confidence">High Conf</button>
+                <button class="vcpb-filter-btn" onclick="vcpbSetFilter('emerging')" data-filter="emerging"
+                  style="background:transparent;border:1px solid var(--border);color:var(--dim);padding:3px 8px;border-radius:4px;cursor:pointer;font-size:9.5px;font-weight:600"
+                  title="Emerging parent sector themes">Emerging Themes</button>
+                <button class="vcpb-filter-btn" onclick="vcpbSetFilter('top25')" data-filter="top25"
+                  style="background:transparent;border:1px solid var(--border);color:var(--dim);padding:3px 8px;border-radius:4px;cursor:pointer;font-size:9.5px;font-weight:600">Top
+                  25</button>
+                <div style="margin-left:auto;display:flex;align-items:center;gap:6px">
+                  <input id="vcpb-show-confidence" type="checkbox" onchange="vcpbToggleConfidenceCol(this.checked)"
+                    checked style="accent-color:var(--purple);cursor:pointer">
+                  <label for="vcpb-show-confidence"
+                    style="color:var(--sub);cursor:pointer;font-size:10px;user-select:none">Confidence Col</label>
+                </div>
+              </div>
+
+              <div class="vcpb-sort-row"
+                style="display:flex;align-items:center;gap:5px;padding:8px 16px;flex-wrap:wrap;font-size:11px;">
+                <span
+                  style="color:var(--dim);font-weight:600;text-transform:uppercase;letter-spacing:.5px;font-size:9px">Multi-Sort:</span>
+                <select id="vcpb-sort-1" onchange="vcpbApplyMultiSort()"
+                  style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:4px;font-size:10px;padding:3px 5px;font-family:var(--body);outline:none;cursor:pointer;width:78px"></select>
+                <span style="color:var(--dim);font-size:9px">&gt;</span>
+                <select id="vcpb-sort-2" onchange="vcpbApplyMultiSort()"
+                  style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:4px;font-size:10px;padding:3px 5px;font-family:var(--body);outline:none;cursor:pointer;width:78px"></select>
+                <span style="color:var(--dim);font-size:9px">&gt;</span>
+                <select id="vcpb-sort-3" onchange="vcpbApplyMultiSort()"
+                  style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:4px;font-size:10px;padding:3px 5px;font-family:var(--body);outline:none;cursor:pointer;width:78px"></select>
+                <span style="color:var(--dim);font-size:9px">&gt;</span>
+                <select id="vcpb-sort-4" onchange="vcpbApplyMultiSort()"
+                  style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:4px;font-size:10px;padding:3px 5px;font-family:var(--body);outline:none;cursor:pointer;width:78px"></select>
+                <span style="color:var(--dim);font-size:9px">&gt;</span>
+                <select id="vcpb-sort-5" onchange="vcpbApplyMultiSort()"
+                  style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:4px;font-size:10px;padding:3px 5px;font-family:var(--body);outline:none;cursor:pointer;width:78px"></select>
+                <span style="color:var(--dim);font-size:9px">&gt;</span>
+                <select id="vcpb-sort-6" onchange="vcpbApplyMultiSort()"
+                  style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:4px;font-size:10px;padding:3px 5px;font-family:var(--body);outline:none;cursor:pointer;width:78px"></select>
+              </div>
+            </div>
+
+            <div class="scc-table-container" style="padding:4px 16px 8px">
+              <table style="width:100%;border-collapse:collapse">
+                <thead>
+                  <tr style="border-bottom:1px solid var(--border);background:rgba(255,255,255,0.015)">
+                    <th
+                      style="text-align:left;padding:5px 4px;color:var(--sub);font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.5px"
+                      title="Row number">#</th>
+                    <th id="vcpb-h-sector" onclick="vcpbSetSort('sector')"
+                      style="text-align:left;padding:5px 4px;color:var(--sub);font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.5px"
+                      title="Sector or Theme name.">Sector / Theme</th>
+                    <th
+                      style="text-align:center;padding:5px 4px;color:var(--sub);font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.5px"
+                      title="Percentile Ranking Tier (Top 25% Leader, Mid 50% Watch, Bottom 25% Laggard).">Rank</th>
+                    <th
+                      style="text-align:center;padding:5px 4px;color:var(--teal);font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.5px"
+                      title="Independent Sector Market Phase (Strong / Expanding, Consolidating, Recovering / Improving, Weakening, Weak / Lagging).">
+                      Phase</th>
+                    <th id="vcpb-h-universe" onclick="vcpbSetSort('universe')"
+                      style="text-align:center;padding:5px 4px;color:var(--sub);font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.5px"
+                      title="Number of VCP candidate stocks / total universe stocks in this sector/theme.">VCP(Univ)
+                    </th>
+                    <th id="vcpb-h-composite" onclick="vcpbSetSort('composite')"
+                      style="text-align:center;padding:5px 4px;color:var(--teal);font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.5px"
+                      title="Score = 20EMA × 50% + 50SMA × 30% + 200SMA × 20%. Indicates overall sector breadth strength.">
+                      Score</th>
+                    <th id="vcpb-h-a20_pct" onclick="vcpbSetSort('a20_pct')"
+                      style="text-align:right;padding:5px 4px;color:var(--sub);font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.5px"
+                      title="Percentage of sector stocks trading above their 20-day Exponential Moving Average (EMA).">
+                      >20EMA</th>
+                    <th id="vcpb-h-a50_pct" onclick="vcpbSetSort('a50_pct')"
+                      style="text-align:right;padding:5px 4px;color:var(--sub);font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.5px"
+                      title="Percentage of sector stocks trading above their 50-day Simple Moving Average (SMA).">
+                      >50SMA</th>
+                    <th id="vcpb-h-a200_pct" onclick="vcpbSetSort('a200_pct')"
+                      style="text-align:right;padding:8px 6px;color:var(--sub);font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.5px"
+                      title="Percentage of sector stocks trading above their 200-day Simple Moving Average (SMA).">
+                      >200SMA</th>
+                  </tr>
+                </thead>
+                <tbody id="vcpb-tbody"></tbody>
+              </table>
+            </div>
+
+            <div
+              style="display:flex;gap:12px;flex-wrap:wrap;padding:8px 16px 12px;border-top:1px solid var(--border);font-size:9.5px;color:var(--dim)">
+              <span><b style="color:var(--teal)">Score</b> = 20EMA×50% + 50SMA×30% + 200SMA×20% · auto-daily</span>
+              <span>Hover <b>Phase</b> for weekly 20E/50S/200S deltas &amp; Breadth A/D</span>
+              <span style="margin-left:auto"><span style="color:var(--lime)">■</span> ≥60% &nbsp;<span
+                  style="color:var(--yellow)">■</span> 40–59% &nbsp;<span style="color:var(--red)">■</span>
+                &lt;40%</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="scc-pane-rrg" style="display:none">
+
+          <div id="rrg-sub-breadth">
+
+            <div style="padding:10px 14px 4px">
+              <div
+                style="font-size:9px;color:var(--purple);font-weight:700;letter-spacing:.8px;text-transform:uppercase;margin-bottom:2px">
+                Breadth Relative Rotation Graph</div>
+              <div style="font-size:9px;color:var(--dim)">X = Breadth Score relative to market avg · Y = Score
+                momentum · Auto from scanner — no manual entry</div>
+            </div>
+
+            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:4px 14px">
+              <span style="font-size:9px;color:var(--dim);min-width:44px">Sectors:</span>
+              <button onclick="brrgAdjustTop(-1)"
+                style="font-size:13px;width:22px;height:22px;line-height:1;border-radius:3px;border:1px solid var(--border);background:transparent;color:var(--sub);cursor:pointer;padding:0">&#8722;</button>
+              <span id="brrg-top-display"
+                style="font-size:10px;font-weight:600;color:var(--text);min-width:24px;text-align:center">8</span>
+              <button onclick="brrgAdjustTop(+1)"
+                style="font-size:13px;width:22px;height:22px;line-height:1;border-radius:3px;border:1px solid var(--border);background:transparent;color:var(--sub);cursor:pointer;padding:0">+</button>
+              <span style="font-size:9px;color:var(--border);margin:0 2px">|</span>
+              <button onclick="brrgSetTopN(4)" id="brrg-n-4"
+                style="font-size:9px;padding:2px 7px;border-radius:3px;border:1px solid var(--border);background:transparent;color:var(--dim);cursor:pointer">4</button>
+              <button onclick="brrgSetTopN(8)" id="brrg-n-8"
+                style="font-size:9px;padding:2px 7px;border-radius:3px;border:1px solid var(--border);background:var(--accent);color:#000;cursor:pointer;font-weight:600">8</button>
+              <button onclick="brrgSetTopN(12)" id="brrg-n-12"
+                style="font-size:9px;padding:2px 7px;border-radius:3px;border:1px solid var(--border);background:transparent;color:var(--dim);cursor:pointer">12</button>
+              <button onclick="brrgSetTopN(0)" id="brrg-n-0"
+                style="font-size:9px;padding:2px 7px;border-radius:3px;border:1px solid var(--border);background:transparent;color:var(--dim);cursor:pointer">All</button>
+            </div>
+
+            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:2px 14px 4px">
+              <span style="font-size:9px;color:var(--dim);min-width:44px">Days:</span>
+              <button onclick="brrgAdjustTail(-1)"
+                style="font-size:13px;width:22px;height:22px;line-height:1;border-radius:3px;border:1px solid var(--border);background:transparent;color:var(--sub);cursor:pointer;padding:0">&#8722;</button>
+              <span id="brrg-tail-display"
+                style="font-size:10px;font-weight:600;color:var(--purple);min-width:28px;text-align:center">10d</span>
+              <button onclick="brrgAdjustTail(+1)"
+                style="font-size:13px;width:22px;height:22px;line-height:1;border-radius:3px;border:1px solid var(--border);background:transparent;color:var(--sub);cursor:pointer;padding:0">+</button>
+              <span style="font-size:9px;color:var(--border);margin:0 2px">|</span>
+              <button onclick="brrgSetTail(5)" id="brrg-t-5"
+                style="font-size:9px;padding:2px 7px;border-radius:3px;border:1px solid var(--border);background:transparent;color:var(--dim);cursor:pointer">5d</button>
+              <button onclick="brrgSetTail(10)" id="brrg-t-10"
+                style="font-size:9px;padding:2px 7px;border-radius:3px;border:1px solid var(--border);background:var(--purple);color:#fff;cursor:pointer;font-weight:600">10d</button>
+              <button onclick="brrgSetTail(20)" id="brrg-t-20"
+                style="font-size:9px;padding:2px 7px;border-radius:3px;border:1px solid var(--border);background:transparent;color:var(--dim);cursor:pointer">20d</button>
+              <button onclick="brrgSetTail(40)" id="brrg-t-40"
+                style="font-size:9px;padding:2px 7px;border-radius:3px;border:1px solid var(--border);background:transparent;color:var(--dim);cursor:pointer">40d</button>
+              <span style="font-size:9px;color:var(--border);margin:0 2px">|</span>
+              <button onclick="brrgAnimate()" id="brrg-anim-btn"
+                style="font-size:9px;padding:2px 8px;border-radius:3px;border:1px solid rgba(251,191,36,.35);background:rgba(251,191,36,.1);color:var(--yellow);cursor:pointer;font-weight:600">&#9654;
+                Play</button>
+            </div>
+
+            <div id="brrg-chips"
+              style="display:flex;gap:4px;flex-wrap:wrap;padding:4px 14px 6px;background:var(--bg3);border-top:1px solid var(--border);border-bottom:1px solid var(--border);min-height:30px;align-items:center">
+              <span style="font-size:9px;color:var(--dim);margin-right:2px">Highlight:</span>
+            </div>
+
+            <div id="brrg-anim-bar-wrap" style="display:none;padding:6px 14px">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:3px">
+                <span id="brrg-anim-day-label" style="font-size:9px;color:var(--yellow);font-weight:600">Day 1</span>
+                <button onclick="brrgStopAnim()"
+                  style="font-size:9px;padding:1px 6px;border-radius:3px;border:1px solid rgba(248,113,113,.35);background:rgba(248,113,113,.1);color:var(--red);cursor:pointer">&#9632;
+                  Stop</button>
+              </div>
+              <div style="height:4px;background:var(--border);border-radius:2px;overflow:hidden">
+                <div id="brrg-anim-bar"
+                  style="height:100%;width:0%;background:var(--yellow);border-radius:2px;transition:width .2s"></div>
+              </div>
+            </div>
+
+            <div style="padding:0 14px 4px;position:relative">
+              <canvas id="brrg-canvas" style="width:100%;border-radius:6px;display:block"></canvas>
+            </div>
+
+            <div id="brrg-notice" style="display:none;padding:12px 14px;font-size:10px;color:var(--yellow)"></div>
+
+            <div
+              style="display:flex;gap:8px;flex-wrap:wrap;padding:6px 14px 8px;border-top:1px solid var(--border);font-size:9px;color:var(--dim)">
+              <span><b style="color:var(--lime)">Leading</b> = strong breadth + accelerating</span>
+              <span><b style="color:var(--accent)">Improving</b> = below avg + rising</span>
+              <span><b style="color:var(--yellow)">Weakening</b> = strong + decelerating</span>
+              <span><b style="color:var(--red)">Lagging</b> = weak + falling</span>
+              <span style="margin-left:auto;opacity:.7">Dot = today · tail = history · clockwise = bullish</span>
+            </div>
+
+            <div style="padding:8px 14px 12px;border-top:1px solid var(--border)">
+              <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px">
+                <div style="font-size:9px;color:var(--dim);font-style:italic">
+                  History accumulates automatically each day you load the dashboard.
+                  <span id="brrg-hist-info" style="color:var(--teal);margin-left:6px"></span>
+                </div>
+
+              </div>
+
+
+            </div>
+
+          </div>
+
+        </div>
+
+        <div id="scc-pane-heatmap" style="display:none">
+          <div
+            style="display:flex;align-items:center;justify-content:space-between;padding:8px 14px 4px;flex-wrap:wrap;gap:6px">
+            <div id="slh-description" style="font-size:9px;color:var(--dim);line-height:1.5">
+              Each cell = breadth score (composite 20E/50S/200S). <b style="color:var(--lime)">Green ≥60%</b> · <b
+                style="color:var(--yellow)">Yellow 40-59%</b> · <b style="color:var(--red)">Red &lt;40%</b>. Click row
+              to drill down.
+            </div>
+            <div style="display:flex;gap:3px;align-items:center">
+              <select id="slh-metric-select" onchange="slhRender()"
+                style="font-size:9px;padding:2px 4px;border-radius:3px;border:1px solid var(--border);background:var(--bg4);color:var(--text);outline:none;cursor:pointer">
+                <option value="score">Score</option>
+                <option value="vcp">VCP Count</option>
+                <option value="a50">% &gt; 50 SMA (Stage 2)</option>
+                <option value="a20">% &gt; 20 EMA (Momentum)</option>
+                <option value="a200">% &gt; 200 SMA (Structure)</option>
+              </select>
+              <button onclick="slhSetWeeks(8)" id="slh-w-8"
+                style="font-size:9px;padding:2px 6px;border-radius:3px;border:1px solid var(--border);background:var(--teal);color:#0e1420;cursor:pointer;font-weight:600">8r</button>
+              <button onclick="slhSetWeeks(12)" id="slh-w-12"
+                style="font-size:9px;padding:2px 6px;border-radius:3px;border:1px solid var(--border);background:transparent;color:var(--dim);cursor:pointer">12r</button>
+              <button onclick="slhSetWeeks(20)" id="slh-w-20"
+                style="font-size:9px;padding:2px 6px;border-radius:3px;border:1px solid var(--border);background:transparent;color:var(--dim);cursor:pointer">20r</button>
+              <button class="info-btn" onclick="showInfoTip('sector-heatmap',this)" title="About Sector Heatmap"
+                style="margin-left:4px">i</button>
+            </div>
+          </div>
+          <div id="slh-body">
+            <div id="slh-wrap" style="overflow-x:auto;padding:0 12px 12px">
+              <div id="slh-grid" style="font-size:11px;min-width:320px">
+                <div style="color:var(--dim);padding:20px;text-align:center;font-size:11px">No sector history yet —
+                  add weekly data via Control Panel → Sectors tab</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="scc-pane-chart" style="display:none; position:relative;">
+
+          <div id="scc-chart-controls"
+            style="display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--bg3);border-bottom:1px solid var(--border);flex-wrap:wrap;">
+
+            <div style="display:flex;align-items:center;gap:6px">
+              <span style="color:var(--dim);font-size:11px">Layout:</span>
+              <select id="scc-chart-layout-select" onchange="sccChartSetLayout(this.value)"
+                style="background:var(--bg4);border:1px solid var(--border);color:var(--text);font-size:11px;font-weight:600;padding:3px 6px;border-radius:3px;outline:none;height:24px;">
+                <option value="1">1 Column</option>
+                <option value="2">2 Columns</option>
+                <option value="4">2 x 2 Grid</option>
+                <option value="watchlist">Watchlist (All)</option>
+              </select>
+            </div>
+
+            <div style="display:flex;align-items:center;gap:6px">
+              <span style="color:var(--dim);font-size:11px">Type:</span>
+              <select id="scc-chart-type-select" onchange="sccChartSetType(this.value)"
+                style="background:var(--bg4);border:1px solid var(--border);color:var(--text);font-size:11px;font-weight:600;padding:3px 6px;border-radius:3px;outline:none;height:24px;">
+                <option value="candlestick" selected>Candles</option>
+                <option value="ohlc">Bars</option>
+                <option value="volcandles">Volume Candles</option>
+              </select>
+            </div>
+
+            <div style="display:flex;align-items:center;gap:6px;margin-left:4px">
+              <label
+                style="display:flex;align-items:center;gap:4px;cursor:pointer;font-size:11px;color:var(--sub);user-select:none">
+                <input type="checkbox" id="scc-chart-sync-symbols" onchange="sccChartSetSync(this.checked)"
+                  style="accent-color:var(--teal)">
+                Sync Symbols
+              </label>
+            </div>
+
+            <div id="scc-chart-global-sym-wrap" style="display:none;align-items:center;gap:6px;margin-left:4px">
+              <span style="color:var(--dim);font-size:11px">Global Symbol:</span>
+              <div style="position:relative">
+                <input type="text" id="scc-chart-global-symbol" placeholder="e.g. RELIANCE"
+                  oninput="sccChartGlobalInput(this.value)" onfocus="this.style.borderColor='var(--teal)';"
+                  onblur="setTimeout(()=> { const el=document.getElementById('scc-chart-global-suggest'); if(el)el.style.display='none'; }, 200);"
+                  style="background:var(--bg4);border:1px solid var(--border);color:var(--text);font-size:11px;padding:3px 6px;border-radius:3px;outline:none;height:24px;width:100px;text-transform:uppercase">
+                <div id="scc-chart-global-suggest" class="max-suggest-box" style="width:180px; left:0; top:100%;">
+                </div>
+              </div>
+            </div>
+
+            <div style="display:flex;align-items:center;gap:6px;margin-left:auto">
+              <button class="win-settings-gear-btn" onclick="openWinSettingsModal()"
+                title="Shibu's WIN Indicator Settings" style="height:24px;margin-left:8px;">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="3"></circle>
+                  <path
+                    d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z">
+                  </path>
+                </svg>
+                <span>WIN Settings</span>
+              </button>
+
+              <button id="scc-watchlist-toggle-btn" onclick="sccToggleWatchlist()"
+                style="background:rgba(91,163,245,0.06); border:1px solid rgba(91,163,245,0.2); color:var(--accent); font-size:11px; font-weight:600; padding:4px 8px; border-radius:3px; outline:none; height:24px; cursor:pointer; display:flex; align-items:center; gap:4px; transition:all 0.15s;">
+                <span>⭐ Watch List</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="scc-chart-workspace">
+
+            <div id="scc-chart-grid" class="scc-chart-grid-2"
+              style="display:grid;gap:8px;padding:8px;background:var(--bg);flex:1;min-width:0;">
+
+            </div>
+
+            <div id="scc-watchlist-panel"
+              style="width:280px; border-left:1px solid var(--border); background:var(--bg2); display:flex; flex-direction:column; flex-shrink:0; min-height:0; transition: width 0.2s;">
+
+              <div
+                style="display:flex; align-items:center; justify-content:space-between; padding:8px 12px; background:var(--bg3); border-bottom:1px solid var(--border);">
+                <div style="display:flex; align-items:center; gap:6px;">
+                  <button id="scc-wl-select-btn" class="tv-wl-select-btn"
+                    onclick="sccWlToggleSelectDropdown(event, this)" title="Select Watchlist or Screener"
+                    style="font-family:var(--disp); font-size:12px; font-weight:800; letter-spacing:0.6px; color:var(--text);">
+                    <span class="tv-wl-select-label">⭐ WATCH LIST</span>
+                    <span class="tv-wl-select-caret">▾</span>
+                  </button>
+                  <button id="scc-wl-sort-bs-btn" onclick="sccWlSortByBreadth()"
+                    title="Sort Watch List by Sector Breadth Score (VCP Screener SECTORS tab)"
+                    style="background:rgba(45,212,191,0.1); border:1px solid rgba(45,212,191,0.3); color:var(--teal); font-size:9px; font-weight:700; padding:1px 4px; border-radius:3px; cursor:pointer; outline:none; transition:all 0.15s;"
+                    onmouseover="this.style.background='rgba(45,212,191,0.2)'"
+                    onmouseout="this.style.background='rgba(45,212,191,0.1)'">
+                    Bs
+                  </button>
+                  <button id="scc-wl-reset-btn" onclick="sccWlResetOrder()" title="Reset Watch List to Original Order"
+                    style="background:none; border:1px solid var(--border); color:var(--dim); font-size:10px; font-weight:700; padding:1px 5px; border-radius:3px; cursor:pointer; outline:none; transition:all 0.15s; display:inline-flex; align-items:center; justify-content:center;"
+                    onmouseover="this.style.borderColor='var(--dim)'; this.style.color='var(--text)'"
+                    onmouseout="this.style.borderColor='var(--border)'; this.style.color='var(--dim)'">
+                    ⟲
+                  </button>
+                  <button id="scc-wl-copy-btn" onclick="sccWlCopySymbols()"
+                    title="Copy Watch List Symbols for TradingView"
+                    style="background:none; border:1px solid var(--border); color:var(--dim); font-size:10px; font-weight:700; padding:1px 5px; border-radius:3px; cursor:pointer; outline:none; transition:all 0.15s; display:inline-flex; align-items:center; justify-content:center;"
+                    onmouseover="this.style.borderColor='var(--dim)'; this.style.color='var(--text)'"
+                    onmouseout="this.style.borderColor='var(--border)'; this.style.color='var(--dim)'">
+                    📋
+                  </button>
+                </div>
+                <div style="display:flex; align-items:center; gap:6px;">
+                  <span id="scc-wl-count" style="font-size:10px; color:var(--dim); font-family:var(--mono);">0
+                    items</span>
+                  <button onclick="sccWatchlistFetchAll(true)" title="Refresh Watch List"
+                    style="background:none; border:none; color:var(--dim); cursor:pointer; font-size:12px; display:flex; align-items:center; justify-content:center; padding:2px; border-radius:3px; transition:color 0.15s; outline:none;"
+                    onmouseover="this.style.color='var(--accent)'" onmouseout="this.style.color='var(--dim)'">
+                    ↺
+                  </button>
+                  <button class="tv-wl-menu-trigger" onclick="sccWlToggleManageMenu(event, this)"
+                    title="Watchlist options: Import, Export, Rename, New">⋯</button>
+                </div>
+              </div>
+
+              <div id="scc-wl-tabs-bar" class="tv-max-sidebar-tabs"
+                style="display:flex; align-items:center; border-bottom:1px solid #2a2e39; background:#0e111a; padding:4px 8px; overflow-x:auto; gap:4px; scrollbar-width:none; min-height:32px;">
+
+              </div>
+
+              <div
+                style="padding:8px 12px; border-bottom:1px solid var(--border); position:relative; display:flex; align-items:center; gap:6px;">
+                <div style="position:relative; flex:1;">
+                  <input type="text" id="scc-wl-add-input" placeholder="+ Add symbol or ###Section…"
+                    oninput="sccWatchlistSuggest(this.value)"
+                    onkeyup="if(event.key==='Enter') { sccWatchlistAddFromInput(this.value); }"
+                    onfocus="this.style.borderColor='var(--teal)';"
+                    onblur="setTimeout(()=> { const el=document.getElementById('scc-wl-suggest'); if(el)el.style.display='none'; }, 200);"
+                    style="width: 100%; background: var(--bg4); border: 1px solid var(--border); color: var(--text); font-family: var(--body); font-size: 11px; padding: 5px 8px; outline: none; border-radius: 4px; box-sizing: border-box; text-transform: uppercase;">
+                  <div id="scc-wl-suggest" class="max-suggest-box" style="width: 100%; left: 0; top: 100%;">
+                  </div>
+                </div>
+                <button onclick="sccWlPromptAddSection()" title="Add Section or Separator (TradingView style)"
+                  class="tv-btn-add-section">+ Section</button>
+              </div>
+
+              <div
+                style="display:flex; justify-content:space-between; padding:6px 12px; border-bottom:1px solid rgba(255,255,255,0.03); background:var(--bg3); font-size:9px; font-weight:700; color:var(--dim); text-transform:uppercase; letter-spacing:0.5px;">
+                <span style="flex:1; text-align:left;">Symbol</span>
+                <span style="width:70px; text-align:right; margin-right:12px;">Last</span>
+                <span style="width:65px; text-align:right;">Chg%</span>
+              </div>
+
+              <div id="scc-wl-rows"
+                style="flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:4px 0;">
+
+              </div>
+            </div>
+          </div>
+
+          <div id="scc-timeframe-popup"
+            style="display:none; position:absolute; left:50%; top:50%; transform:translate(-50%, -50%); background:var(--bg3); border:1px solid var(--bdr2); border-radius:6px; padding:10px 14px; box-shadow:0 12px 32px rgba(0,0,0,0.6); z-index:100; align-items:center; gap:8px;">
+            <span style="font-size:11px; color:var(--dim); font-family:var(--mono);">INTERVAL:</span>
+            <input type="text" id="scc-timeframe-popup-input"
+              style="width:60px; background:var(--bg); border:1px solid var(--border); color:var(--text); font-family:var(--mono); font-size:12px; font-weight:700; padding:3px 6px; outline:none; border-radius:3px; text-transform:uppercase;"
+              onkeydown="sccTimeframePopupKey(event)">
+            <span style="font-size:9px; color:var(--dim);">(60/1H, 1D, W, 1M)</span>
+          </div>
+        </div>
+
+        <div id="scc-pane-clusters" style="display:none; padding:12px 14px 16px;">
+          <!-- Controls Bar -->
+          <div class="cluster-controls-bar">
+            <div class="cluster-ctrl-group">
+              <input type="text" id="cluster-search-input" placeholder="🔍 Search Theme / Sector / Symbol..."
+                oninput="sccRenderClusters()"
+                style="background:var(--bg4);border:1px solid var(--border);color:var(--text);font-size:11px;padding:5px 9px;border-radius:4px;outline:none;min-width:210px;">
+            </div>
+
+            <div class="cluster-ctrl-group">
+              <span class="cluster-ctrl-label">Min:</span>
+              <select id="cluster-min-size" onchange="sccRenderClusters()" class="cluster-select">
+                <option value="3" selected>≥ 3</option>
+                <option value="5">≥ 5</option>
+                <option value="10">≥ 10</option>
+                <option value="1">≥ 1</option>
+              </select>
+            </div>
+
+            <div class="cluster-ctrl-group">
+              <span class="cluster-ctrl-label">Phase:</span>
+              <select id="cluster-density-filter" onchange="sccRenderClusters()" class="cluster-select">
+                <option value="all" selected>All Phases</option>
+                <option value="leading_strong">👑 LEADING – STRONG</option>
+                <option value="leading_consolidating">⏸ LEADING – CONSOLIDATING</option>
+                <option value="emerging">🌱 EMERGING</option>
+                <option value="weakening">📉 WEAKENING</option>
+                <option value="leading">All Leading</option>
+                <option value="dense">≥35% at 1M High</option>
+                <option value="super">≥50% at 1M High</option>
+                <option value="lead52">≥15% at 52W High</option>
+              </select>
+            </div>
+
+            <div class="cluster-ctrl-group">
+              <span class="cluster-ctrl-label">Sort:</span>
+              <select id="cluster-sort-by" onchange="sccRenderClusters()" class="cluster-select">
+                <option value="score" selected>Strength Score</option>
+                <option value="accel">Momentum Accel</option>
+                <option value="pct1m">% at 1M High</option>
+                <option value="pct52w">% at 52W High</option>
+                <option value="count1m">1M High Count</option>
+                <option value="total">Theme Size</option>
+                <option value="alpha">Name (A–Z)</option>
+              </select>
+            </div>
+
+            <div class="cluster-ctrl-group" style="margin-left:auto; display:flex; gap:6px;">
+              <button onclick="sccCopyTopClustersTv(5)" class="cluster-btn-action"
+                title="Copy TradingView Watchlist for Top 5 Themes">
+                📋 Copy Top 5
+              </button>
+            </div>
+          </div>
+
+          <!-- Stats Ribbon -->
+          <div id="cluster-summary-ribbon" class="cluster-summary-ribbon">
+            <!-- Dynamically populated -->
+          </div>
+
+          <!-- Clusters List Container -->
+          <div id="cluster-cards-container" class="cluster-cards-list">
+            <!-- Dynamically rendered cluster cards -->
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div id="sector-drill-overlay"
+    style="display:none;position:fixed;inset:0;background:rgba(3,3,5,.85);z-index:5000;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)"
+    onclick="if(event.target===this)sectorDrillClose()">
+    <div id="sector-drill-modal"
+      style="background:var(--bg2);border:1px solid var(--border);border-radius:8px;width:100%;max-width:1100px;max-height:88vh;display:flex;flex-direction:column;overflow:hidden">
+
+      <div
+        style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border);flex-shrink:0;position:relative;">
+        <div>
+          <div style="font-size:9px;color:var(--dim);text-transform:uppercase;letter-spacing:.6px;margin-bottom:2px">
+            Sector Drill-Down · VCP Candidates</div>
+          <div onclick="sdToggleSectorDropdown(event)"
+            style="display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none;width:fit-content"
+            title="Click to switch Sector/Theme"
+            onmouseenter="this.querySelector('#sd-title').style.textDecoration='underline'"
+            onmouseleave="this.querySelector('#sd-title').style.textDecoration='none'">
+            <span id="sd-title"
+              style="font-family:var(--disp);font-size:18px;font-weight:800;color:var(--teal)">—</span>
+            <span style="font-size:10px;color:var(--dim);margin-top:2px;">▼</span>
+          </div>
+
+          <div id="sd-sector-dropdown"
+            style="display:none;position:absolute;top:54px;left:16px;background:var(--bg2);border:1px solid var(--border);border-radius:6px;box-shadow:0 10px 25px rgba(0,0,0,0.6);z-index:6000;max-height:300px;overflow-y:auto;padding:6px 0;min-width:240px;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)">
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <button onclick="toggleMaximizeSectorDrill()" id="sd-max-btn" title="Maximize Window"
+            style="font-size:10px;padding:3px 8px;background:rgba(45,212,191,.1);color:var(--teal);border:1px solid rgba(45,212,191,.25);border-radius:4px;cursor:pointer;font-weight:600;display:flex;align-items:center;justify-content:center;height:22px;box-sizing:border-box;">
+            <span style="font-size:12px;line-height:1;">⛶</span>
+          </button>
+          <button onclick="sectorDrillClose()"
+            style="font-size:18px;color:var(--dim);background:none;border:none;cursor:pointer;padding:4px 8px;border-radius:4px;line-height:1"
+            onmouseenter="this.style.color='var(--text)'" onmouseleave="this.style.color='var(--dim)'">✕</button>
+        </div>
+      </div>
+
+      <div
+        style="display:flex;align-items:center;justify-content:space-between;background:var(--bg3);border-bottom:1px solid var(--border);flex-shrink:0;padding:0 16px;flex-wrap:wrap;gap:8px">
+        <div style="display:flex;gap:0">
+          <button id="sd-tab-vcp" onclick="sdSwitchTab('vcp')"
+            style="background:none;border:none;color:var(--teal);padding:10px 16px;font-size:12px;font-weight:700;cursor:pointer;border-bottom:2px solid var(--teal);transition:all .15s;outline:none">
+            VCP Candidates
+          </button>
+          <button id="sd-tab-universe" onclick="sdSwitchTab('universe')"
+            style="background:none;border:none;color:var(--dim);padding:10px 16px;font-size:12px;font-weight:600;cursor:pointer;border-bottom:2px solid transparent;transition:all .15s;outline:none">
+            Sector Universe
+          </button>
+          <button id="sd-tab-charts" onclick="sdSwitchTab('charts')"
+            style="background:none;border:none;color:var(--dim);padding:10px 16px;font-size:12px;font-weight:600;cursor:pointer;border-bottom:2px solid transparent;transition:all .15s;outline:none">
+            📈 Chart View
+          </button>
+        </div>
+        <div style="position:relative;display:flex;align-items:center;margin:6px 0;width:240px;max-width:100%">
+          <span style="position:absolute;left:8px;color:var(--dim);font-size:12px;pointer-events:none">🔍</span>
+          <input id="sd-search-input" type="text" placeholder="Search symbol or company..."
+            oninput="sdHandleSearch(this.value)"
+            style="width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);font-family:var(--body);font-size:11px;padding:5px 28px 5px 26px;outline:none;border-radius:4px;transition:all .15s;height:24px;box-sizing:border-box"
+            onfocus="this.style.borderColor='var(--teal)';" onblur="this.style.borderColor='var(--border)';">
+          <button id="sd-search-clear" onclick="sdClearSearch()" title="Clear search"
+            style="position:absolute;right:8px;background:none;border:none;color:var(--dim);cursor:pointer;font-size:10px;display:none;padding:2px 4px;line-height:1">✕</button>
+        </div>
+      </div>
+
+      <div id="sd-body" style="overflow-y:auto;flex:1">
+        <div style="padding:30px;text-align:center;color:var(--dim);font-size:11px">Loading…</div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ── TRADINGVIEW STYLE INDICATOR SETTINGS MODAL ── -->
+  <div id="win-settings-overlay" onclick="if(event.target===this)closeWinSettingsModal()"
+    style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.68);z-index:99999;align-items:center;justify-content:center;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);">
+    <div id="win-settings-dialog" onclick="event.stopPropagation()"
+      style="width:520px;max-width:94vw;max-height:88vh;background:#1e222d;border:1px solid #2a2e39;border-radius:8px;box-shadow:0 20px 48px rgba(0,0,0,0.7);display:flex;flex-direction:column;overflow:hidden;color:#d1d4dc;font-family:-apple-system,BlinkMacSystemFont,'Trebuchet MS',Roboto,sans-serif;">
+
+      <!-- Modal Header -->
+      <div
+        style="display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid #2a2e39;background:#191d28;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#2962ff" stroke-width="2.3"
+            stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path
+              d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z">
+            </path>
+          </svg>
+          <span style="font-size:14px;font-weight:700;color:#f0f3fa;">Shibu's WIN</span>
+          <span style="font-size:11px;color:#787b86;font-weight:500;">Indicator Settings</span>
+        </div>
+        <button onclick="closeWinSettingsModal()" title="Close"
+          style="background:none;border:none;color:#787b86;font-size:16px;cursor:pointer;padding:4px 8px;border-radius:4px;line-height:1;transition:color .15s;"
+          onmouseenter="this.style.color='#f0f3fa'" onmouseleave="this.style.color='#787b86'">✕</button>
+      </div>
+
+      <!-- TV Tabs: Inputs | Style -->
+      <div
+        style="display:flex;align-items:center;border-bottom:1px solid #2a2e39;background:#191d28;padding:0 18px;gap:24px;">
+        <button id="win-tab-btn-inputs" class="win-settings-tab active" onclick="switchWinTab('inputs')">Inputs</button>
+        <button id="win-tab-btn-style" class="win-settings-tab" onclick="switchWinTab('style')">Style</button>
+      </div>
+
+      <!-- Modal Body (Scrollable) -->
+      <div style="flex:1;overflow-y:auto;padding:16px 20px;max-height:440px;font-size:12px;">
+
+        <!-- ── TAB: INPUTS ── -->
+        <div id="win-tab-content-inputs">
+          <div class="tv-section-title">Moving Average Lengths</div>
+          <div class="tv-row">
+            <span class="tv-label">EMA 1 Length</span>
+            <input type="number" id="tv-in-ema1Period" class="tv-input" min="1" max="500">
+          </div>
+          <div class="tv-row">
+            <span class="tv-label">EMA 2 Length</span>
+            <input type="number" id="tv-in-ema2Period" class="tv-input" min="1" max="500">
+          </div>
+          <div class="tv-row">
+            <span class="tv-label">SMA 1 Length (Daily)</span>
+            <input type="number" id="tv-in-sma1Period" class="tv-input" min="1" max="500">
+          </div>
+          <div class="tv-row">
+            <span class="tv-label">SMA 2 Length (Daily)</span>
+            <input type="number" id="tv-in-sma2Period" class="tv-input" min="1" max="500">
+          </div>
+          <div class="tv-row">
+            <span class="tv-label">Weekly SMA Length</span>
+            <input type="number" id="tv-in-sma30wPeriod" class="tv-input" min="1" max="500">
+          </div>
+
+          <div class="tv-section-title">Core Indicator Lookbacks</div>
+          <div class="tv-row">
+            <span class="tv-label">Avg Volume Length</span>
+            <input type="number" id="tv-in-volLen" class="tv-input" min="5" max="200">
+          </div>
+          <div class="tv-row">
+            <span class="tv-label">ATR Length</span>
+            <input type="number" id="tv-in-atrLen" class="tv-input" min="1" max="100">
+          </div>
+          <div class="tv-row">
+            <span class="tv-label">ADR Length</span>
+            <input type="number" id="tv-in-adrLen" class="tv-input" min="1" max="100">
+          </div>
+          <div class="tv-row">
+            <span class="tv-label">U/D Volume Ratio Length</span>
+            <input type="number" id="tv-in-udLen" class="tv-input" min="5" max="200">
+          </div>
+
+          <div class="tv-section-title">Signals & Patterns</div>
+          <div class="tv-row">
+            <span class="tv-label">Purple Dot Min ROC %</span>
+            <input type="number" id="tv-in-purpleRoc" class="tv-input" step="0.5" min="1" max="50">
+          </div>
+          <div class="tv-row">
+            <span class="tv-label">Purple Dot Min Volume</span>
+            <input type="number" id="tv-in-purpleVol" class="tv-input" step="100000" min="10000">
+          </div>
+          <div class="tv-row">
+            <span class="tv-label">VCP Max Range % (3 Days)</span>
+            <input type="number" id="tv-in-vcpRangePct" class="tv-input" step="0.1" min="0.5" max="10">
+          </div>
+          <div class="tv-row">
+            <span class="tv-label">Power Pocket Vol Multiple</span>
+            <input type="number" id="tv-in-powerPocketVolMult" class="tv-input" step="0.1" min="1" max="10">
+          </div>
+
+          <div class="tv-section-title">Volume Trigger V4 (GTT Level)</div>
+          <div class="tv-row">
+            <span class="tv-label">VT Lookback Bars</span>
+            <input type="number" id="tv-in-vtLookback" class="tv-input" min="10" max="100">
+          </div>
+          <div class="tv-row">
+            <span class="tv-label">VT Price Rows</span>
+            <input type="number" id="tv-in-vtRows" class="tv-input" min="10" max="60">
+          </div>
+          <div class="tv-row">
+            <span class="tv-label">VT HVN Threshold %</span>
+            <input type="number" id="tv-in-vtHvnPct" class="tv-input" step="5" min="40" max="90">
+          </div>
+          <div class="tv-row">
+            <span class="tv-label">VT LVN Threshold %</span>
+            <input type="number" id="tv-in-vtLvnPct" class="tv-input" step="5" min="10" max="60">
+          </div>
+
+          <!-- EPS & Sales Fundamentals -->
+          <div class="tv-section-title">EPS & Sales Fundamentals</div>
+          <div class="tv-row">
+            <span class="tv-label">Show EPS & Sales Table</span>
+            <input type="checkbox" id="tv-in-showEpsTable" style="accent-color:#2962ff;width:15px;height:15px;">
+          </div>
+          <div class="tv-row">
+            <span class="tv-label">EPS/Sales Rows to Show</span>
+            <input type="number" id="tv-in-epsRowsToShow" class="tv-input" min="1" max="8">
+          </div>
+        </div>
+
+        <!-- ── TAB: STYLE ── -->
+        <div id="win-tab-content-style" style="display:none;">
+          <div class="tv-section-title">Plots & Moving Averages</div>
+
+          <!-- EMA 1 -->
+          <div class="tv-row">
+            <div class="tv-label">
+              <input type="checkbox" id="tv-style-ema10-vis" class="tv-checkbox">
+              <span id="tv-style-lbl-ema10">10 EMA</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input type="color" id="tv-style-ema10-col" class="tv-color-picker">
+              <select id="tv-style-ema10-op" class="tv-select" title="Opacity">
+                <option value="100">100%</option>
+                <option value="85">85%</option>
+                <option value="70">70%</option>
+                <option value="50">50%</option>
+                <option value="30">30%</option>
+              </select>
+              <select id="tv-style-ema10-w" class="tv-select">
+                <option value="1">1 px</option>
+                <option value="1.5">1.5 px</option>
+                <option value="2">2 px</option>
+                <option value="3">3 px</option>
+              </select>
+              <select id="tv-style-ema10-st" class="tv-select">
+                <option value="0">Solid</option>
+                <option value="2">Dashed</option>
+                <option value="1">Dotted</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- EMA 2 -->
+          <div class="tv-row">
+            <div class="tv-label">
+              <input type="checkbox" id="tv-style-ema20-vis" class="tv-checkbox">
+              <span id="tv-style-lbl-ema20">20 EMA</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input type="color" id="tv-style-ema20-col" class="tv-color-picker">
+              <select id="tv-style-ema20-op" class="tv-select" title="Opacity">
+                <option value="100">100%</option>
+                <option value="85">85%</option>
+                <option value="70">70%</option>
+                <option value="50">50%</option>
+                <option value="30">30%</option>
+              </select>
+              <select id="tv-style-ema20-w" class="tv-select">
+                <option value="1">1 px</option>
+                <option value="1.5">1.5 px</option>
+                <option value="2">2 px</option>
+                <option value="3">3 px</option>
+              </select>
+              <select id="tv-style-ema20-st" class="tv-select">
+                <option value="0">Solid</option>
+                <option value="2">Dashed</option>
+                <option value="1">Dotted</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- SMA 1 -->
+          <div class="tv-row">
+            <div class="tv-label">
+              <input type="checkbox" id="tv-style-sma50-vis" class="tv-checkbox">
+              <span id="tv-style-lbl-sma50">50 SMA</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input type="color" id="tv-style-sma50-col" class="tv-color-picker">
+              <select id="tv-style-sma50-op" class="tv-select" title="Opacity">
+                <option value="100">100%</option>
+                <option value="85">85%</option>
+                <option value="70">70%</option>
+                <option value="50">50%</option>
+                <option value="30">30%</option>
+              </select>
+              <select id="tv-style-sma50-w" class="tv-select">
+                <option value="1">1 px</option>
+                <option value="1.5">1.5 px</option>
+                <option value="2">2 px</option>
+                <option value="3">3 px</option>
+              </select>
+              <select id="tv-style-sma50-st" class="tv-select">
+                <option value="0">Solid</option>
+                <option value="2">Dashed</option>
+                <option value="1">Dotted</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- SMA 2 -->
+          <div class="tv-row">
+            <div class="tv-label">
+              <input type="checkbox" id="tv-style-sma200-vis" class="tv-checkbox">
+              <span id="tv-style-lbl-sma200">200 SMA</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input type="color" id="tv-style-sma200-col" class="tv-color-picker">
+              <select id="tv-style-sma200-op" class="tv-select" title="Opacity">
+                <option value="100">100%</option>
+                <option value="85">85%</option>
+                <option value="70">70%</option>
+                <option value="50">50%</option>
+                <option value="30">30%</option>
+              </select>
+              <select id="tv-style-sma200-w" class="tv-select">
+                <option value="1">1 px</option>
+                <option value="1.5">1.5 px</option>
+                <option value="2">2 px</option>
+                <option value="3">3 px</option>
+              </select>
+              <select id="tv-style-sma200-st" class="tv-select">
+                <option value="0">Solid</option>
+                <option value="2">Dashed</option>
+                <option value="1">Dotted</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Weekly SMA -->
+          <div class="tv-row">
+            <div class="tv-label">
+              <input type="checkbox" id="tv-style-sma30w-vis" class="tv-checkbox">
+              <span id="tv-style-lbl-sma30w">Weekly 30 SMA</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input type="color" id="tv-style-sma30w-col" class="tv-color-picker">
+              <select id="tv-style-sma30w-op" class="tv-select" title="Opacity">
+                <option value="100">100%</option>
+                <option value="85">85%</option>
+                <option value="70">70%</option>
+                <option value="50">50%</option>
+                <option value="30">30%</option>
+              </select>
+              <select id="tv-style-sma30w-w" class="tv-select">
+                <option value="1">1 px</option>
+                <option value="1.5">1.5 px</option>
+                <option value="2">2 px</option>
+                <option value="3">3 px</option>
+              </select>
+              <select id="tv-style-sma30w-st" class="tv-select">
+                <option value="0">Solid</option>
+                <option value="2">Dashed</option>
+                <option value="1">Dotted</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- RS Nifty -->
+          <div class="tv-row">
+            <div class="tv-label">
+              <input type="checkbox" id="tv-style-rs-vis" class="tv-checkbox">
+              <span>RS vs Nifty</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input type="color" id="tv-style-rs-col" class="tv-color-picker">
+              <select id="tv-style-rs-op" class="tv-select" title="Opacity">
+                <option value="100">100%</option>
+                <option value="85">85%</option>
+                <option value="70">70%</option>
+                <option value="50">50%</option>
+                <option value="30">30%</option>
+              </select>
+              <select id="tv-style-rs-w" class="tv-select">
+                <option value="1">1 px</option>
+                <option value="1.5">1.5 px</option>
+                <option value="1.8">1.8 px</option>
+                <option value="2.5">2.5 px</option>
+              </select>
+              <select id="tv-style-rs-st" class="tv-select">
+                <option value="0">Solid</option>
+                <option value="2">Dashed</option>
+                <option value="1">Dotted</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- VT GTT Line -->
+          <div class="tv-row">
+            <div class="tv-label">
+              <input type="checkbox" id="tv-style-vt-vis" class="tv-checkbox">
+              <span>Volume Trigger Line</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input type="color" id="tv-style-vt-col" class="tv-color-picker">
+              <select id="tv-style-vt-op" class="tv-select" title="Opacity">
+                <option value="100">100%</option>
+                <option value="85">85%</option>
+                <option value="70">70%</option>
+                <option value="50">50%</option>
+                <option value="30">30%</option>
+              </select>
+              <select id="tv-style-vt-w" class="tv-select">
+                <option value="1">1 px</option>
+                <option value="1.5">1.5 px</option>
+                <option value="2">2 px</option>
+              </select>
+              <select id="tv-style-vt-st" class="tv-select">
+                <option value="2">Dashed</option>
+                <option value="0">Solid</option>
+                <option value="1">Dotted</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="tv-section-title">Markers & Signals</div>
+
+          <!-- Purple Momentum Dot -->
+          <div class="tv-row">
+            <div class="tv-label">
+              <input type="checkbox" id="tv-style-purpleDot-vis" class="tv-checkbox">
+              <span>Purple Momentum Dot</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input type="color" id="tv-style-purpleDot-col" class="tv-color-picker">
+              <select id="tv-style-purpleDot-op" class="tv-select" title="Opacity">
+                <option value="100">100%</option>
+                <option value="85">85%</option>
+                <option value="70">70%</option>
+                <option value="50">50%</option>
+                <option value="30">30%</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- VCP Tightness Square -->
+          <div class="tv-row">
+            <div class="tv-label">
+              <input type="checkbox" id="tv-style-vcp-vis" class="tv-checkbox">
+              <span>VCP Tightness Marker</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input type="color" id="tv-style-vcp-col" class="tv-color-picker">
+              <select id="tv-style-vcp-op" class="tv-select" title="Opacity">
+                <option value="100">100%</option>
+                <option value="85">85%</option>
+                <option value="70">70%</option>
+                <option value="50">50%</option>
+                <option value="30">30%</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Power Pocket -->
+          <div class="tv-row">
+            <div class="tv-label">
+              <input type="checkbox" id="tv-style-powerPocket-vis" class="tv-checkbox">
+              <span>Power Pocket Marker</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input type="color" id="tv-style-powerPocket-col" class="tv-color-picker">
+              <select id="tv-style-powerPocket-op" class="tv-select" title="Opacity">
+                <option value="100">100%</option>
+                <option value="85">85%</option>
+                <option value="70">70%</option>
+                <option value="50">50%</option>
+                <option value="30">30%</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="tv-section-title">Display & Tables</div>
+
+          <!-- WIN HUD Table -->
+          <div class="tv-row">
+            <div class="tv-label">
+              <input type="checkbox" id="tv-style-hud-vis" class="tv-checkbox">
+              <span>WIN HUD Metrics Table (Bottom)</span>
+            </div>
+          </div>
+
+          <!-- EPS & Sales Table -->
+          <div class="tv-row">
+            <div class="tv-label">
+              <input type="checkbox" id="tv-style-epsTable-vis" class="tv-checkbox">
+              <span>EPS & Sales Table (Bottom Right)</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <select id="tv-style-epsTable-op" class="tv-select" title="Opacity">
+                <option value="100">100%</option>
+                <option value="90">90%</option>
+                <option value="80">80%</option>
+                <option value="60">60%</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- TV Modal Footer -->
+      <div
+        style="display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-top:1px solid #2a2e39;background:#191d28;">
+        <button onclick="resetWinSettingsToDefault()"
+          style="background:none;border:1px solid #363a45;color:#787b86;font-size:12px;font-weight:600;padding:5px 12px;border-radius:4px;cursor:pointer;transition:all .15s;"
+          onmouseenter="this.style.color='#f0f3fa';this.style.borderColor='#787b86'"
+          onmouseleave="this.style.color='#787b86';this.style.borderColor='#363a45'">
+          Defaults
+        </button>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button onclick="closeWinSettingsModal()"
+            style="background:none;border:1px solid #363a45;color:#d1d4dc;font-size:12px;font-weight:600;padding:5px 14px;border-radius:4px;cursor:pointer;transition:all .15s;"
+            onmouseenter="this.style.borderColor='#787b86'" onmouseleave="this.style.borderColor='#363a45'">
+            Cancel
+          </button>
+          <button onclick="applyWinSettingsFromModal()"
+            style="background:#2962ff;border:1px solid #2962ff;color:#ffffff;font-size:12px;font-weight:700;padding:5px 18px;border-radius:4px;cursor:pointer;transition:all .15s;"
+            onmouseenter="this.style.background='#1e53e5'" onmouseleave="this.style.background='#2962ff'">
+            Ok
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+
+
+  <div id="info-tooltip">
+    <div class="tip-head">
+      <div class="tip-title" id="tip-title">—</div>
+      <button class="tip-close" onclick="closeInfoTip()">✕</button>
+    </div>
+    <div class="tip-body" id="tip-body"></div>
+  </div>
+
+  <div id="tv-chart-toast"
+    style="position:fixed;bottom:70px;left:50%;transform:translateX(-50%);background:rgba(19,23,34,0.92);border:1px solid #2a2e39;color:#f0f3fa;padding:6px 16px;border-radius:20px;font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:12px;font-weight:600;z-index:99999;box-shadow:0 6px 20px rgba(0,0,0,0.6);backdrop-filter:blur(6px);transition:opacity 0.2s,transform 0.2s;pointer-events:none;opacity:0;">
+  </div>
+
+  <!-- Scripts -->
+  <script src="screener_stocks.js"></script>
+  <script src="radar_fundamentals.js"></script>
+  <!-- Fyers Quick Connect Modal -->
+  <div id="fyers-chart-modal"
+    style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.75);z-index:999999;align-items:center;justify-content:center;backdrop-filter:blur(6px);">
+    <div
+      style="background:#131722;border:1px solid #2a2e39;border-radius:8px;width:460px;max-width:92vw;padding:20px;box-shadow:0 12px 36px rgba(0,0,0,0.8);font-family:-apple-system,BlinkMacSystemFont,sans-serif;color:#f0f3fa;">
+      <div
+        style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;border-bottom:1px solid #2a2e39;padding-bottom:10px;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span style="font-size:16px;">⚡</span>
+          <b style="font-size:14px;">Connect Fyers API (Free Historical &amp; Live Data)</b>
+        </div>
+        <button onclick="closeFyersConnectModal()"
+          style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:16px;">✕</button>
+      </div>
+
+      <div
+        style="background:rgba(34,197,94,0.08);border:1px solid rgba(34,197,94,0.25);border-radius:6px;padding:10px;margin-bottom:14px;font-size:11px;line-height:1.5;">
+        <div style="font-weight:700;color:#4ade80;margin-bottom:4px;">100% Free Standard API:</div>
+        <div>Includes 5 years of daily candles, 1 year of intraday candles, and full NSE REITs coverage (e.g.
+          <b>BAGMANE</b>, <b>EMBASSY</b>) with zero subscription fees.
+        </div>
+      </div>
+
+      <!-- Step 1: App Credentials -->
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
+        <div>
+          <label style="display:block;font-size:10px;font-weight:700;margin-bottom:3px;color:#d1d4dc;">
+            App ID (Client ID):
+          </label>
+          <input id="fyers-quick-appid" type="text" placeholder="e.g. XXXXXXXX-100"
+            style="width:100%;box-sizing:border-box;background:#1e222d;border:1px solid #2a2e39;color:#f0f3fa;font-size:11px;padding:6px 8px;border-radius:4px;outline:none;">
+        </div>
+        <div>
+          <label style="display:block;font-size:10px;font-weight:700;margin-bottom:3px;color:#d1d4dc;">
+            Secret ID:
+          </label>
+          <input id="fyers-quick-secretid" type="password" placeholder="From myapi.fyers.in"
+            style="width:100%;box-sizing:border-box;background:#1e222d;border:1px solid #2a2e39;color:#f0f3fa;font-size:11px;padding:6px 8px;border-radius:4px;outline:none;">
+        </div>
+      </div>
+
+      <!-- Quick 1-Click Browser Login -->
+      <div
+        style="background:rgba(255,255,255,0.03);border:1px solid #2a2e39;border-radius:6px;padding:10px;margin-bottom:12px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+          <span style="font-size:11px;font-weight:700;color:#38bdf8;">1-Click OAuth Login:</span>
+          <button onclick="fyersOpenOAuthLogin()"
+            style="background:#0284c7;color:#fff;border:none;padding:5px 12px;border-radius:4px;font-size:10px;font-weight:700;cursor:pointer;">
+            Open Fyers Login ↗
+          </button>
+        </div>
+        <div style="font-size:10px;color:var(--dim);line-height:1.4;margin-bottom:6px;">
+          After logging in on Fyers, you will be redirected. Copy the <b>auth_code</b> (or entire redirected URL) and
+          paste it below:
+        </div>
+        <div style="display:flex;gap:6px;">
+          <input id="fyers-quick-authcode" type="text" placeholder="Paste auth_code or full redirected URL"
+            style="flex:1;background:#1e222d;border:1px solid #2a2e39;color:#f0f3fa;font-size:11px;padding:6px 8px;border-radius:4px;outline:none;">
+          <button id="fyers-exchange-btn" onclick="fyersExchangeAuthCode()"
+            style="background:#22c55e;color:#0e1420;border:none;padding:6px 12px;border-radius:4px;font-size:10px;font-weight:700;cursor:pointer;white-space:nowrap;">
+            Generate &amp; Connect
+          </button>
+        </div>
+      </div>
+
+      <!-- Or Manual Token Paste -->
+      <div
+        style="font-size:10px;color:var(--dim);margin-bottom:4px;display:flex;align-items:center;justify-content:space-between;">
+        <span>Or paste existing Access Token:</span>
+        <button onclick="fyersSaveQuickToken()"
+          style="background:none;border:none;color:#38bdf8;cursor:pointer;font-size:10px;text-decoration:underline;">Save
+          Token</button>
+      </div>
+      <input id="fyers-quick-token" type="password" placeholder="Existing Access Token (optional)"
+        style="width:100%;box-sizing:border-box;background:#1e222d;border:1px solid #2a2e39;color:#f0f3fa;font-size:11px;padding:6px 8px;border-radius:4px;outline:none;">
+    </div>
+  </div>
+
+  <script src="radar_themes.js"></script>
+  <script src="chart_core.js?v=1.0.6"></script>
+  <script src="chart_draw.js?v=1.2.1"></script>
+  <script src="screener_presets.js?v=1.0.0"></script>
+  <script src="index.js?v=3.2.16"></script>
+
+  <script>
+    // Initialize Theme and Tab from URL
+    document.addEventListener('DOMContentLoaded', () => {
+      const mode = localStorage.getItem('tj_color_mode') || 'carbon';
+      const sideSelect = document.getElementById('sidebarThemeSelect');
+      if (sideSelect) sideSelect.value = mode;
+
+      const urlParams = new URLSearchParams(window.location.search);
+      const rawTab = urlParams.get('tab');
+      const tab = (rawTab && rawTab !== 'chart') ? rawTab : 'breadth';
+      if (typeof sccTab === 'function') {
+        sccTab(tab);
+      }
+      if (typeof vcpbFetch === 'function') {
+        vcpbFetch(false);
+      }
+      if (typeof sccComputeClusters === 'function') {
+        sccComputeClusters();
+        if (typeof sccRenderClusters === 'function') sccRenderClusters();
+      }
+      if (typeof sccSyncWatchlistsFromStorage === 'function') sccSyncWatchlistsFromStorage();
+      if (typeof sccWlRenderTabs === 'function') sccWlRenderTabs();
+      if (typeof sccWatchlistRender === 'function') sccWatchlistRender();
+      if (typeof updateMaxChartSidebarWatchlist === 'function') updateMaxChartSidebarWatchlist();
+    });
+
+    function setColorMode(mode) {
+      document.documentElement.setAttribute('data-theme', mode);
+      localStorage.setItem('tj_color_mode', mode);
+    }
+  </script>
+
+</body>
+
+</html>
