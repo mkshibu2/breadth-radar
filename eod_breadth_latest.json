@@ -1,11 +1,11 @@
 {
-  "date": "2026-12-16",
-  "score": 40,
-  "zone": "CAUTION",
-  "r": "0.5\u20131R",
+  "date": "2026-12-15",
+  "score": 48,
+  "zone": "EXPANDING",
+  "r": "1\u20132R",
   "market_condition": "Uptrend Under Pressure",
-  "e20": 37.2,
-  "s50": 52.7,
-  "s200": 46.9,
-  "updated_at": "2026-12-16 10:46:34"
+  "e20": 42.9,
+  "s50": 56.9,
+  "s200": 47.3,
+  "updated_at": "2026-12-16 19:58:01"
 }
