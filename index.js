@@ -10365,25 +10365,100 @@ function captureMaxChartSnapshotCanvas() {
     ctx.drawImage(drawCanvas, 0, 0, w, h);
   }
 
-  // Top-left TV-style symbol + timeframe label
-  const sym = (_sdMaximizedChartSymbol || 'CHART').toUpperCase().replace('.NS', '');
-  const tf = _sdChartsInterval || 'D';
-  const company = _sdMaximizedChartCompany && _sdMaximizedChartCompany !== '—' ? ('  ·  ' + _sdMaximizedChartCompany) : '';
-  const headerText = `${sym} · ${tf}${company}`;
-  ctx.font = "700 12px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', sans-serif";
-  const textW = ctx.measureText(headerText).width;
-  ctx.fillStyle = 'rgba(19, 23, 34, 0.82)';
-  ctx.fillRect(10, 10, Math.min(textW + 18, w - 20), 24);
-  ctx.strokeStyle = '#2a2e39';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(10, 10, Math.min(textW + 18, w - 20), 24);
-  ctx.fillStyle = '#f0f3fa';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(headerText, 19, 22);
+  const roundRectPath = (rx, ry, rw, rh, rad) => {
+    const r = Math.max(0, Math.min(rad || 0, rw / 2, rh / 2));
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') {
+      ctx.roundRect(rx, ry, rw, rh, r);
+    } else {
+      ctx.moveTo(rx + r, ry);
+      ctx.lineTo(rx + rw - r, ry);
+      ctx.quadraticCurveTo(rx + rw, ry, rx + rw, ry + r);
+      ctx.lineTo(rx + rw, ry + rh - r);
+      ctx.quadraticCurveTo(rx + rw, ry + rh, rx + rw - r, ry + rh);
+      ctx.lineTo(rx + r, ry + rh);
+      ctx.quadraticCurveTo(rx, ry + rh, rx, ry + rh - r);
+      ctx.lineTo(rx, ry + r);
+      ctx.quadraticCurveTo(rx, ry, rx + r, ry);
+      ctx.closePath();
+    }
+  };
+
+  const isMultiLayout = (typeof _maxChartLayout !== 'undefined' && _maxChartLayout !== '1');
+
+  if (!isMultiLayout) {
+    // Top-left TV-style symbol + timeframe label
+    const sym = (_sdMaximizedChartSymbol || 'CHART').toUpperCase().replace('.NS', '');
+    const tf = _sdChartsInterval || 'D';
+    const company = _sdMaximizedChartCompany && _sdMaximizedChartCompany !== '—' ? ('  ·  ' + _sdMaximizedChartCompany) : '';
+    const headerText = `${sym} · ${tf}${company}`;
+    ctx.save();
+    ctx.font = "700 12px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', sans-serif";
+    const textW = ctx.measureText(headerText).width;
+    const hdrBoxW = Math.min(textW + 18, w - 20);
+    ctx.fillStyle = 'rgba(19, 23, 34, 0.82)';
+    ctx.fillRect(10, 10, hdrBoxW, 24);
+    ctx.strokeStyle = '#2a2e39';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(10, 10, hdrBoxW, 24);
+    ctx.fillStyle = '#f0f3fa';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(headerText, 19, 22, Math.max(20, hdrBoxW - 18));
+
+    // OHLC readout bar next to symbol badge (when visible)
+    const ohlcTip = document.getElementById('max-chart-ohlc-tip');
+    if (ohlcTip && ohlcTip.style.display !== 'none' && ohlcTip.textContent.trim()) {
+      const ohlcTxt = ohlcTip.textContent.replace(/\s+/g, ' ').trim();
+      const ohlcX = 10 + hdrBoxW + 8;
+      if (w - ohlcX > 140) {
+        ctx.font = "500 10.5px 'JetBrains Mono', monospace";
+        const ohlcMaxW = w - ohlcX - 74;
+        const ohlcW = Math.min(ctx.measureText(ohlcTxt).width + 16, ohlcMaxW);
+        if (ohlcW > 60) {
+          ctx.fillStyle = 'rgba(12, 13, 18, 0.90)';
+          roundRectPath(ohlcX, 10, ohlcW, 24, 4);
+          ctx.fill();
+          ctx.strokeStyle = '#2a2e39';
+          ctx.stroke();
+          ctx.fillStyle = '#d1d4dc';
+          ctx.fillText(ohlcTxt, ohlcX + 8, 22, ohlcW - 16);
+        }
+      }
+    }
+    ctx.restore();
+  } else {
+    // Multi-layout tile symbol + timeframe headers
+    for (let ti = 1; ti <= 4; ti++) {
+      const hdr = document.getElementById('tv-tile-hdr-' + ti);
+      if (!hdr || hdr.offsetParent === null) continue;
+      const hr = hdr.getBoundingClientRect();
+      if (hr.width <= 0 || hr.height <= 0) continue;
+      const tileSym = (_layoutSymbols[ti - 1] || _sdMaximizedChartSymbol || 'CHART').toUpperCase().replace('.NS', '');
+      const tileTf = (_layoutTimeframes[ti - 1] || _sdChartsInterval || 'D');
+      const label = `${tileSym} · ${tileTf}`;
+      ctx.save();
+      ctx.font = "700 11px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', sans-serif";
+      const lw = ctx.measureText(label).width + 16;
+      const lx = hr.left - stageRect.left;
+      const ly = hr.top - stageRect.top;
+      ctx.fillStyle = 'rgba(19, 23, 34, 0.88)';
+      roundRectPath(lx, ly, lw, Math.max(22, hr.height), 4);
+      ctx.fill();
+      ctx.strokeStyle = ti === _activeLayoutTile ? '#2962ff' : '#2a2e39';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = '#f0f3fa';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, lx + 8, ly + Math.max(22, hr.height) / 2);
+      ctx.restore();
+    }
+  }
 
   // MarketSmith 4-Score Ratings overlay (when visible for active symbol)
   const msBar = document.getElementById('max-chart-ms-bar');
-  if (msBar && msBar.style.display !== 'none') {
+  if (!isMultiLayout && msBar && msBar.style.display !== 'none') {
     const msItems = Array.from(msBar.querySelectorAll('.ms-rating-item')).map(item => {
       const lbl = item.querySelector('.ms-rating-label')?.textContent?.trim() || '';
       const val = item.querySelector('.ms-rating-val')?.textContent?.trim() || '—';
@@ -10412,6 +10487,7 @@ function captureMaxChartSnapshotCanvas() {
       const boxX = 10;
       const boxY = 40;
 
+      ctx.save();
       ctx.fillStyle = 'rgba(19, 23, 34, 0.84)';
       ctx.fillRect(boxX, boxY, boxW, boxH);
       ctx.strokeStyle = '#2a2e39';
@@ -10424,6 +10500,7 @@ function captureMaxChartSnapshotCanvas() {
 
         ctx.font = "500 9.5px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', sans-serif";
         ctx.fillStyle = '#94a3b8';
+        ctx.textAlign = 'left';
         ctx.textBaseline = 'top';
         ctx.fillText(it.lbl, cx, boxY + padY, colW);
 
@@ -10440,14 +10517,126 @@ function captureMaxChartSnapshotCanvas() {
           ctx.fillRect(cx, trackY, Math.max(2, (colW * it.pct) / 100), trackH);
         }
       });
+      ctx.restore();
     }
+  }
+
+  // RVol % Badges inside chart tiles (.mradar-rvol-badge)
+  const rvolBadges = Array.from(stage.querySelectorAll('.mradar-rvol-badge'));
+  for (const badge of rvolBadges) {
+    const cs = getComputedStyle(badge);
+    if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+    const br = badge.getBoundingClientRect();
+    if (br.width <= 0 || br.height <= 0) continue;
+    const txt = (badge.textContent || '').trim();
+    if (!txt) continue;
+    const bx = br.left - stageRect.left;
+    const by = br.top - stageRect.top;
+    ctx.save();
+    roundRectPath(bx, by, br.width, br.height, 3);
+    ctx.fillStyle = cs.backgroundColor || 'rgba(21, 128, 61, 0.9)';
+    ctx.fill();
+    ctx.strokeStyle = cs.borderColor || 'rgba(255, 255, 255, 0.16)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.font = `${cs.fontWeight || '700'} ${cs.fontSize || '10.5px'} ${cs.fontFamily || "'JetBrains Mono', monospace"}`;
+    ctx.fillStyle = cs.color || '#f8fafc';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(txt, bx + br.width / 2, by + br.height / 2 + 0.5, Math.max(10, br.width - 8));
+    ctx.restore();
+  }
+
+  // Floating EPS & Sales Tables (#max-chart-eps-table and multi-tile #max-chart-eps-tile-1..4)
+  const epsTables = Array.from(stage.querySelectorAll('.tv-floating-table'));
+  for (const tblWrap of epsTables) {
+    const wrapCs = getComputedStyle(tblWrap);
+    if (wrapCs.display === 'none' || wrapCs.visibility === 'hidden') continue;
+    const tr = tblWrap.getBoundingClientRect();
+    if (tr.width <= 0 || tr.height <= 0) continue;
+    const tx = tr.left - stageRect.left;
+    const ty = tr.top - stageRect.top;
+    const wrapOpacity = parseFloat(wrapCs.opacity);
+
+    ctx.save();
+    if (isFinite(wrapOpacity)) ctx.globalAlpha = Math.max(0, Math.min(1, wrapOpacity));
+    roundRectPath(tx, ty, tr.width, tr.height, 4);
+    ctx.fillStyle = wrapCs.backgroundColor || 'rgba(18, 22, 32, 0.90)';
+    ctx.fill();
+    ctx.strokeStyle = wrapCs.borderColor || '#2a2e39';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.clip();
+
+    const rows = Array.from(tblWrap.querySelectorAll('tr'));
+    rows.forEach((rowEl, rowIdx) => {
+      const rr = rowEl.getBoundingClientRect();
+      if (rr.width <= 0 || rr.height <= 0) return;
+      const rx = rr.left - stageRect.left;
+      const ry = rr.top - stageRect.top;
+      const isHeaderRow = !!rowEl.closest('thead');
+
+      if (isHeaderRow) {
+        ctx.fillStyle = '#131722';
+        ctx.fillRect(rx, ry, rr.width, rr.height);
+        ctx.strokeStyle = '#2a2e39';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(rx, ry + rr.height - 0.5);
+        ctx.lineTo(rx + rr.width, ry + rr.height - 0.5);
+        ctx.stroke();
+      } else if (rowIdx < rows.length - 1) {
+        ctx.strokeStyle = 'rgba(42, 46, 57, 0.4)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(rx, ry + rr.height - 0.5);
+        ctx.lineTo(rx + rr.width, ry + rr.height - 0.5);
+        ctx.stroke();
+      }
+
+      const cells = Array.from(rowEl.querySelectorAll('th, td'));
+      cells.forEach(cell => {
+        const cr = cell.getBoundingClientRect();
+        if (cr.width <= 0 || cr.height <= 0) return;
+        const cellCs = getComputedStyle(cell);
+        const cx = cr.left - stageRect.left;
+        const cy = cr.top - stageRect.top;
+        const padL = parseFloat(cellCs.paddingLeft) || 8;
+        const padR = parseFloat(cellCs.paddingRight) || 8;
+        const align = (cellCs.textAlign || (cell.tagName === 'TH' ? 'right' : 'right')).toLowerCase();
+        let drawText = (cell.textContent || '').replace(/\s+/g, ' ').trim();
+        if (cellCs.textTransform === 'uppercase') drawText = drawText.toUpperCase();
+        if (!drawText) return;
+
+        ctx.font = `${cellCs.fontWeight || (isHeaderRow ? '600' : '500')} ${cellCs.fontSize || (isHeaderRow ? '9px' : '10px')} ${cellCs.fontFamily || "'JetBrains Mono', monospace"}`;
+        ctx.fillStyle = cellCs.color || (isHeaderRow ? '#787b86' : '#d1d4dc');
+        ctx.textBaseline = 'middle';
+        const maxCellW = Math.max(8, cr.width - padL - padR);
+        if (align === 'left' || align === 'start') {
+          ctx.textAlign = 'left';
+          ctx.fillText(drawText, cx + padL, cy + cr.height / 2 + 0.5, maxCellW);
+        } else if (align === 'center') {
+          ctx.textAlign = 'center';
+          ctx.fillText(drawText, cx + cr.width / 2, cy + cr.height / 2 + 0.5, maxCellW);
+        } else {
+          ctx.textAlign = 'right';
+          ctx.fillText(drawText, cx + cr.width - padR, cy + cr.height / 2 + 0.5, maxCellW);
+        }
+      });
+    });
+
+    ctx.restore();
   }
 
   // Subtle bottom-left watermark
   const stamp = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  ctx.save();
   ctx.font = "600 10px -apple-system, BlinkMacSystemFont, 'Trebuchet MS', sans-serif";
   ctx.fillStyle = 'rgba(148, 163, 184, 0.55)';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
   ctx.fillText(`Breadth Radar · ${stamp}`, 12, h - 14);
+  ctx.restore();
 
   return out;
 }
