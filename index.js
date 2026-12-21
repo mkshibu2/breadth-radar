@@ -8100,6 +8100,18 @@ function getStockDetails(symbol) {
   }
   if (!sector || !industry || !company) { const allStocks = n500CsvGetCached() || []; const found = allStocks.find(s => s.symbol && s.symbol.toUpperCase() === sUpper); if (found) { if (!company) company = found.company || ''; const mapping = getMsIndustryMapping(found.symbol, found.company, found.industry); if (!sector) sector = mapping.parentSector || 'Diversified'; if (!industry) industry = mapping.industryGroup || found.industry || ''; } }
   if (!sector || !industry || !company) {
+    const scrStocks = (typeof _sccGetScreenerUniverseStocks === 'function')
+      ? _sccGetScreenerUniverseStocks()
+      : ((window.SCREENER_DATA && Array.isArray(window.SCREENER_DATA.stocks)) ? window.SCREENER_DATA.stocks : (Array.isArray(window.SCREENER_STOCKS) ? window.SCREENER_STOCKS : []));
+    const foundScr = scrStocks.find(s => s && s.symbol && s.symbol.toUpperCase() === sUpper);
+    if (foundScr) {
+      if (!company) company = foundScr.company || '';
+      const mapping = getMsIndustryMapping(foundScr.symbol, foundScr.company, foundScr.industry);
+      if (!sector) sector = mapping.parentSector || foundScr.sector || 'Diversified';
+      if (!industry) industry = mapping.industryGroup || foundScr.industry || '';
+    }
+  }
+  if (!sector || !industry || !company) {
     const rf = (window.RADAR_FUNDAMENTALS && window.RADAR_FUNDAMENTALS[sUpper]) || null;
     if (rf) {
       if (!company) company = rf.company || '';
@@ -12512,6 +12524,27 @@ function getAllAvailableStocks() {
         const sym = s.symbol.toUpperCase().replace('.NS', '').trim();
         if (!stockMap.has(sym)) {
           stockMap.set(sym, { symbol: sym, company: s.company || '', sector: s.sector || '' });
+        }
+      }
+    }
+  }
+
+  // 3b. Full Screener Universe (screener_stocks.js: 1,450+ NSE stocks including 24-month Mainboard IPOs)
+  const screenerStocks = (typeof _sccGetScreenerUniverseStocks === 'function')
+    ? _sccGetScreenerUniverseStocks()
+    : ((window.SCREENER_DATA && Array.isArray(window.SCREENER_DATA.stocks))
+      ? window.SCREENER_DATA.stocks
+      : (Array.isArray(window.SCREENER_STOCKS) ? window.SCREENER_STOCKS : []));
+  if (Array.isArray(screenerStocks)) {
+    for (const s of screenerStocks) {
+      if (s && s.symbol) {
+        const sym = s.symbol.toUpperCase().replace('.NS', '').trim();
+        if (!stockMap.has(sym)) {
+          stockMap.set(sym, { symbol: sym, company: s.company || '', sector: s.sector || s.industry || '' });
+        } else {
+          const existing = stockMap.get(sym);
+          if (!existing.company && s.company) existing.company = s.company;
+          if (!existing.sector && (s.sector || s.industry)) existing.sector = s.sector || s.industry;
         }
       }
     }
