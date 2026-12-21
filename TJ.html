@@ -8957,6 +8957,7 @@
           <div>
             <div style="font-size: 11px; color: var(--dim); text-transform: uppercase; font-weight: 600;">Position Value</div>
             <div style="font-size: 14px; font-weight: 600; color: var(--text); font-family: var(--mono); margin-top: 2px;" id="r_out_amt">—</div>
+            <div style="font-size: 11px; color: var(--red); font-family: var(--mono); margin-top: 2px; display: none;" id="r_out_amt_diff"></div>
           </div>
           <div>
             <div style="font-size: 11px; color: var(--dim); text-transform: uppercase; font-weight: 600;">Risk at SL</div>
@@ -9149,10 +9150,21 @@
         }
 
         const amtEl = $('#r_out_amt');
+        const amtDiffEl = $('#r_out_amt_diff');
+        const cashShortfall = exceedsCash ? Math.max(0, posSize - cashAvailable) : 0;
         if (amtEl) {
           amtEl.textContent = posSize != null ? fmtRs(posSize) : '—';
           amtEl.style.color = exceedsCash ? 'var(--red)' : 'var(--text)';
-          amtEl.title = exceedsCash ? 'Warning: Position value exceeds available cash balance!' : '';
+          amtEl.title = exceedsCash ? `Warning: Position value exceeds available cash balance by ${fmtRs(cashShortfall)}!` : '';
+        }
+        if (amtDiffEl) {
+          if (exceedsCash && cashShortfall > 0) {
+            amtDiffEl.textContent = `Shortfall: ${fmtRs(cashShortfall)}`;
+            amtDiffEl.style.display = 'block';
+          } else {
+            amtDiffEl.textContent = '';
+            amtDiffEl.style.display = 'none';
+          }
         }
         $('#r_out_risk').textContent = risk != null ? fmtRs(risk) : '—';
       }
