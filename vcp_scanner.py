@@ -1400,6 +1400,40 @@ def main():
         except Exception as b_err:
             print(f"⚠️ Benchmark fetch warning: {b_err}. Falling back to unadjusted returns.\n")
             
+        # Fallback patch from NSE Bhavcopy + NSE NIFTY 50 when Yahoo Finance nulls/drops latest session
+        try:
+            from automate_eod import fetch_nse_nifty50_history, fetch_nse_bhavcopy
+            now_ist_d = datetime.now(IST).date()
+            nse_hist = fetch_nse_nifty50_history(now_ist_d - timedelta(days=7), now_ist_d)
+            if nse_hist:
+                nse_latest = max(nse_hist.keys())
+                nse_ts = pd.Timestamp(nse_latest)
+                sample_has = sum(
+                    1 for s in list(BULK_STOCK_DATA.keys())[:40]
+                    if not BULK_STOCK_DATA[s].empty and BULK_STOCK_DATA[s].index[-1].date() >= nse_latest
+                )
+                if sample_has < 20:
+                    bhav_map = fetch_nse_bhavcopy(nse_latest)
+                    if bhav_map:
+                        patched_cnt = 0
+                        for s, sdf in list(BULK_STOCK_DATA.items()):
+                            if not sdf.empty and sdf.index[-1].date() < nse_latest and s in bhav_map:
+                                p = bhav_map[s]
+                                row_df = pd.DataFrame(
+                                    [{"Open": p["Open"], "High": p["High"], "Low": p["Low"], "Close": p["Close"], "Volume": p["Volume"]}],
+                                    index=[nse_ts]
+                                )
+                                BULK_STOCK_DATA[s] = pd.concat([sdf, row_df]).sort_index()
+                                patched_cnt += 1
+                        if patched_cnt:
+                            print(f"🩹 [NSE Bhavcopy Patch] Appended {nse_latest} official OHLCV for {patched_cnt} stocks (YF bar unavailable).\n")
+                if BENCHMARK_HISTORY is not None and not BENCHMARK_HISTORY.empty:
+                    if BENCHMARK_HISTORY.index[-1].date() < nse_latest and nse_latest in nse_hist:
+                        b_row = pd.DataFrame([{"Close": nse_hist[nse_latest]["Close"]}], index=[nse_ts])
+                        BENCHMARK_HISTORY = pd.concat([BENCHMARK_HISTORY, b_row]).sort_index()
+        except Exception as nse_patch_err:
+            print(f"⚠️ NSE Bhavcopy patch note: {nse_patch_err}")
+
         # Save cache for today
         if len(BULK_STOCK_DATA) >= 50:
             try:

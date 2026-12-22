@@ -153,6 +153,29 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  // 2b-i. Route Local EOD Breadth Autofill requests (/local-api/fetch-eod?date=today|YYYY-MM-DD)
+  if (parsedUrl.pathname === '/local-api/fetch-eod') {
+    const { execFile } = require('child_process');
+    const rawDate = String(parsedUrl.query.date || 'today').trim();
+    const safeDate = (rawDate === 'today' || /^\d{4}-\d{2}-\d{2}$/.test(rawDate)) ? rawDate : 'today';
+    console.log(`[Proxy EOD] Running automate_eod.py --date ${safeDate}...`);
+    execFile('python', ['-u', 'automate_eod.py', '--date', safeDate], { cwd: __dirname, timeout: 180000 }, (error, stdout, stderr) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      if (error) {
+        console.error('[Proxy EOD Error]:', stderr || error.message);
+        res.end(JSON.stringify({ error: (stderr || error.message || 'EOD fetch failed').trim() }));
+        return;
+      }
+      const trimmed = String(stdout || '').trim();
+      if (trimmed.startsWith('{')) {
+        res.end(trimmed);
+      } else {
+        res.end(JSON.stringify({ error: 'Invalid JSON returned by automate_eod.py' }));
+      }
+    });
+    return;
+  }
+
   // 2b. Route Fundamental Sync requests (/sync-financials)
   if (parsedUrl.pathname === '/sync-financials') {
     const { exec } = require('child_process');

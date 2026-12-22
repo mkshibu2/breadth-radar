@@ -1,15 +1,183 @@
 #!/usr/bin/env python3
 import os
 import sys
+import io
 import json
+import time
+import zipfile
 import argparse
-import pandas as pd
-import yfinance as yf
-from datetime import datetime, timedelta
 import urllib.request
 import urllib.error
-import io
-import time
+import pandas as pd
+import yfinance as yf
+from datetime import datetime, timedelta, timezone
+
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def fetch_nse_nifty50_history(from_date, to_date):
+    """Fetch Nifty 50 daily OHLC + turnover qty from NSE India (chunked historicalOR + live allIndices)."""
+    hdrs = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "Accept": "application/json, text/plain, */*",
+        "Referer": "https://www.nseindia.com/",
+    }
+    by_date = {}
+    cur_end = to_date
+    # Fetch in 90-day windows (NSE historicalOR returns max ~70 sessions per request)
+    while cur_end >= from_date:
+        cur_start = max(from_date, cur_end - timedelta(days=90))
+        url = (
+            "https://www.nseindia.com/api/historicalOR/indicesHistory"
+            f"?indexType=NIFTY%2050&from={cur_start.strftime('%d-%m-%Y')}&to={cur_end.strftime('%d-%m-%Y')}"
+        )
+        try:
+            req = urllib.request.Request(url, headers=hdrs)
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                payload = json.loads(resp.read().decode("utf-8"))
+                for row in payload.get("data") or []:
+                    ts_raw = row.get("EOD_TIMESTAMP") or row.get("HI_TIMESTAMP")
+                    if not ts_raw:
+                        continue
+                    try:
+                        if row.get("EOD_TIMESTAMP"):
+                            dt_obj = datetime.strptime(row["EOD_TIMESTAMP"].strip(), "%d-%b-%Y").date()
+                        else:
+                            dt_obj = (datetime.fromisoformat(row["HI_TIMESTAMP"].replace("Z", "+00:00")) + timedelta(hours=5, minutes=30)).date()
+                    except Exception:
+                        continue
+                    c_val = float(row.get("EOD_CLOSE_INDEX_VAL") or 0)
+                    l_val = float(row.get("EOD_LOW_INDEX_VAL") or c_val or 0)
+                    if c_val > 0:
+                        by_date[dt_obj] = {
+                            "Close": c_val,
+                            "Low": l_val if l_val > 0 else c_val,
+                            "Volume": float(row.get("HIT_TRADED_QTY") or 0),
+                        }
+        except Exception:
+            pass
+        cur_end = cur_start - timedelta(days=1)
+
+    # Also check NSE allIndices for same-day live/post-close session before historicalOR settles
+    try:
+        req_all = urllib.request.Request("https://www.nseindia.com/api/allIndices", headers=hdrs)
+        with urllib.request.urlopen(req_all, timeout=10) as resp:
+            all_data = json.loads(resp.read().decode("utf-8"))
+            ts_str = all_data.get("timestamp") or ""
+            snap_date = None
+            for fmt in ("%d-%b-%Y %H:%M", "%d-%b-%Y %H:%M:%S", "%d-%m-%Y %H:%M:%S"):
+                try:
+                    snap_date = datetime.strptime(ts_str.strip(), fmt).date()
+                    break
+                except Exception:
+                    pass
+            if snap_date is None and len(all_data.get("data") or []) > 0:
+                now_ist = datetime.now(IST)
+                if now_ist.weekday() < 5 and now_ist.hour >= 9:
+                    snap_date = now_ist.date()
+            for item in all_data.get("data") or []:
+                if str(item.get("index", "")).upper() == "NIFTY 50":
+                    last_v = float(item.get("last") or 0)
+                    low_v = float(item.get("low") or last_v or 0)
+                    if snap_date and last_v > 0 and snap_date not in by_date:
+                        by_date[snap_date] = {
+                            "Close": last_v,
+                            "Low": low_v if low_v > 0 else last_v,
+                            "Volume": 0.0,
+                        }
+                    break
+    except Exception:
+        pass
+
+    return by_date
+
+
+def fetch_nse_bhavcopy(target_date):
+    """Fetch official NSE UDiFF CM Bhavcopy OHLCV for target_date -> {SYMBOL: {Open, High, Low, Close, Volume}}."""
+    ymd = target_date.strftime("%Y%m%d")
+    url = f"https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_{ymd}_F_0000.csv.zip"
+    hdrs = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "Referer": "https://www.nseindia.com/",
+    }
+    try:
+        req = urllib.request.Request(url, headers=hdrs)
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            z = zipfile.ZipFile(io.BytesIO(resp.read()))
+            names = z.namelist()
+            if not names:
+                return {}
+            with z.open(names[0]) as fh:
+                bhav = pd.read_csv(fh)
+    except Exception:
+        return {}
+
+    if bhav is None or bhav.empty or "TckrSymb" not in bhav.columns:
+        return {}
+
+    srs_rank = {"EQ": 0, "BE": 1, "BZ": 2, "SM": 3, "ST": 4}
+    bhav = bhav[bhav["SctySrs"].isin(srs_rank.keys())].copy()
+    bhav["_srs_rank"] = bhav["SctySrs"].map(srs_rank).fillna(99)
+    bhav.sort_values("_srs_rank", inplace=True)
+    bhav.drop_duplicates(subset=["TckrSymb"], keep="first", inplace=True)
+
+    out = {}
+    for _, row in bhav.iterrows():
+        sym = str(row.get("TckrSymb") or "").strip().upper()
+        cls_p = pd.to_numeric(row.get("ClsPric"), errors="coerce")
+        if not sym or pd.isna(cls_p) or cls_p <= 0:
+            continue
+        opn_p = pd.to_numeric(row.get("OpnPric"), errors="coerce")
+        hgh_p = pd.to_numeric(row.get("HghPric"), errors="coerce")
+        lw_p = pd.to_numeric(row.get("LwPric"), errors="coerce")
+        vol = pd.to_numeric(row.get("TtlTradgVol"), errors="coerce")
+        out[sym] = {
+            "Open": float(opn_p) if pd.notna(opn_p) and opn_p > 0 else float(cls_p),
+            "High": float(hgh_p) if pd.notna(hgh_p) and hgh_p > 0 else float(cls_p),
+            "Low": float(lw_p) if pd.notna(lw_p) and lw_p > 0 else float(cls_p),
+            "Close": float(cls_p),
+            "Volume": float(vol) if pd.notna(vol) and vol >= 0 else 0.0,
+        }
+    return out
+
+
+def fetch_tv_scanner_eod(symbols):
+    """Same-day EOD fallback from TradingView India Scanner when Yahoo/Bhavcopy haven't settled yet."""
+    if not symbols:
+        return {}
+    tickers = [f"NSE:{s}" for s in symbols]
+    payload = json.dumps({
+        "symbols": {"tickers": tickers},
+        "columns": ["name", "open", "high", "low", "close", "volume"]
+    }).encode("utf-8")
+    try:
+        req = urllib.request.Request(
+            "https://scanner.tradingview.com/india/scan",
+            data=payload,
+            headers={"User-Agent": "Mozilla/5.0", "Content-Type": "application/json"}
+        )
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return {}
+
+    out = {}
+    for item in data.get("data") or []:
+        d = item.get("d") or []
+        if len(d) < 6 or d[4] is None:
+            continue
+        sym = str(d[0] or "").strip().upper()
+        cls_p = float(d[4])
+        if cls_p <= 0:
+            continue
+        out[sym] = {
+            "Open": float(d[1]) if d[1] is not None else cls_p,
+            "High": float(d[2]) if d[2] is not None else cls_p,
+            "Low": float(d[3]) if d[3] is not None else cls_p,
+            "Close": cls_p,
+            "Volume": float(d[5]) if d[5] is not None else 0.0,
+        }
+    return out
 from contextlib import contextmanager
 
 def execute_request_with_retry(req, max_retries=5, initial_backoff=2):
@@ -485,25 +653,31 @@ def main():
         print(json.dumps({"error": f"Failed to load ticker list: {str(e)}"}), file=sys.stderr)
         sys.exit(1)
 
-    # 2. Determine target date
-    # Download a small slice of ^NSEI to find the latest trading day
-    today_dt = datetime.now()
-    start_search = today_dt - timedelta(days=10)
-    
+    # 2. Determine target date cleanly using IST (never let a stale YF ^NSEI index freeze yesterday's EOD)
+    today_dt = datetime.now(IST).replace(tzinfo=None)
+    start_search = today_dt - timedelta(days=14)
+
     with suppress_output():
         nifty_meta = yf.download('^NSEI', start=start_search, end=today_dt + timedelta(days=2), progress=False)
 
-    if nifty_meta.empty:
-        print(json.dumps({"error": "Failed to download Nifty 50 metadata from Yahoo Finance"}), file=sys.stderr)
+    yf_nifty_dates = []
+    if nifty_meta is not None and not nifty_meta.empty:
+        if isinstance(nifty_meta.columns, pd.MultiIndex):
+            nifty_meta.columns = nifty_meta.columns.get_level_values(0)
+        nifty_meta = nifty_meta.dropna(subset=['Close'])
+        yf_nifty_dates = sorted(set(pd.to_datetime(nifty_meta.index).date))
+
+    nse_nifty_map = fetch_nse_nifty50_history(start_search.date(), today_dt.date())
+    nse_nifty_dates = sorted(nse_nifty_map.keys())
+
+    # Available Nifty dates = union of valid YF ^NSEI and NSE NIFTY 50 sessions
+    candidate_dates = sorted(set(yf_nifty_dates) | set(nse_nifty_dates))
+    if not candidate_dates:
+        print(json.dumps({"error": "Failed to download Nifty 50 metadata from Yahoo Finance and NSE India"}), file=sys.stderr)
         sys.exit(1)
 
-    if isinstance(nifty_meta.columns, pd.MultiIndex):
-        nifty_meta.columns = nifty_meta.columns.get_level_values(0)
-    # Convert Nifty index to date index
-    nifty_meta.index = pd.to_datetime(nifty_meta.index).date
-
     if args.date == "today":
-        target_date = nifty_meta.index[-1]
+        target_date = candidate_dates[-1]
     else:
         try:
             target_date = datetime.strptime(args.date, "%Y-%m-%d").date()
@@ -511,10 +685,8 @@ def main():
             print(json.dumps({"error": f"Invalid date format: {args.date}. Must be YYYY-MM-DD"}), file=sys.stderr)
             sys.exit(1)
 
-    # Check if target date exists in Nifty trading days
-    if target_date not in nifty_meta.index:
-        # Find the closest preceding trading day
-        preceding_days = [d for d in nifty_meta.index if d <= target_date]
+    if target_date not in candidate_dates:
+        preceding_days = [d for d in candidate_dates if d <= target_date]
         if not preceding_days:
             print(json.dumps({"error": f"No trading days found on or before {target_date}"}), file=sys.stderr)
             sys.exit(1)
@@ -527,37 +699,70 @@ def main():
 
     # 4. Fetch Nifty 50 and Nifty 500 components in parallel
     with suppress_output():
-        # Fetch Nifty 50
+        # Fetch Nifty 50 from YF (and refresh NSE map for target_date if needed)
         nifty_history = yf.download('^NSEI', start=start_date, end=end_date, progress=False)
-        nifty_history.index = pd.to_datetime(nifty_history.index).date
-        if isinstance(nifty_history.columns, pd.MultiIndex):
-            nifty_history.columns = nifty_history.columns.get_level_values(0)
-        
+        if nifty_history is not None and not nifty_history.empty:
+            nifty_history.index = pd.to_datetime(nifty_history.index).date
+            if isinstance(nifty_history.columns, pd.MultiIndex):
+                nifty_history.columns = nifty_history.columns.get_level_values(0)
+
         # Fetch Nifty 500
         stocks_data = yf.download(yf_tickers, start=start_date, end=end_date, group_by='ticker', threads=True, progress=False)
 
-    # 5. Process Nifty 50 metrics
-    if target_date not in nifty_history.index:
-        print(json.dumps({"error": f"Target date {target_date} missing in Nifty 50 history"}), file=sys.stderr)
-        sys.exit(1)
-        
-    nifty_row = nifty_history.loc[target_date]
-    nifty_close = round(float(nifty_row['Close']), 2)
-    nifty_low = round(float(nifty_row['Low']), 2)
+    # 5. Process Nifty 50 metrics (Prefer valid YF bar if present, else NSE India NIFTY 50 fallback)
+    if nifty_history is not None and not nifty_history.empty:
+        nifty_history = nifty_history.dropna(subset=['Close'])
+    if nifty_history is not None and not nifty_history.empty and target_date in nifty_history.index:
+        nifty_row = nifty_history.loc[target_date]
+        nifty_close = round(float(nifty_row['Close']), 2)
+        nifty_low = round(float(nifty_row['Low']), 2)
+    else:
+        if target_date not in nse_nifty_map:
+            nse_nifty_map.update(fetch_nse_nifty50_history(target_date - timedelta(days=7), target_date))
+        if target_date not in nse_nifty_map:
+            print(json.dumps({"error": f"Target date {target_date} missing in both Yahoo Finance and NSE India"}), file=sys.stderr)
+            sys.exit(1)
+        nifty_close = round(float(nse_nifty_map[target_date]["Close"]), 2)
+        nifty_low = round(float(nse_nifty_map[target_date]["Low"]), 2)
+
+    # Check how many YF stock tickers actually have a valid non-null Close on target_date.
+    # If Yahoo Finance dropped or nulled target_date bars (as happened on 2026-12-21), patch from NSE Bhavcopy / TradingView.
+    yf_valid_on_target = 0
+    for sym in symbols[:80]:
+        ticker = sym + '.NS'
+        if ticker in stocks_data.columns.levels[0]:
+            s_df = stocks_data[ticker].dropna(subset=['Close'])
+            if not s_df.empty:
+                s_dates = pd.to_datetime(s_df.index).date
+                if target_date in s_dates:
+                    yf_valid_on_target += 1
+
+    patch_map = {}
+    if yf_valid_on_target < 40:
+        patch_map = fetch_nse_bhavcopy(target_date)
+        if not patch_map and target_date == today_dt.date():
+            patch_map = fetch_tv_scanner_eod(symbols)
 
     # Calculate Nifty 50 volume by summing constituent volumes
     nifty50_symbols = []
-    try:
-        nifty50_url = "https://archives.nseindia.com/content/indices/ind_nifty50list.csv"
-        req = urllib.request.Request(
-            nifty50_url, 
-            headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'}
-        )
-        with urllib.request.urlopen(req) as response:
-            content = response.read().decode('utf-8')
-            df_nifty50 = pd.read_csv(io.StringIO(content))
-            nifty50_symbols = [s.strip() for s in df_nifty50['Symbol'].dropna().tolist()]
-    except Exception:
+    for nifty50_url in (
+        "https://nsearchives.nseindia.com/content/indices/ind_nifty50list.csv",
+        "https://archives.nseindia.com/content/indices/ind_nifty50list.csv",
+    ):
+        try:
+            req = urllib.request.Request(
+                nifty50_url,
+                headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'}
+            )
+            with urllib.request.urlopen(req, timeout=8) as response:
+                content = response.read().decode('utf-8')
+                df_nifty50 = pd.read_csv(io.StringIO(content))
+                nifty50_symbols = [s.strip() for s in df_nifty50['Symbol'].dropna().tolist()]
+                if nifty50_symbols:
+                    break
+        except Exception:
+            continue
+    if not nifty50_symbols:
         # Fallback list if the download fails
         nifty50_symbols = [
             "ADANIENT", "ADANIPORTS", "APOLLOHOSP", "ASIANPAINT", "AXISBANK", 
@@ -575,6 +780,7 @@ def main():
     nifty_vol_raw = 0.0
     for s in nifty50_symbols:
         ticker = s + '.NS'
+        added_vol = False
         if ticker in stocks_data.columns.levels[0]:
             df_stock = stocks_data[ticker].dropna(subset=['Volume'])
             if not df_stock.empty:
@@ -583,9 +789,15 @@ def main():
                     vol_val = df_stock.loc[target_date, 'Volume']
                     if isinstance(vol_val, pd.Series):
                         vol_val = vol_val.iloc[0]
-                    nifty_vol_raw += float(vol_val)
+                    if pd.notna(vol_val) and float(vol_val) > 0:
+                        nifty_vol_raw += float(vol_val)
+                        added_vol = True
+        if not added_vol and s in patch_map and patch_map[s].get("Volume", 0) > 0:
+            nifty_vol_raw += float(patch_map[s]["Volume"])
                     
     nifty_vol = round(nifty_vol_raw / 1e7, 2) if nifty_vol_raw > 0 else 0.0
+    if nifty_vol == 0.0 and target_date in nse_nifty_map and nse_nifty_map[target_date].get("Volume", 0) > 0:
+        nifty_vol = round(float(nse_nifty_map[target_date]["Volume"]) / 1e7, 2)
 
     # 6. Process Nifty 500 stocks
     advances = 0
@@ -600,15 +812,21 @@ def main():
 
     for sym in symbols:
         ticker = sym + '.NS'
-        if ticker not in stocks_data.columns.levels[0]:
-            continue
-        
-        df = stocks_data[ticker].dropna(subset=['Close'])
-        if df.empty:
-            continue
-            
-        df.index = pd.to_datetime(df.index).date
-        if target_date not in df.index:
+        df = stocks_data[ticker].dropna(subset=['Close']).copy() if ticker in stocks_data.columns.levels[0] else pd.DataFrame()
+        if not df.empty:
+            df.index = pd.to_datetime(df.index).date
+            df = df[~df.index.duplicated(keep='last')]
+
+        if target_date not in df.index and sym in patch_map:
+            p = patch_map[sym]
+            patch_row = pd.DataFrame(
+                [{"Open": p["Open"], "High": p["High"], "Low": p["Low"], "Close": p["Close"], "Volume": p["Volume"]}],
+                index=[target_date]
+            )
+            df = pd.concat([df, patch_row]) if not df.empty else patch_row
+            df = df.sort_index()
+
+        if df.empty or target_date not in df.index:
             continue
             
         # Get location index of target date
@@ -722,11 +940,11 @@ def main():
             "e20": e20,
             "s50": s50,
             "s200": s200,
-            "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            "updated_at": datetime.now(IST).strftime("%Y-%m-%d %H:%M:%S")
         }
         snap_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "eod_breadth_latest.json")
         with open(snap_path, "w", encoding="utf-8") as sf:
-            json.dump(snap, sf, indent=2)
+            json.dump(snap, sf, separators=(",", ":"))
 
     _write_public_snapshot()
 
