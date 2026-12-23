@@ -2,6 +2,10 @@ name = "mradar-sync-api"
 main = "src/index.js"
 compatibility_date = "2025-01-01"
 
+[triggers]
+# 16:10 IST, 17:00 IST, 18:30 IST Monday-Friday (UTC+5:30)
+crons = ["40 10 * * 1-5", "30 11 * * 1-5", "0 13 * * 1-5"]
+
 [[d1_databases]]
 binding = "DB"
 database_name = "mradar-db"

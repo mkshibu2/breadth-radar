@@ -41,15 +41,16 @@ jobs:
 
       - name: Run EOD Automation Script
         env:
-          CF_WORKER_URL: ${{ secrets.CF_WORKER_URL }}
+          CF_WORKER_URL: ${{ secrets.CF_WORKER_URL || 'https://mradar-sync-api.shibu-mk.workers.dev' }}
           CF_SYNC_TOKEN: ${{ secrets.CF_SYNC_TOKEN }}
           JSONBIN_KEY: ${{ secrets.JSONBIN_KEY || secrets.JSONBIN_MASTER_KEY }}
           JSONBIN_BIN: ${{ secrets.JSONBIN_BIN || secrets.JSONBIN_ID }}
         run: |
-          if [ -n "$CF_WORKER_URL" ] || { [ -n "$JSONBIN_KEY" ] && [ -n "$JSONBIN_BIN" ]; }; then
-            python automate_eod.py --push
+          if [ -n "$CF_SYNC_TOKEN" ] || { [ -n "$JSONBIN_KEY" ] && [ -n "$JSONBIN_BIN" ]; }; then
+            python -u automate_eod.py --push
           else
-            echo "⚠️ CF_WORKER_URL or JSONBIN secrets not set in GitHub Secrets. Skipping automated EOD push."
+            echo "⚠️ CF_SYNC_TOKEN or JSONBIN secrets not set in GitHub Secrets. Running local EOD snapshot only."
+            python -u automate_eod.py
           fi
 
       - name: Run VCP Scanner Script

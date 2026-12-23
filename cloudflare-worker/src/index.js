@@ -697,10 +697,39 @@ export default {
           );
         };
 
+        const existingMarketRes = await env.DB.prepare(
+          "SELECT section, data_json FROM sync_sections WHERE user_id = 'default' AND section IN ('records', 'mpm', 'ftd')"
+        ).all();
+        const existingMap = {};
+        for (const r of existingMarketRes.results || []) {
+          try {
+            const parsed = JSON.parse(r.data_json || '[]');
+            if (Array.isArray(parsed)) existingMap[r.section] = parsed;
+          } catch (e) { }
+        }
+
+        // Preserve any D1 market rows newer than a stale client's max date so an outdated tab cannot wipe today's automated EOD
+        const preserveNewerMarketRows = (existingArr, incomingArr, maxKeep = 150) => {
+          if (!Array.isArray(existingArr) || existingArr.length === 0) return incomingArr;
+          if (!Array.isArray(incomingArr) || incomingArr.length === 0) return existingArr;
+          const incDates = incomingArr.map((x) => String((x && x.date) || '')).filter(Boolean);
+          const maxIncDate = incDates.length ? incDates.sort().pop() : '';
+          if (!maxIncDate) return existingArr;
+          const newerRows = existingArr.filter((x) => String((x && x.date) || '') > maxIncDate);
+          if (newerRows.length === 0) return incomingArr;
+          const incDateSet = new Set(incDates);
+          const merged = [...incomingArr];
+          for (const row of newerRows) {
+            if (!incDateSet.has(String(row.date || ''))) merged.push(row);
+          }
+          merged.sort((a, b) => String((b && b.date) || '').localeCompare(String((a && a.date) || '')));
+          return merged.slice(0, maxKeep);
+        };
+
         if (userId === 'default') {
-          if (Array.isArray(body.records)) upsertSection('records', body.records);
-          if (Array.isArray(body.mpm)) upsertSection('mpm', body.mpm);
-          if (Array.isArray(body.ftd)) upsertSection('ftd', body.ftd);
+          if (Array.isArray(body.records)) upsertSection('records', preserveNewerMarketRows(existingMap.records, body.records, 30));
+          if (Array.isArray(body.mpm)) upsertSection('mpm', preserveNewerMarketRows(existingMap.mpm, body.mpm, 150));
+          if (Array.isArray(body.ftd)) upsertSection('ftd', preserveNewerMarketRows(existingMap.ftd, body.ftd, 100));
           if (Array.isArray(body.srt)) upsertSection('srt', body.srt);
         }
         if (Array.isArray(body.bsr)) upsertSection('bsr', body.bsr);
@@ -713,12 +742,14 @@ export default {
           }, body.sccWatchlistsUpdatedAt);
         }
 
-        upsertSection('prefs', {
-          bsrMode: body.bsrMode || 'quick',
-          bsrModeUpdatedAt: body.bsrModeUpdatedAt || 0,
-          bsrQuick: body.bsrQuick || { won: null, lost: null, total: 10 },
-          fyersCreds: body.fyersCreds || null,
-        });
+        if ('bsrMode' in body || 'bsrModeUpdatedAt' in body || 'bsrQuick' in body || 'fyersCreds' in body) {
+          upsertSection('prefs', {
+            bsrMode: body.bsrMode || 'quick',
+            bsrModeUpdatedAt: body.bsrModeUpdatedAt || 0,
+            bsrQuick: body.bsrQuick || { won: null, lost: null, total: 10 },
+            fyersCreds: body.fyersCreds || null,
+          });
+        }
 
         if (body.chartDrawings && typeof body.chartDrawings === 'object') {
           const drawTs = body.chartDrawingsUpdatedAt || now;
@@ -733,8 +764,9 @@ export default {
           }
         }
 
-        if (stmts.length > 0) {
-          await env.DB.batch(stmts);
+        // Chunk D1 batches to stay safely below SQLite statement/size limits
+        for (let i = 0; i < stmts.length; i += 40) {
+          await env.DB.batch(stmts.slice(i, i + 40));
         }
 
         return jsonResponse({ ok: true, updatedAt: now, statements: stmts.length });
@@ -764,5 +796,67 @@ export default {
     }
 
     return jsonResponse({ error: 'Not found' }, 404);
+  },
+
+  async scheduled(event, env, ctx) {
+    const ghPat = (env.GH_PAT || '').trim();
+    if (!ghPat) {
+      console.log('[Cron] GH_PAT not set; skipping EOD dispatch.');
+      return;
+    }
+    const istNow = new Date(Date.now() + 5.5 * 3600 * 1000);
+    const todayIst = istNow.toISOString().slice(0, 10);
+
+    try {
+      const recRow = await env.DB.prepare(
+        "SELECT data_json FROM sync_sections WHERE user_id = 'default' AND section = 'records'"
+      ).first();
+      if (recRow && recRow.data_json) {
+        const records = JSON.parse(recRow.data_json);
+        if (Array.isArray(records) && records.some((r) => r && r.date === todayIst)) {
+          console.log(`[Cron] D1 already has breadth record for ${todayIst}; skipping dispatch.`);
+          return;
+        }
+      }
+    } catch (e) {
+      console.warn('[Cron] D1 pre-check warning:', e.message);
+    }
+
+    try {
+      const runsRes = await fetch(
+        'https://api.github.com/repos/mkshibu2/breadth-radar/actions/workflows/update_screener.yaml/runs?per_page=2',
+        {
+          headers: {
+            'Accept': 'application/vnd.github+json',
+            'Authorization': `Bearer ${ghPat}`,
+            'User-Agent': 'M.Radar-Worker',
+          },
+        }
+      );
+      if (runsRes.ok) {
+        const rj = await runsRes.json();
+        const active = (rj.workflow_runs || []).some((r) => r.status === 'queued' || r.status === 'in_progress');
+        if (active) {
+          console.log('[Cron] Workflow already queued/in_progress; skipping duplicate dispatch.');
+          return;
+        }
+      }
+      const dRes = await fetch(
+        'https://api.github.com/repos/mkshibu2/breadth-radar/actions/workflows/update_screener.yaml/dispatches',
+        {
+          method: 'POST',
+          headers: {
+            'Accept': 'application/vnd.github+json',
+            'Authorization': `Bearer ${ghPat}`,
+            'User-Agent': 'M.Radar-Worker',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ ref: 'main' }),
+        }
+      );
+      console.log(`[Cron] Dispatched update_screener.yaml for ${todayIst} -> HTTP ${dRes.status}`);
+    } catch (e) {
+      console.error('[Cron] Dispatch failed:', e.message);
+    }
   },
 };

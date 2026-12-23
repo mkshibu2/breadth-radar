@@ -636,6 +636,7 @@
       }
 
       // Populate Breadth Score, Market Zone & Market Condition from local dashboard state (exact dashboard colors)
+      var _latestBreadthDate = '';
       var hasLocalBreadth = false;
       try {
         var bRecs = JSON.parse(localStorage.getItem('nse_breadth_v3') || '[]');
@@ -666,18 +667,22 @@
             condName = 'Rally Attempt';
           }
           if (latestB && latestB.score != null) {
+            _latestBreadthDate = String(latestB.date || '');
             applyBreadthStatus(latestB.score, condName);
             hasLocalBreadth = true;
           }
         }
       } catch (e) { }
 
-      if (!hasLocalBreadth && window.location.protocol !== 'file:') {
-        fetch('./eod_breadth_latest.json', { cache: 'no-store' })
-          .then(function (r) { return r.ok ? r.json() : fetch('https://mkshibu2.github.io/breadth-radar/eod_breadth_latest.json').then(function (r2) { return r2.ok ? r2.json() : null; }); })
+      if (window.location.protocol !== 'file:') {
+        fetch('./eod_breadth_latest.json?_=' + Date.now(), { cache: 'no-store' })
+          .then(function (r) { return r.ok ? r.json() : fetch('https://mkshibu2.github.io/breadth-radar/eod_breadth_latest.json?_=' + Date.now()).then(function (r2) { return r2.ok ? r2.json() : null; }); })
           .catch(function () { return null; })
           .then(function (snap) {
-            if (snap && snap.score != null) applyBreadthStatus(snap.score, snap.market_condition);
+            if (snap && snap.score != null && (!hasLocalBreadth || String(snap.date || '') >= _latestBreadthDate)) {
+              _latestBreadthDate = String(snap.date || _latestBreadthDate);
+              applyBreadthStatus(snap.score, snap.market_condition);
+            }
           });
       }
 
@@ -722,11 +727,14 @@
         document.head.appendChild(freshSc);
       }
 
-      // Also pull live Breadth Score, Zone & Market Condition from Worker D1 (works for all visitors)
+      // Also pull live Breadth Score, Zone & Market Condition from Worker D1 if at least as fresh as local/repo snapshot
       fetch(DEFAULT_CF_URL + '/api/public/market-status', { cache: 'no-store' })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (ms) {
-          if (ms && ms.ok) applyBreadthStatus(ms.score, ms.marketCondition);
+          if (ms && ms.ok && (!_latestBreadthDate || !ms.date || String(ms.date) >= _latestBreadthDate)) {
+            _latestBreadthDate = String(ms.date || _latestBreadthDate);
+            applyBreadthStatus(ms.score, ms.marketCondition);
+          }
         })
         .catch(function () { });
 

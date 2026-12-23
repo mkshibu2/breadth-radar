@@ -15479,9 +15479,9 @@ async function triggerHomePageSync(btn, isSilent = false) {
     }
   } catch (eRadar) { }
 
-  // 4. Trigger cloud sync if configured
-  if (typeof pushToCloud === 'function') {
-    try { pushToCloud(); } catch (eCloud) { }
+  // 4. Refresh cloud state (pull newer D1 breadth first so Sync Data never pushes stale local records over automated EOD)
+  if (typeof pullFromCloudSilently === 'function') {
+    try { await pullFromCloudSilently(); } catch (eCloud) { }
   }
 
   // 5. Refresh open watchlists and scan tight setups

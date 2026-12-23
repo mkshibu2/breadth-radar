@@ -186,22 +186,26 @@ def execute_request_with_retry(req, max_retries=5, initial_backoff=2):
     """
     for attempt in range(1, max_retries + 1):
         try:
-            # Set a timeout for the connection to avoid hanging indefinitely
-            with urllib.request.urlopen(req, timeout=15) as response:
+            with urllib.request.urlopen(req, timeout=30) as response:
                 return response.read()
         except Exception as e:
             is_transient = True
-            # If it's an HTTPError, check the status code
+            err_detail = str(e)
             if isinstance(e, urllib.error.HTTPError):
-                # Client errors (except 429) are usually not transient, so do not retry
+                try:
+                    body = e.read().decode("utf-8", errors="replace")[:300]
+                    if body:
+                        err_detail = f"HTTP {e.code}: {body}"
+                except Exception:
+                    pass
                 if 400 <= e.code < 500 and e.code != 429:
                     is_transient = False
-            
+
             if not is_transient or attempt == max_retries:
-                raise e
-            
+                raise RuntimeError(err_detail) from e
+
             backoff = initial_backoff * (2 ** (attempt - 1))
-            print(f"⚠️ JSONBin request failed: {e}. Retrying attempt {attempt}/{max_retries} in {backoff}s...", file=sys.stderr)
+            print(f"⚠️ Sync request failed: {err_detail}. Retrying attempt {attempt}/{max_retries} in {backoff}s...", file=sys.stderr)
             time.sleep(backoff)
 
 
@@ -653,9 +657,195 @@ def main():
         print(json.dumps({"error": f"Failed to load ticker list: {str(e)}"}), file=sys.stderr)
         sys.exit(1)
 
-    # 2. Determine target date cleanly using IST (never let a stale YF ^NSEI index freeze yesterday's EOD)
+def compute_record_for_date(target_date, symbols, nifty50_symbols, stocks_data, nifty_history, nse_nifty_map, today_ist_date):
+    """Compute breadth record dict for target_date using downloaded stocks_data + NSE fallback."""
+    if nifty_history is not None and not nifty_history.empty and target_date in nifty_history.index:
+        nifty_row = nifty_history.loc[target_date]
+        if isinstance(nifty_row, pd.DataFrame):
+            nifty_row = nifty_row.iloc[0]
+        nifty_close = round(float(nifty_row['Close']), 2)
+        nifty_low = round(float(nifty_row['Low']), 2)
+    else:
+        if target_date not in nse_nifty_map:
+            nse_nifty_map.update(fetch_nse_nifty50_history(target_date - timedelta(days=7), target_date))
+        if target_date not in nse_nifty_map:
+            raise RuntimeError(f"Target date {target_date} missing in both Yahoo Finance and NSE India")
+        nifty_close = round(float(nse_nifty_map[target_date]["Close"]), 2)
+        nifty_low = round(float(nse_nifty_map[target_date]["Low"]), 2)
+
+    yf_valid_on_target = 0
+    has_multi = isinstance(stocks_data.columns, pd.MultiIndex)
+    for sym in symbols[:80]:
+        ticker = sym + '.NS'
+        if has_multi and ticker in stocks_data.columns.levels[0]:
+            s_df = stocks_data[ticker].dropna(subset=['Close'])
+            if not s_df.empty and target_date in pd.to_datetime(s_df.index).date:
+                yf_valid_on_target += 1
+
+    patch_map = {}
+    if yf_valid_on_target < 40:
+        patch_map = fetch_nse_bhavcopy(target_date)
+        if not patch_map and target_date == today_ist_date:
+            patch_map = fetch_tv_scanner_eod(symbols)
+
+    nifty_vol_raw = 0.0
+    for s in nifty50_symbols:
+        ticker = s + '.NS'
+        added_vol = False
+        if has_multi and ticker in stocks_data.columns.levels[0]:
+            df_stock = stocks_data[ticker].dropna(subset=['Volume'])
+            if not df_stock.empty:
+                df_stock.index = pd.to_datetime(df_stock.index).date
+                if target_date in df_stock.index:
+                    vol_val = df_stock.loc[target_date, 'Volume']
+                    if isinstance(vol_val, pd.Series):
+                        vol_val = vol_val.iloc[0]
+                    if pd.notna(vol_val) and float(vol_val) > 0:
+                        nifty_vol_raw += float(vol_val)
+                        added_vol = True
+        if not added_vol and s in patch_map and patch_map[s].get("Volume", 0) > 0:
+            nifty_vol_raw += float(patch_map[s]["Volume"])
+
+    nifty_vol = round(nifty_vol_raw / 1e7, 2) if nifty_vol_raw > 0 else 0.0
+    if nifty_vol == 0.0 and target_date in nse_nifty_map and nse_nifty_map[target_date].get("Volume", 0) > 0:
+        nifty_vol = round(float(nse_nifty_map[target_date]["Volume"]) / 1e7, 2)
+
+    advances = 0
+    declines = 0
+    unchanged = 0
+    highs_52w = 0
+    lows_52w = 0
+    above_sma20 = 0
+    above_sma50 = 0
+    above_sma200 = 0
+    total_valid_stocks = 0
+
+    for sym in symbols:
+        ticker = sym + '.NS'
+        df = stocks_data[ticker].dropna(subset=['Close']).copy() if (has_multi and ticker in stocks_data.columns.levels[0]) else pd.DataFrame()
+        if not df.empty:
+            df.index = pd.to_datetime(df.index).date
+            df = df[~df.index.duplicated(keep='last')]
+
+        if target_date not in df.index and sym in patch_map:
+            p = patch_map[sym]
+            patch_row = pd.DataFrame(
+                [{"Open": p["Open"], "High": p["High"], "Low": p["Low"], "Close": p["Close"], "Volume": p["Volume"]}],
+                index=[target_date]
+            )
+            df = pd.concat([df, patch_row]) if not df.empty else patch_row
+            df = df.sort_index()
+
+        if df.empty or target_date not in df.index:
+            continue
+
+        # Slice history strictly up to target_date so backfilled sessions use only data up to target_date
+        df = df[df.index <= target_date]
+        idx = df.index.get_loc(target_date)
+        if idx < 1:
+            continue
+
+        total_valid_stocks += 1
+        close = float(df['Close'].iloc[idx])
+        prev_close = float(df['Close'].iloc[idx - 1])
+        high = float(df['High'].iloc[idx])
+        low = float(df['Low'].iloc[idx])
+
+        if close > prev_close:
+            advances += 1
+        elif close < prev_close:
+            declines += 1
+        else:
+            unchanged += 1
+
+        window_start = max(0, idx - 251)
+        window = df.iloc[window_start : idx + 1]
+        hist_high = float(window['High'].max())
+        hist_low = float(window['Low'].min())
+        if high >= hist_high:
+            highs_52w += 1
+        if low <= hist_low:
+            lows_52w += 1
+
+        sma20_series = df['Close'].rolling(window=20).mean()
+        sma50_series = df['Close'].rolling(window=50).mean()
+        sma200_series = df['Close'].rolling(window=200).mean()
+
+        if pd.notna(sma20_series.iloc[idx]) and close > sma20_series.iloc[idx]:
+            above_sma20 += 1
+        if pd.notna(sma50_series.iloc[idx]) and close > sma50_series.iloc[idx]:
+            above_sma50 += 1
+        if pd.notna(sma200_series.iloc[idx]) and close > sma200_series.iloc[idx]:
+            above_sma200 += 1
+
+    if total_valid_stocks == 0:
+        raise RuntimeError(f"No valid stocks processed for {target_date}")
+
+    e20 = round((above_sma20 / total_valid_stocks) * 100, 1)
+    s50 = round((above_sma50 / total_valid_stocks) * 100, 1)
+    s200 = round((above_sma200 / total_valid_stocks) * 100, 1)
+
+    adv_pct = (advances / (advances + declines) * 100) if (advances + declines) > 0 else 0.0
+    hl_pct = (highs_52w / (highs_52w + lows_52w) * 100) if (highs_52w + lows_52w) > 0 else 50.0
+    sma_pct = (e20 + s50 + s200) / 3.0
+    score = min(100, max(0, int(round(adv_pct * 0.35 + hl_pct * 0.15 + sma_pct * 0.50))))
+
+    if score >= 55:
+        zone, r_val = "HEALTHY", "2–3R"
+    elif score >= 45:
+        zone, r_val = "EXPANDING", "1–2R"
+    elif score >= 35:
+        zone, r_val = "CAUTION", "0.5–1R"
+    elif score >= 20:
+        zone, r_val = "DEFENSIVE", "0.25R pilot"
+    else:
+        zone, r_val = "CORRECTION", "0R — stand aside"
+
+    return {
+        "date": target_date.strftime("%Y-%m-%d"),
+        "adv": advances,
+        "dec": declines,
+        "unc": unchanged,
+        "hi": highs_52w,
+        "lo": lows_52w,
+        "e20": e20,
+        "s50": s50,
+        "s200": s200,
+        "nifty": nifty_close,
+        "niftyLow": nifty_low,
+        "vol": nifty_vol,
+        "notes": "",
+        "_updatedAt": int(datetime.now().timestamp() * 1000),
+        "score": score,
+        "zone": zone,
+        "r": r_val,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Automate EOD Breadth and Nifty calculation and sync to Cloudflare D1 / JSONBin.")
+    parser.add_argument("--date", type=str, default="today", help="Date in YYYY-MM-DD format or 'today'")
+    parser.add_argument("--push", action="store_true", help="Push data directly to Cloudflare D1 / JSONBin.io (requires env variables)")
+    args = parser.parse_args()
+
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    csv_path = os.path.join(script_dir, 'ind_nifty500list.csv')
+
+    if not os.path.exists(csv_path):
+        print(json.dumps({"error": f"Ticker list CSV not found at {csv_path}"}), file=sys.stderr)
+        sys.exit(1)
+
+    try:
+        df_tickers = pd.read_csv(csv_path)
+        raw_symbols = df_tickers['Symbol'].dropna().tolist()
+        symbols = [s.strip() for s in raw_symbols if s.strip() and not s.startswith('DUMMY')]
+        yf_tickers = [s + '.NS' for s in symbols]
+    except Exception as e:
+        print(json.dumps({"error": f"Failed to load ticker list: {str(e)}"}), file=sys.stderr)
+        sys.exit(1)
+
     today_dt = datetime.now(IST).replace(tzinfo=None)
-    start_search = today_dt - timedelta(days=14)
+    start_search = today_dt - timedelta(days=21)
 
     with suppress_output():
         nifty_meta = yf.download('^NSEI', start=start_search, end=today_dt + timedelta(days=2), progress=False)
@@ -670,7 +860,6 @@ def main():
     nse_nifty_map = fetch_nse_nifty50_history(start_search.date(), today_dt.date())
     nse_nifty_dates = sorted(nse_nifty_map.keys())
 
-    # Available Nifty dates = union of valid YF ^NSEI and NSE NIFTY 50 sessions
     candidate_dates = sorted(set(yf_nifty_dates) | set(nse_nifty_dates))
     if not candidate_dates:
         print(json.dumps({"error": "Failed to download Nifty 50 metadata from Yahoo Finance and NSE India"}), file=sys.stderr)
@@ -692,58 +881,20 @@ def main():
             sys.exit(1)
         target_date = preceding_days[-1]
 
-    # 3. Calculate data windows
-    # Needs 400 days to calculate 200 SMA and 252-day high/low safely
     start_date = target_date - timedelta(days=400)
     end_date = target_date + timedelta(days=2)
 
-    # 4. Fetch Nifty 50 and Nifty 500 components in parallel
     with suppress_output():
-        # Fetch Nifty 50 from YF (and refresh NSE map for target_date if needed)
         nifty_history = yf.download('^NSEI', start=start_date, end=end_date, progress=False)
         if nifty_history is not None and not nifty_history.empty:
             nifty_history.index = pd.to_datetime(nifty_history.index).date
             if isinstance(nifty_history.columns, pd.MultiIndex):
                 nifty_history.columns = nifty_history.columns.get_level_values(0)
-
-        # Fetch Nifty 500
         stocks_data = yf.download(yf_tickers, start=start_date, end=end_date, group_by='ticker', threads=True, progress=False)
 
-    # 5. Process Nifty 50 metrics (Prefer valid YF bar if present, else NSE India NIFTY 50 fallback)
     if nifty_history is not None and not nifty_history.empty:
         nifty_history = nifty_history.dropna(subset=['Close'])
-    if nifty_history is not None and not nifty_history.empty and target_date in nifty_history.index:
-        nifty_row = nifty_history.loc[target_date]
-        nifty_close = round(float(nifty_row['Close']), 2)
-        nifty_low = round(float(nifty_row['Low']), 2)
-    else:
-        if target_date not in nse_nifty_map:
-            nse_nifty_map.update(fetch_nse_nifty50_history(target_date - timedelta(days=7), target_date))
-        if target_date not in nse_nifty_map:
-            print(json.dumps({"error": f"Target date {target_date} missing in both Yahoo Finance and NSE India"}), file=sys.stderr)
-            sys.exit(1)
-        nifty_close = round(float(nse_nifty_map[target_date]["Close"]), 2)
-        nifty_low = round(float(nse_nifty_map[target_date]["Low"]), 2)
 
-    # Check how many YF stock tickers actually have a valid non-null Close on target_date.
-    # If Yahoo Finance dropped or nulled target_date bars (as happened on 2026-12-21), patch from NSE Bhavcopy / TradingView.
-    yf_valid_on_target = 0
-    for sym in symbols[:80]:
-        ticker = sym + '.NS'
-        if ticker in stocks_data.columns.levels[0]:
-            s_df = stocks_data[ticker].dropna(subset=['Close'])
-            if not s_df.empty:
-                s_dates = pd.to_datetime(s_df.index).date
-                if target_date in s_dates:
-                    yf_valid_on_target += 1
-
-    patch_map = {}
-    if yf_valid_on_target < 40:
-        patch_map = fetch_nse_bhavcopy(target_date)
-        if not patch_map and target_date == today_dt.date():
-            patch_map = fetch_tv_scanner_eod(symbols)
-
-    # Calculate Nifty 50 volume by summing constituent volumes
     nifty50_symbols = []
     for nifty50_url in (
         "https://nsearchives.nseindia.com/content/indices/ind_nifty50list.csv",
@@ -763,193 +914,42 @@ def main():
         except Exception:
             continue
     if not nifty50_symbols:
-        # Fallback list if the download fails
         nifty50_symbols = [
-            "ADANIENT", "ADANIPORTS", "APOLLOHOSP", "ASIANPAINT", "AXISBANK", 
-            "BAJAJ-AUTO", "BAJFINANCE", "BAJAJFINSV", "BEL", "BPCL", 
-            "BHARTIARTL", "BRITANNIA", "CIPLA", "COALINDIA", "DIVISLAB", 
-            "DRREDDY", "EICHERMOT", "GRASIM", "HCLTECH", "HDFCBANK", 
-            "HDFCLIFE", "HEROMOTOCO", "HINDALCO", "HINDUNILVR", "ICICIBANK", 
-            "ITC", "INDUSINDBK", "INFY", "JSWSTEEL", "KOTAKBANK", 
-            "LTIM", "LT", "M&M", "MARUTI", "NTPC", 
-            "NESTLEIND", "ONGC", "POWERGRID", "RELIANCE", "SBILIFE", 
-            "SHRIRAMFIN", "SBIN", "SUNPHARMA", "TCS", "TATACONSUM", 
+            "ADANIENT", "ADANIPORTS", "APOLLOHOSP", "ASIANPAINT", "AXISBANK",
+            "BAJAJ-AUTO", "BAJFINANCE", "BAJAJFINSV", "BEL", "BPCL",
+            "BHARTIARTL", "BRITANNIA", "CIPLA", "COALINDIA", "DIVISLAB",
+            "DRREDDY", "EICHERMOT", "GRASIM", "HCLTECH", "HDFCBANK",
+            "HDFCLIFE", "HEROMOTOCO", "HINDALCO", "HINDUNILVR", "ICICIBANK",
+            "ITC", "INDUSINDBK", "INFY", "JSWSTEEL", "KOTAKBANK",
+            "LTIM", "LT", "M&M", "MARUTI", "NTPC",
+            "NESTLEIND", "ONGC", "POWERGRID", "RELIANCE", "SBILIFE",
+            "SHRIRAMFIN", "SBIN", "SUNPHARMA", "TCS", "TATACONSUM",
             "TATAMOTORS", "TATASTEEL", "TECHM", "TITAN", "ULTRACEMCO", "WIPRO"
         ]
 
-    nifty_vol_raw = 0.0
-    for s in nifty50_symbols:
-        ticker = s + '.NS'
-        added_vol = False
-        if ticker in stocks_data.columns.levels[0]:
-            df_stock = stocks_data[ticker].dropna(subset=['Volume'])
-            if not df_stock.empty:
-                df_stock.index = pd.to_datetime(df_stock.index).date
-                if target_date in df_stock.index:
-                    vol_val = df_stock.loc[target_date, 'Volume']
-                    if isinstance(vol_val, pd.Series):
-                        vol_val = vol_val.iloc[0]
-                    if pd.notna(vol_val) and float(vol_val) > 0:
-                        nifty_vol_raw += float(vol_val)
-                        added_vol = True
-        if not added_vol and s in patch_map and patch_map[s].get("Volume", 0) > 0:
-            nifty_vol_raw += float(patch_map[s]["Volume"])
-                    
-    nifty_vol = round(nifty_vol_raw / 1e7, 2) if nifty_vol_raw > 0 else 0.0
-    if nifty_vol == 0.0 and target_date in nse_nifty_map and nse_nifty_map[target_date].get("Volume", 0) > 0:
-        nifty_vol = round(float(nse_nifty_map[target_date]["Volume"]) / 1e7, 2)
-
-    # 6. Process Nifty 500 stocks
-    advances = 0
-    declines = 0
-    unchanged = 0
-    highs_52w = 0
-    lows_52w = 0
-    above_sma20 = 0
-    above_sma50 = 0
-    above_sma200 = 0
-    total_valid_stocks = 0
-
-    for sym in symbols:
-        ticker = sym + '.NS'
-        df = stocks_data[ticker].dropna(subset=['Close']).copy() if ticker in stocks_data.columns.levels[0] else pd.DataFrame()
-        if not df.empty:
-            df.index = pd.to_datetime(df.index).date
-            df = df[~df.index.duplicated(keep='last')]
-
-        if target_date not in df.index and sym in patch_map:
-            p = patch_map[sym]
-            patch_row = pd.DataFrame(
-                [{"Open": p["Open"], "High": p["High"], "Low": p["Low"], "Close": p["Close"], "Volume": p["Volume"]}],
-                index=[target_date]
-            )
-            df = pd.concat([df, patch_row]) if not df.empty else patch_row
-            df = df.sort_index()
-
-        if df.empty or target_date not in df.index:
-            continue
-            
-        # Get location index of target date
-        idx = df.index.get_loc(target_date)
-        if idx < 1:  # Need at least one preceding row for previous close
-            continue
-
-        total_valid_stocks += 1
-        close = float(df['Close'].iloc[idx])
-        prev_close = float(df['Close'].iloc[idx - 1])
-        high = float(df['High'].iloc[idx])
-        low = float(df['Low'].iloc[idx])
-
-        # Advances / Declines
-        if close > prev_close:
-            advances += 1
-        elif close < prev_close:
-            declines += 1
-        else:
-            unchanged += 1
-
-        # 52W High / Low
-        # Look back 252 trading days including target date
-        window_start = max(0, idx - 251)
-        window = df.iloc[window_start : idx + 1]
-        
-        hist_high = float(window['High'].max())
-        hist_low = float(window['Low'].min())
-
-        if high >= hist_high:
-            highs_52w += 1
-        if low <= hist_low:
-            lows_52w += 1
-
-        # Indicators
-        # Calculated on the full history to keep SMA continuous and stable
-        sma20_series = df['Close'].rolling(window=20).mean()
-        sma50_series = df['Close'].rolling(window=50).mean()
-        sma200_series = df['Close'].rolling(window=200).mean()
-
-        if pd.notna(sma20_series.iloc[idx]) and close > sma20_series.iloc[idx]:
-            above_sma20 += 1
-        if pd.notna(sma50_series.iloc[idx]) and close > sma50_series.iloc[idx]:
-            above_sma50 += 1
-        if pd.notna(sma200_series.iloc[idx]) and close > sma200_series.iloc[idx]:
-            above_sma200 += 1
-
-    if total_valid_stocks == 0:
-        print(json.dumps({"error": "No valid stocks processed"}), file=sys.stderr)
-        sys.exit(1)
-
-    # MA Breadth percentages (round to 1 decimal place)
-    e20 = round((above_sma20 / total_valid_stocks) * 100, 1)
-    s50 = round((above_sma50 / total_valid_stocks) * 100, 1)
-    s200 = round((above_sma200 / total_valid_stocks) * 100, 1)
-
-    # 7. Calculate Composite Score and Zone
-    # Exact replica of calcScore(r) and getZone(s) from index.html
-    adv_pct = (advances / (advances + declines) * 100) if (advances + declines) > 0 else 0.0
-    hl_pct = (highs_52w / (highs_52w + lows_52w) * 100) if (highs_52w + lows_52w) > 0 else 50.0
-    sma_pct = (e20 + s50 + s200) / 3.0
-    score = min(100, max(0, int(round(adv_pct * 0.35 + hl_pct * 0.15 + sma_pct * 0.50))))
-
-    # Get Zone
-    if score >= 55:
-        zone = "HEALTHY"
-        r_val = "2–3R"
-    elif score >= 45:
-        zone = "EXPANDING"
-        r_val = "1–2R"
-    elif score >= 35:
-        zone = "CAUTION"
-        r_val = "0.5–1R"
-    elif score >= 20:
-        zone = "DEFENSIVE"
-        r_val = "0.25R pilot"
-    else:
-        zone = "CORRECTION"
-        r_val = "0R — stand aside"
-
-    # Assemble today's record
-    target_date_str = target_date.strftime("%Y-%m-%d")
-    record = {
-        "date": target_date_str,
-        "adv": advances,
-        "dec": declines,
-        "unc": unchanged,
-        "hi": highs_52w,
-        "lo": lows_52w,
-        "e20": e20,
-        "s50": s50,
-        "s200": s200,
-        "nifty": nifty_close,
-        "niftyLow": nifty_low,
-        "vol": nifty_vol,
-        "notes": "",
-        "_updatedAt": int(datetime.now().timestamp() * 1000),
-        "score": score,
-        "zone": zone,
-        "r": r_val
-    }
-
-    # Save public latest snapshot for index.html landing page
-    def _write_public_snapshot(cond=None):
+    def _write_public_snapshot(rec, cond=None):
         snap = {
-            "date": target_date_str,
-            "score": score,
-            "zone": zone,
-            "r": r_val,
+            "date": rec["date"],
+            "score": rec["score"],
+            "zone": rec["zone"],
+            "r": rec["r"],
             "market_condition": cond,
-            "e20": e20,
-            "s50": s50,
-            "s200": s200,
+            "e20": rec["e20"],
+            "s50": rec["s50"],
+            "s200": rec["s200"],
             "updated_at": datetime.now(IST).strftime("%Y-%m-%d %H:%M:%S")
         }
-        snap_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "eod_breadth_latest.json")
+        snap_path = os.path.join(script_dir, "eod_breadth_latest.json")
         with open(snap_path, "w", encoding="utf-8") as sf:
             json.dump(snap, sf, separators=(",", ":"))
 
-    _write_public_snapshot()
-
-    # Output JSON directly to stdout
     if not args.push:
+        try:
+            record = compute_record_for_date(target_date, symbols, nifty50_symbols, stocks_data, nifty_history, nse_nifty_map, today_dt.date())
+        except Exception as e:
+            print(json.dumps({"error": str(e)}), file=sys.stderr)
+            sys.exit(1)
+        _write_public_snapshot(record)
         print(json.dumps(record, indent=2))
         return
 
@@ -969,9 +969,10 @@ def main():
         print(json.dumps({"error": "Set CF_WORKER_URL (recommended) or JSONBIN_BIN + JSONBIN_KEY environment variables for --push"}), file=sys.stderr)
         sys.exit(1)
 
+    browser_ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
     if use_cf:
         print(f"Fetching current data from Cloudflare D1 ({cf_url})...")
-        cf_headers = {"User-Agent": "M.Radar-EOD-Bot/1.0"}
+        cf_headers = {"User-Agent": browser_ua}
         if cf_token:
             cf_headers["Authorization"] = f"Bearer {cf_token}"
         req = urllib.request.Request(f"{cf_url}/api/sync", headers=cf_headers)
@@ -979,137 +980,146 @@ def main():
             response_bytes = execute_request_with_retry(req)
             payload = json.loads(response_bytes.decode('utf-8'))
         except Exception as e:
-            print(json.dumps({"warning": f"Skipping Cloudflare D1 sync. Failed to fetch data: {str(e)}"}), file=sys.stderr)
-            sys.exit(0)
+            print(json.dumps({"error": f"Cloudflare D1 fetch failed: {str(e)}"}), file=sys.stderr)
+            sys.exit(1)
     else:
         print(f"Fetching current bin data from JSONBin (Bin: {bin_id})...")
         url = f"https://api.jsonbin.io/v3/b/{bin_id}/latest"
-        req = urllib.request.Request(
-            url,
-            headers={
-                "X-Master-Key": master_key,
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-            }
-        )
+        req = urllib.request.Request(url, headers={"X-Master-Key": master_key, "User-Agent": browser_ua})
         try:
             response_bytes = execute_request_with_retry(req)
             payload = json.loads(response_bytes.decode('utf-8'))['record']
         except Exception as e:
             print(json.dumps({"warning": f"Skipping JSONBin sync. Failed to fetch data: {str(e)}"}), file=sys.stderr)
-            # Exit with 0 to allow the rest of the daily scanner workflow (VCP scanner and Git commit) to succeed
             sys.exit(0)
 
-    # Ensure records exists
-    if "records" not in payload:
+    if "records" not in payload or not isinstance(payload["records"], list):
         payload["records"] = []
-    if "mpm" not in payload:
+    if "mpm" not in payload or not isinstance(payload["mpm"], list):
         payload["mpm"] = []
+    if "ftd" not in payload or not isinstance(payload["ftd"], list):
+        payload["ftd"] = []
 
-    # Update records array
-    existing_records = payload["records"]
-    # Filter out target date
-    filtered_records = [r for r in existing_records if r.get("date") != target_date_str]
-    filtered_records.append(record)
-    # Sort newest first and limit to latest 30 rows as per saveToday()
-    filtered_records.sort(key=lambda x: x.get("date", ""), reverse=True)
-    payload["records"] = filtered_records[:30]
+    existing_dates = {r.get("date") for r in payload["records"] if r.get("date")}
+    latest_existing = max(existing_dates) if existing_dates else ""
 
-    # Auto-update MPM array
-    nifty_close = float(record["nifty"])
-    nifty_vol = float(record["vol"])
-    
-    # Get previous record (where nifty and vol are present)
-    prev_record = None
-    for r in filtered_records:
-        if r.get("date") != target_date_str and r.get("nifty") and r.get("vol"):
-            prev_record = r
-            break
-            
-    if prev_record:
-        prev_close = float(prev_record["nifty"])
-        prev_vol = float(prev_record["vol"])
-        
-        dtype = "acc" if (nifty_close > prev_close and nifty_vol > prev_vol) \
-                else "dist" if (nifty_close < prev_close and nifty_vol > prev_vol) \
-                else "neutral"
-                
-        # Filter existing mpm entries for target date
-        mpm_list = [m for m in payload["mpm"] if m.get("date") != target_date_str]
-        
-        # Add new auto MPM entry
-        mpm_list.insert(0, {
-            "id": f"eod_{target_date_str}",
-            "date": target_date_str,
-            "close": nifty_close,
-            "pclose": prev_close,
-            "vol": nifty_vol,
-            "pvol": prev_vol,
-            "dtype": dtype,
-            "auto": True,
-            "_updatedAt": int(datetime.now().timestamp() * 1000)
-        })
-        
-        # Sort and limit to 150 items as per mpmSave()
-        mpm_list.sort(key=lambda x: x.get("date", ""), reverse=True)
-        payload["mpm"] = mpm_list[:150]
+    if args.date == "today" and latest_existing:
+        dates_to_process = [
+            d for d in candidate_dates
+            if (d.strftime("%Y-%m-%d") > latest_existing and d <= target_date) or d == target_date
+        ][-10:]
+        if not dates_to_process:
+            dates_to_process = [target_date]
+    else:
+        dates_to_process = [target_date]
 
-        # Auto-update FTD array
-        if "ftd" not in payload or not isinstance(payload["ftd"], list):
-            payload["ftd"] = []
+    print(f"Computing EOD breadth for session(s): {[d.strftime('%Y-%m-%d') for d in dates_to_process]}")
 
-        payload["ftd"], ftd_state, auto_type = update_ftd_daily(
-            payload["ftd"],
-            payload["records"],
-            payload["mpm"],
-            target_date_str,
-            nifty_close,
-            nifty_low,
-            nifty_vol,
-            prev_close,
-            prev_vol
+    latest_record = None
+    pub_cond = None
+    for d_obj in dates_to_process:
+        d_str = d_obj.strftime("%Y-%m-%d")
+        record = compute_record_for_date(d_obj, symbols, nifty50_symbols, stocks_data, nifty_history, nse_nifty_map, today_dt.date())
+        latest_record = record
+
+        filtered_records = [r for r in payload["records"] if r.get("date") != d_str]
+        filtered_records.append(record)
+        filtered_records.sort(key=lambda x: x.get("date", ""), reverse=True)
+        payload["records"] = filtered_records[:30]
+
+        nifty_close = float(record["nifty"])
+        nifty_low = float(record["niftyLow"])
+        nifty_vol = float(record["vol"])
+
+        prev_record = next(
+            (r for r in filtered_records if r.get("date", "") < d_str and r.get("nifty") and r.get("vol")),
+            None
         )
-        if auto_type == "followthrough":
-            print(f"🚀 [FTD Engine] Follow-Through Day AUTO-CONFIRMED on {target_date_str}! (Day {ftd_state['rally_day']})")
-        elif auto_type == "attempt":
-            print(f"📍 [FTD Engine] Day 1 of Rally Attempt AUTO-DETECTED on {target_date_str}! Benchmark Low: {nifty_low}")
-        elif auto_type == "distribution":
-            print(f"⚠️ [FTD Engine] Distribution Day logged on {target_date_str}")
+        if prev_record:
+            prev_close = float(prev_record["nifty"])
+            prev_vol = float(prev_record["vol"])
+            dtype = "acc" if (nifty_close > prev_close and nifty_vol > prev_vol) \
+                    else "dist" if (nifty_close < prev_close and nifty_vol > prev_vol) \
+                    else "neutral"
 
-        print(f"📊 [FTD Engine] State: {ftd_state['status'].upper()} | Rally Day: {ftd_state['rally_day']} | FTD Confirmed: {ftd_state['ftd_confirmed']} | Dist Days: {ftd_state['dist_count']}")
+            mpm_list = [m for m in payload["mpm"] if m.get("date") != d_str]
+            mpm_list.insert(0, {
+                "id": f"eod_{d_str}",
+                "date": d_str,
+                "close": nifty_close,
+                "pclose": prev_close,
+                "vol": nifty_vol,
+                "pvol": prev_vol,
+                "dtype": dtype,
+                "auto": True,
+                "_updatedAt": int(datetime.now().timestamp() * 1000)
+            })
+            mpm_list.sort(key=lambda x: x.get("date", ""), reverse=True)
+            payload["mpm"] = mpm_list[:150]
 
-        if ftd_state.get("ftd_confirmed"):
-            dc = ftd_state.get("dist_count", 0)
-            pub_cond = "Confirmed Uptrend" if dc < 3 else ("Uptrend Under Pressure" if dc <= 4 else "Correction")
-        elif ftd_state.get("status") == "watching":
-            pub_cond = "Rally Attempt"
-        else:
-            pub_cond = "Correction"
-        _write_public_snapshot(pub_cond)
+            payload["ftd"], ftd_state, auto_type = update_ftd_daily(
+                payload["ftd"],
+                payload["records"],
+                payload["mpm"],
+                d_str,
+                nifty_close,
+                nifty_low,
+                nifty_vol,
+                prev_close,
+                prev_vol
+            )
+            if auto_type == "followthrough":
+                print(f"🚀 [FTD Engine] Follow-Through Day AUTO-CONFIRMED on {d_str}! (Day {ftd_state['rally_day']})")
+            elif auto_type == "attempt":
+                print(f"📍 [FTD Engine] Day 1 of Rally Attempt AUTO-DETECTED on {d_str}! Benchmark Low: {nifty_low}")
+            elif auto_type == "distribution":
+                print(f"⚠️ [FTD Engine] Distribution Day logged on {d_str}")
 
-    # Update timestamp
-    payload["_pushedAt"] = int(datetime.now().timestamp() * 1000)
+            print(f"📊 [{d_str}] Score: {record['score']} ({record['zone']}) | FTD: {ftd_state['status'].upper()} | Rally Day: {ftd_state['rally_day']} | Dist: {ftd_state['dist_count']}")
 
-    # Push updated record back
+            if ftd_state.get("ftd_confirmed"):
+                dc = ftd_state.get("dist_count", 0)
+                pub_cond = "Confirmed Uptrend" if dc < 3 else ("Uptrend Under Pressure" if dc <= 4 else "Correction")
+            elif ftd_state.get("status") == "watching":
+                pub_cond = "Rally Attempt"
+            else:
+                pub_cond = "Correction"
+
+    now_ms = int(datetime.now().timestamp() * 1000)
+    payload["_pushedAt"] = now_ms
+
     if use_cf:
-        print("Pushing updated payload to Cloudflare D1...")
+        # Send only EOD market sections so Worker does not re-batch 150+ chart_drawings rows or wipe prefs
+        cf_payload = {
+            "_pushedAt": now_ms,
+            "records": payload["records"],
+            "mpm": payload["mpm"],
+            "ftd": payload["ftd"],
+        }
+        print(f"Pushing {len(dates_to_process)} session(s) to Cloudflare D1...")
         cf_put_headers = {
             "Content-Type": "application/json",
-            "User-Agent": "M.Radar-EOD-Bot/1.0"
+            "User-Agent": browser_ua
         }
         if cf_token:
             cf_put_headers["Authorization"] = f"Bearer {cf_token}"
         update_req = urllib.request.Request(
             f"{cf_url}/api/sync",
-            data=json.dumps(payload).encode('utf-8'),
+            data=json.dumps(cf_payload).encode('utf-8'),
             headers=cf_put_headers,
             method="PUT"
         )
         try:
-            execute_request_with_retry(update_req)
-            print(f"✅ Success! Cloudflare D1 updated. Record for {target_date_str} synced.")
+            resp_bytes = execute_request_with_retry(update_req)
+            resp_json = json.loads(resp_bytes.decode('utf-8'))
+            if resp_json.get("skipped") or not resp_json.get("ok"):
+                raise RuntimeError(f"Cloudflare D1 rejected/skipped write: {resp_json}")
+            if latest_record:
+                _write_public_snapshot(latest_record, pub_cond)
+            print(f"✅ Success! Cloudflare D1 updated through {dates_to_process[-1].strftime('%Y-%m-%d')} ({resp_json.get('statements')} statements).")
         except Exception as e:
-            print(json.dumps({"warning": f"Skipping Cloudflare D1 sync. Failed to push data: {str(e)}"}), file=sys.stderr)
-            sys.exit(0)
+            print(json.dumps({"error": f"Cloudflare D1 push failed: {str(e)}"}), file=sys.stderr)
+            sys.exit(1)
     else:
         print("Pushing updated payload to JSONBin...")
         update_url = f"https://api.jsonbin.io/v3/b/{bin_id}"
@@ -1119,18 +1129,18 @@ def main():
             headers={
                 "Content-Type": "application/json",
                 "X-Master-Key": master_key,
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+                "User-Agent": browser_ua
             },
             method="PUT"
         )
-
         try:
             response_bytes = execute_request_with_retry(update_req)
-            result = json.loads(response_bytes.decode('utf-8'))
-            print(f"✅ Success! JSONBin updated. Record for {target_date_str} synced.")
+            json.loads(response_bytes.decode('utf-8'))
+            if latest_record:
+                _write_public_snapshot(latest_record, pub_cond)
+            print(f"✅ Success! JSONBin updated through {dates_to_process[-1].strftime('%Y-%m-%d')}.")
         except Exception as e:
             print(json.dumps({"warning": f"Skipping JSONBin sync. Failed to push data: {str(e)}"}), file=sys.stderr)
-            # Exit with 0 so the daily scanner workflow continues
             sys.exit(0)
 
 if __name__ == "__main__":
