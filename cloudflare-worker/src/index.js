@@ -626,6 +626,7 @@ export default {
           sccSymbolFlags: {},
           sccWatchlistsUpdatedAt: 0,
           chartDrawings: {},
+          chartDrawingsTimestamps: {},
           chartDrawingsUpdatedAt: 0,
           fyersCreds: null,
         };
@@ -664,8 +665,10 @@ export default {
         let maxDrawTime = 0;
         for (const row of drawingsRes.results || []) {
           const arr = JSON.parse(row.drawings_json);
-          if (Array.isArray(arr) && arr.length > 0) {
-            out.chartDrawings[row.symbol] = arr;
+          const symKey = String(row.symbol || '').toUpperCase();
+          if (Array.isArray(arr) && symKey) {
+            out.chartDrawings[symKey] = arr;
+            out.chartDrawingsTimestamps[symKey] = Number(row.updated_at || 0);
           }
           if (row.updated_at > maxDrawTime) maxDrawTime = row.updated_at;
         }
@@ -752,15 +755,30 @@ export default {
         }
 
         if (body.chartDrawings && typeof body.chartDrawings === 'object') {
-          const drawTs = body.chartDrawingsUpdatedAt || now;
-          for (const [sym, arr] of Object.entries(body.chartDrawings)) {
-            stmts.push(
-              env.DB.prepare(
-                `INSERT INTO chart_drawings (user_id, symbol, drawings_json, updated_at)
-                 VALUES (?, ?, ?, ?)
-                 ON CONFLICT(user_id, symbol) DO UPDATE SET drawings_json = excluded.drawings_json, updated_at = excluded.updated_at`
-              ).bind(userId, sym, JSON.stringify(arr || []), drawTs)
-            );
+          const existingDrawRes = await env.DB.prepare(
+            'SELECT symbol, updated_at FROM chart_drawings WHERE user_id = ?'
+          ).bind(userId).all();
+          const existingDrawTs = {};
+          for (const row of existingDrawRes.results || []) {
+            existingDrawTs[String(row.symbol || '').toUpperCase()] = Number(row.updated_at || 0);
+          }
+          const tsMap = (body.chartDrawingsTimestamps && typeof body.chartDrawingsTimestamps === 'object') ? body.chartDrawingsTimestamps : {};
+          const fallbackTs = Number(body.chartDrawingsUpdatedAt || now || 0);
+          for (const [rawSym, arr] of Object.entries(body.chartDrawings)) {
+            const symKey = String(rawSym || '').toUpperCase();
+            if (!symKey) continue;
+            const symTs = Number(tsMap[symKey] ?? tsMap[rawSym] ?? fallbackTs);
+            const curTs = existingDrawTs[symKey] || 0;
+            // Only overwrite if D1 has no entry yet or incoming timestamp is at least as new as D1
+            if (curTs === 0 || symTs >= curTs) {
+              stmts.push(
+                env.DB.prepare(
+                  `INSERT INTO chart_drawings (user_id, symbol, drawings_json, updated_at)
+                   VALUES (?, ?, ?, ?)
+                   ON CONFLICT(user_id, symbol) DO UPDATE SET drawings_json = excluded.drawings_json, updated_at = excluded.updated_at`
+                ).bind(userId, symKey, JSON.stringify(arr || []), symTs || now)
+              );
+            }
           }
         }
 

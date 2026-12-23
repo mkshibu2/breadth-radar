@@ -154,14 +154,26 @@ function getProjFrameKey(sym, timeScale, series, len) {
   return `${sym}|${W}x${H}|${vrKey}|${pyKey}|${len}`;
 }
 
-function flushLocalDrawingsSave() {
+function _getDrawingTimestampsMap() {
+  try { return JSON.parse(localStorage.getItem('_chartDrawingsTimestamps') || '{}') || {}; } catch (e) { return {}; }
+}
+function _saveDrawingTimestampsMap(map) {
+  try { localStorage.setItem('_chartDrawingsTimestamps', JSON.stringify(map || {})); } catch (e) { }
+}
+function flushLocalDrawingsSave(updatedSym) {
   if (_lsSaveDrawingsTimer) {
     clearTimeout(_lsSaveDrawingsTimer);
     _lsSaveDrawingsTimer = null;
   }
   try {
     localStorage.setItem('nse_chart_drawings_v2', JSON.stringify(_chartDrawings));
-    localStorage.setItem('_chartDrawingsUpdatedAt', Date.now().toString());
+    if (updatedSym) {
+      const now = Date.now();
+      localStorage.setItem('_chartDrawingsUpdatedAt', now.toString());
+      const tsMap = _getDrawingTimestampsMap();
+      tsMap[updatedSym] = now;
+      _saveDrawingTimestampsMap(tsMap);
+    }
   } catch (e) { }
 }
 window.flushLocalDrawingsSave = flushLocalDrawingsSave;
@@ -182,19 +194,28 @@ function saveChartDrawings(syncCloud = true) {
   _lastProjFrameKey = null;
   if (typeof window.markChartWorkspaceDirty === 'function') window.markChartWorkspaceDirty();
   try {
-    if (_lsSaveDrawingsTimer) clearTimeout(_lsSaveDrawingsTimer);
-    _lsSaveDrawingsTimer = setTimeout(flushLocalDrawingsSave, 200);
+    const activeSym = (typeof getActiveDrawingSymbol === 'function') ? getActiveDrawingSymbol() : null;
     const now = Date.now();
+    if (activeSym) {
+      const tsMap = _getDrawingTimestampsMap();
+      tsMap[activeSym] = now;
+      _saveDrawingTimestampsMap(tsMap);
+    }
+    if (_lsSaveDrawingsTimer) clearTimeout(_lsSaveDrawingsTimer);
+    _lsSaveDrawingsTimer = setTimeout(() => flushLocalDrawingsSave(activeSym), 200);
     if (syncCloud) {
-      const activeSym = (typeof getActiveDrawingSymbol === 'function') ? getActiveDrawingSymbol() : null;
+      let pushedToD1 = false;
       if (activeSym) {
         if (typeof cfPushSymbolDrawings === 'function') {
+          const cf = (typeof getCfCfg === 'function') ? getCfCfg() : null;
+          if (cf && cf.url) pushedToD1 = true;
           cfPushSymbolDrawings(activeSym, _chartDrawings[activeSym] || [], now);
         } else {
           try {
             const cfUrl = (localStorage.getItem('nse_cf_worker_url') || '').trim().replace(/\/+$/, '');
             const cfToken = (localStorage.getItem('nse_cf_sync_token') || '').trim();
             if (cfUrl) {
+              pushedToD1 = true;
               const headers = { 'Content-Type': 'application/json' };
               if (cfToken && cfToken !== 'cf-d1') headers['Authorization'] = `Bearer ${cfToken}`;
               fetch(`${cfUrl}/api/drawings/${encodeURIComponent(activeSym.toUpperCase())}`, {
@@ -207,18 +228,24 @@ function saveChartDrawings(syncCloud = true) {
           } catch (e) { }
         }
       }
-      if (_cloudPushDrawingsDebounce) clearTimeout(_cloudPushDrawingsDebounce);
-      _cloudPushDrawingsDebounce = setTimeout(() => {
-        _cloudPushDrawingsDebounce = null;
-        if (typeof pushToCloud === 'function') {
-          pushToCloud().catch(e => console.warn('[Cloud Sync Drawings] push failed:', e.message));
-        }
-      }, 600);
+      // Only run full-blob pushToCloud for non-D1 backends (legacy JSONBin or Google Drive non-owner)
+      if (!pushedToD1) {
+        if (_cloudPushDrawingsDebounce) clearTimeout(_cloudPushDrawingsDebounce);
+        _cloudPushDrawingsDebounce = setTimeout(() => {
+          _cloudPushDrawingsDebounce = null;
+          if (typeof pushToCloud === 'function') {
+            pushToCloud().catch(e => console.warn('[Cloud Sync Drawings] push failed:', e.message));
+          }
+        }, 600);
+      }
     }
   } catch (e) { }
 }
 window.addEventListener('pagehide', () => {
-  flushLocalDrawingsSave();
+  if (_lsSaveDrawingsTimer) {
+    const activeSym = (typeof getActiveDrawingSymbol === 'function') ? getActiveDrawingSymbol() : null;
+    flushLocalDrawingsSave(activeSym);
+  }
   if (_cloudPushDrawingsDebounce) {
     clearTimeout(_cloudPushDrawingsDebounce);
     _cloudPushDrawingsDebounce = null;
@@ -491,12 +518,125 @@ function getDrawingContext() {
   return { chart, series, timeScale };
 }
 
-function pointToPixels(p, timeScale, series) {
+const _candleTimeCache = new WeakMap();
+
+function getActiveDrawingCandles() {
+  if (window.CHART_DRAW_HOST && typeof window.CHART_DRAW_HOST.getCandles === 'function') {
+    return window.CHART_DRAW_HOST.getCandles() || null;
+  }
+  if (typeof _activeLayoutTile !== 'undefined' && _activeLayoutTile > 1 && typeof _subLwCandles !== 'undefined' && _subLwCandles[_activeLayoutTile]) {
+    return _subLwCandles[_activeLayoutTile];
+  }
+  return (typeof window._maxCleanCandles !== 'undefined' && window._maxCleanCandles) ? window._maxCleanCandles : (typeof _maxCandles !== 'undefined' ? _maxCandles : null);
+}
+
+function _normCandleSec(rawT) {
+  if (rawT == null) return null;
+  const n = Number(rawT);
+  if (!isFinite(n) || n <= 0) return null;
+  return n > 1e11 ? Math.floor(n / 1000) : Math.floor(n);
+}
+
+function _getCandleIndexMeta(candles) {
+  if (!Array.isArray(candles) || candles.length === 0) return null;
+  const n = candles.length;
+  const firstT = _normCandleSec(candles[0] && candles[0].time);
+  const lastT = _normCandleSec(candles[n - 1] && candles[n - 1].time);
+  const cached = _candleTimeCache.get(candles);
+  if (cached && cached.len === n && cached.firstT === firstT && cached.lastT === lastT) {
+    return cached;
+  }
+  const times = new Array(n);
+  const istDayMap = new Map();
+  const diffs = [];
+  for (let i = 0; i < n; i++) {
+    const tSec = _normCandleSec(candles[i] && candles[i].time) || 0;
+    times[i] = tSec;
+    const istDay = Math.floor((tSec + 19800) / 86400);
+    if (!istDayMap.has(istDay)) istDayMap.set(istDay, i);
+    if (i > 0 && i >= n - 12) {
+      const dt = tSec - times[i - 1];
+      if (dt > 0) diffs.push(dt);
+    }
+  }
+  diffs.sort((a, b) => a - b);
+  const stepSec = diffs.length ? diffs[Math.floor(diffs.length / 2)] : 86400;
+  const meta = { len: n, firstT, lastT, times, istDayMap, stepSec, isDailyOrHigher: stepSec >= 80000 };
+  _candleTimeCache.set(candles, meta);
+  return meta;
+}
+
+function logicalToCandleTime(logical, candles) {
+  if (logical == null || !isFinite(logical)) return null;
+  const meta = _getCandleIndexMeta(candles || getActiveDrawingCandles());
+  if (!meta || meta.len === 0) return null;
+  const rIdx = Math.round(logical);
+  if (rIdx >= 0 && rIdx < meta.len) {
+    return meta.times[rIdx] + (logical - rIdx) * Math.min(meta.stepSec, 86400) * 0.01;
+  }
+  if (rIdx < 0) {
+    return meta.times[0] + logical * meta.stepSec;
+  }
+  return meta.times[meta.len - 1] + (logical - (meta.len - 1)) * meta.stepSec;
+}
+window.logicalToCandleTime = logicalToCandleTime;
+
+function candleTimeToLogical(barTime, candles) {
+  const tSec = _normCandleSec(barTime);
+  if (tSec == null) return null;
+  const meta = _getCandleIndexMeta(candles || getActiveDrawingCandles());
+  if (!meta || meta.len === 0) return null;
+  const { times, istDayMap, stepSec, isDailyOrHigher, len } = meta;
+
+  if (tSec < times[0]) {
+    return (tSec - times[0]) / stepSec;
+  }
+  if (tSec > times[len - 1]) {
+    if (isDailyOrHigher) {
+      const targetDay = Math.floor((tSec + 19800) / 86400);
+      if (istDayMap.has(targetDay)) return istDayMap.get(targetDay);
+    }
+    return (len - 1) + (tSec - times[len - 1]) / stepSec;
+  }
+
+  if (isDailyOrHigher) {
+    const targetDay = Math.floor((tSec + 19800) / 86400);
+    if (istDayMap.has(targetDay)) return istDayMap.get(targetDay);
+  }
+
+  let lo = 0, hi = len - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (times[mid] === tSec) return mid;
+    if (times[mid] < tSec) lo = mid + 1;
+    else hi = mid - 1;
+  }
+  const lowerIdx = Math.max(0, hi);
+  const upperIdx = Math.min(len - 1, lo);
+  if (Math.abs(tSec - times[lowerIdx]) <= Math.abs(times[upperIdx] - tSec)) {
+    return lowerIdx;
+  }
+  return upperIdx;
+}
+window.candleTimeToLogical = candleTimeToLogical;
+
+function resolvePointLogical(p, candles) {
+  if (!p) return null;
+  if (p.barTime != null) {
+    const resolved = candleTimeToLogical(p.barTime, candles);
+    if (resolved != null && isFinite(resolved)) return resolved;
+  }
+  return (p.logical != null && isFinite(p.logical)) ? p.logical : null;
+}
+window.resolvePointLogical = resolvePointLogical;
+
+function pointToPixels(p, timeScale, series, candlesOpt) {
   let px = p.x;
   let py = p.y;
-  if (timeScale && typeof timeScale.logicalToCoordinate === 'function' && p.logical != null) {
+  const effLogical = resolvePointLogical(p, candlesOpt);
+  if (timeScale && typeof timeScale.logicalToCoordinate === 'function' && effLogical != null) {
     try {
-      const cx = timeScale.logicalToCoordinate(p.logical);
+      const cx = timeScale.logicalToCoordinate(effLogical);
       if (cx != null && isFinite(cx)) px = cx;
     } catch (e) { }
   }
@@ -721,12 +861,8 @@ function initChartDrawingCanvas() {
     let finalX = x, finalY = y;
     const useSnapHL = !opts.bypassSnap && opts.snapHL === true;
     const useMagnet = !opts.bypassSnap && (_drawMagnetMode || useSnapHL);
+    const candlesArr = getActiveDrawingCandles();
     if (useMagnet && logical != null && price != null) {
-      const candlesArr = (window.CHART_DRAW_HOST && typeof window.CHART_DRAW_HOST.getCandles === 'function')
-        ? window.CHART_DRAW_HOST.getCandles()
-        : ((typeof _activeLayoutTile !== 'undefined' && _activeLayoutTile > 1 && typeof _subLwCandles !== 'undefined' && _subLwCandles[_activeLayoutTile])
-          ? _subLwCandles[_activeLayoutTile]
-          : (window._maxCleanCandles || _maxCandles));
       const barIdx = Math.round(logical);
       if (candlesArr && barIdx >= 0 && barIdx < candlesArr.length) {
         const bar = candlesArr[barIdx];
@@ -751,7 +887,8 @@ function initChartDrawingCanvas() {
         }
       }
     }
-    return { x: finalX, y: finalY, logical, price };
+    const barTime = logicalToCandleTime(logical, candlesArr);
+    return { x: finalX, y: finalY, logical, barTime, price };
   };
 
   const commitNewDrawing = (drawing) => {
@@ -996,7 +1133,20 @@ function initChartDrawingCanvas() {
         const d = hit.drawing;
         if (!d.locked) {
           _dragStartDrawing = JSON.parse(JSON.stringify(d));
-          _dragOrigin = { x: coords.x, y: coords.y, logical: coords.logical, price: coords.price };
+          const _dc = getActiveDrawingCandles();
+          const _syncOrigBarTime = (pt) => {
+            if (!pt) return;
+            const rL = resolvePointLogical(pt, _dc);
+            if (rL != null && isFinite(rL)) {
+              pt.logical = rL;
+              if (pt.barTime == null) pt.barTime = logicalToCandleTime(rL, _dc);
+            }
+          };
+          _syncOrigBarTime(_dragStartDrawing.p1);
+          _syncOrigBarTime(_dragStartDrawing.p2);
+          _syncOrigBarTime(_dragStartDrawing.p3);
+          if (Array.isArray(_dragStartDrawing.points)) _dragStartDrawing.points.forEach(_syncOrigBarTime);
+          _dragOrigin = { x: coords.x, y: coords.y, logical: coords.logical, barTime: coords.barTime, price: coords.price };
 
           if (hit.handle === 'body') {
             _dragMode = 'move';
@@ -1027,7 +1177,7 @@ function initChartDrawingCanvas() {
     if (_currentDrawTool === 'ray_h') {
       const rayObj = applyDefaultDrawingTemplate({
         type: 'ray_h',
-        p1: { x: coords.x, y: coords.y, logical: coords.logical, price: coords.price },
+        p1: { x: coords.x, y: coords.y, logical: coords.logical, barTime: coords.barTime, price: coords.price },
         color: '#38bdf8',
         width: 1,
         style: 'solid'
@@ -1041,14 +1191,15 @@ function initChartDrawingCanvas() {
     if (_currentDrawTool === 'pricenote') {
       if (_drawStep === 0) {
         const offsetLogical = coords.logical != null ? coords.logical - 5 : null;
+        const offsetBarTime = offsetLogical != null ? logicalToCandleTime(offsetLogical) : null;
         const offsetPrice = coords.price != null ? coords.price * 1.03 : null;
         const defStyle = getPriceNoteDefaultStyle();
         _drawStep = 1;
-        _drawStart = { x: coords.x, y: coords.y, logical: coords.logical, price: coords.price };
+        _drawStart = { x: coords.x, y: coords.y, logical: coords.logical, barTime: coords.barTime, price: coords.price };
         _activeDrawing = {
           type: 'pricenote',
-          p1: { x: coords.x, y: coords.y, logical: coords.logical, price: coords.price },
-          p2: { x: coords.x - 55, y: coords.y - 45, logical: offsetLogical, price: offsetPrice },
+          p1: { x: coords.x, y: coords.y, logical: coords.logical, barTime: coords.barTime, price: coords.price },
+          p2: { x: coords.x - 55, y: coords.y - 45, logical: offsetLogical, barTime: offsetBarTime, price: offsetPrice },
           noteText: '',
           ...defStyle
         };
@@ -1059,6 +1210,7 @@ function initChartDrawingCanvas() {
           x: coords.x,
           y: coords.y,
           logical: coords.logical,
+          barTime: coords.barTime,
           price: coords.price != null ? coords.price : _drawStart.price
         };
         commitNewDrawing({ ..._activeDrawing });
@@ -1072,11 +1224,12 @@ function initChartDrawingCanvas() {
       const text = prompt('Enter comment:', 'Note');
       if (text && text.trim()) {
         const offsetLogical = coords.logical != null ? coords.logical + 4 : null;
+        const offsetBarTime = offsetLogical != null ? logicalToCandleTime(offsetLogical) : null;
         const offsetPrice = coords.price != null ? coords.price * 1.025 : null;
         commitNewDrawing(applyDefaultDrawingTemplate({
           type: 'comment',
-          p1: { x: coords.x, y: coords.y, logical: coords.logical, price: coords.price },
-          p2: { x: coords.x + 45, y: coords.y - 40, logical: offsetLogical, price: offsetPrice },
+          p1: { x: coords.x, y: coords.y, logical: coords.logical, barTime: coords.barTime, price: coords.price },
+          p2: { x: coords.x + 45, y: coords.y - 40, logical: offsetLogical, barTime: offsetBarTime, price: offsetPrice },
           text: text.trim(),
           color: '#38bdf8',
           width: 1,
@@ -1095,7 +1248,7 @@ function initChartDrawingCanvas() {
       if (text && text.trim()) {
         commitNewDrawing(applyDefaultDrawingTemplate({
           type: 'text',
-          p1: { x: coords.x, y: coords.y, logical: coords.logical, price: coords.price },
+          p1: { x: coords.x, y: coords.y, logical: coords.logical, barTime: coords.barTime, price: coords.price },
           text: text.trim(),
           color: '#f0f3fa',
           width: 1,
@@ -1117,8 +1270,8 @@ function initChartDrawingCanvas() {
         _activeDrawing = applyDefaultDrawingTemplate({
           type: 'path',
           points: [
-            { x: pCoords.x, y: pCoords.y, logical: pCoords.logical, price: pCoords.price },
-            { x: pCoords.x, y: pCoords.y, logical: pCoords.logical, price: pCoords.price }
+            { x: pCoords.x, y: pCoords.y, logical: pCoords.logical, barTime: pCoords.barTime, price: pCoords.price },
+            { x: pCoords.x, y: pCoords.y, logical: pCoords.logical, barTime: pCoords.barTime, price: pCoords.price }
           ],
           color: '#38bdf8',
           width: 1,
@@ -1136,10 +1289,10 @@ function initChartDrawingCanvas() {
         const dist = lastPt ? Math.hypot(pCoords.x - lastPt.x, pCoords.y - lastPt.y) : 99;
         if (dist >= 5) {
           _activeDrawing.points[_activeDrawing.points.length - 1] = {
-            x: pCoords.x, y: pCoords.y, logical: pCoords.logical, price: pCoords.price
+            x: pCoords.x, y: pCoords.y, logical: pCoords.logical, barTime: pCoords.barTime, price: pCoords.price
           };
           _activeDrawing.points.push({
-            x: pCoords.x, y: pCoords.y, logical: pCoords.logical, price: pCoords.price
+            x: pCoords.x, y: pCoords.y, logical: pCoords.logical, barTime: pCoords.barTime, price: pCoords.price
           });
           redrawChartDrawings();
         } else if (_activeDrawing.points.length >= 3) {
@@ -1155,7 +1308,7 @@ function initChartDrawingCanvas() {
     if (_currentDrawTool === 'curve' || _currentDrawTool === 'fib_ext') {
       if (_drawStep === 0) {
         _drawStep = 1;
-        _drawStart = { x: coords.x, y: coords.y, logical: coords.logical, price: coords.price };
+        _drawStart = { x: coords.x, y: coords.y, logical: coords.logical, barTime: coords.barTime, price: coords.price };
         _activeDrawing = applyDefaultDrawingTemplate({
           type: _currentDrawTool,
           p1: _drawStart,
@@ -1178,15 +1331,15 @@ function initChartDrawingCanvas() {
         showChartToast(nextPrompt, '#38bdf8');
       } else if (_drawStep === 1 && _activeDrawing) {
         _drawStep = 2;
-        _activeDrawing.p2 = { x: coords.x, y: coords.y, logical: coords.logical, price: coords.price != null ? coords.price : _drawStart.price };
-        _activeDrawing.p3 = { x: coords.x, y: coords.y, logical: coords.logical, price: coords.price != null ? coords.price : _drawStart.price };
+        _activeDrawing.p2 = { x: coords.x, y: coords.y, logical: coords.logical, barTime: coords.barTime, price: coords.price != null ? coords.price : _drawStart.price };
+        _activeDrawing.p3 = { x: coords.x, y: coords.y, logical: coords.logical, barTime: coords.barTime, price: coords.price != null ? coords.price : _drawStart.price };
         redrawChartDrawings();
         const nextPrompt = _currentDrawTool === 'curve' ? '〰 Move and click to set curve bend' : '🔢 Click 3rd point (Pullback)';
         showChartToast(nextPrompt, '#38bdf8');
       } else if (_drawStep === 2 && _activeDrawing) {
         const placedType = _activeDrawing.type;
         const fallbackP = _activeDrawing.p2 ? _activeDrawing.p2.price : _drawStart.price;
-        _activeDrawing.p3 = { x: coords.x, y: coords.y, logical: coords.logical, price: coords.price != null ? coords.price : fallbackP };
+        _activeDrawing.p3 = { x: coords.x, y: coords.y, logical: coords.logical, barTime: coords.barTime, price: coords.price != null ? coords.price : fallbackP };
         commitNewDrawing({ ..._activeDrawing });
         showChartToast('✔ Placed ' + (placedType === 'curve' ? 'Curve' : 'Fib Extension'), '#38bdf8');
       }
@@ -1201,13 +1354,13 @@ function initChartDrawingCanvas() {
         x: coords.x,
         y: coords.y,
         logical: coords.logical,
-        price: coords.price,
-        time: Date.now()
+        barTime: coords.barTime,
+        price: coords.price
       };
       _activeDrawing = applyDefaultDrawingTemplate({
         type: _currentDrawTool,
         p1: _drawStart,
-        p2: _drawStart,
+        p2: { ..._drawStart },
         color: _currentDrawTool === 'scale' ? '#089981' : _currentDrawTool === 'ray' ? '#eab308' : '#38bdf8',
         width: 1,
         style: 'solid',
@@ -1239,6 +1392,7 @@ function initChartDrawingCanvas() {
         x: coords.x,
         y: coords.y,
         logical: coords.logical,
+        barTime: coords.barTime,
         price: coords.price != null ? coords.price : _drawStart.price
       };
       const dist = Math.hypot(p2.x - _drawStart.x, p2.y - _drawStart.y);
@@ -1349,6 +1503,7 @@ function initChartDrawingCanvas() {
         x: coords.x,
         y: coords.y,
         logical: coords.logical,
+        barTime: coords.barTime,
         price: coords.price
       };
       scheduleDrawingRedraw(false);
@@ -1360,6 +1515,7 @@ function initChartDrawingCanvas() {
         x: coords.x,
         y: coords.y,
         logical: coords.logical,
+        barTime: coords.barTime,
         price: coords.price != null ? coords.price : _drawStart.price
       };
       if (_activeDrawing.type === 'curve' || _activeDrawing.type === 'fib_ext') {
@@ -1374,6 +1530,7 @@ function initChartDrawingCanvas() {
         x: coords.x,
         y: coords.y,
         logical: coords.logical,
+        barTime: coords.barTime,
         price: coords.price
       };
       scheduleDrawingRedraw(false);
@@ -1392,27 +1549,27 @@ function initChartDrawingCanvas() {
       if (_dragMode === 'handle') {
         const h = _dragHandle;
         if (h === 'p1') {
-          d.p1 = { x: coords.x, y: coords.y, logical: coords.logical, price: coords.price };
+          d.p1 = { x: coords.x, y: coords.y, logical: coords.logical, barTime: coords.barTime, price: coords.price };
         } else if (h === 'p2') {
-          d.p2 = { x: coords.x, y: coords.y, logical: coords.logical, price: coords.price };
+          d.p2 = { x: coords.x, y: coords.y, logical: coords.logical, barTime: coords.barTime, price: coords.price };
         } else if (h === 'p3') {
-          d.p3 = { x: coords.x, y: coords.y, logical: coords.logical, price: coords.price };
+          d.p3 = { x: coords.x, y: coords.y, logical: coords.logical, barTime: coords.barTime, price: coords.price };
         } else if (h.startsWith('pt_')) {
           const pIdx = parseInt(h.split('_')[1], 10);
           if (d.points && d.points[pIdx]) {
-            d.points[pIdx] = { x: coords.x, y: coords.y, logical: coords.logical, price: coords.price };
+            d.points[pIdx] = { x: coords.x, y: coords.y, logical: coords.logical, barTime: coords.barTime, price: coords.price };
           }
         } else if (h === 'nw') {
-          d.p1 = { x: coords.x, y: coords.y, logical: coords.logical, price: coords.price };
+          d.p1 = { x: coords.x, y: coords.y, logical: coords.logical, barTime: coords.barTime, price: coords.price };
         } else if (h === 'se') {
-          d.p2 = { x: coords.x, y: coords.y, logical: coords.logical, price: coords.price };
+          d.p2 = { x: coords.x, y: coords.y, logical: coords.logical, barTime: coords.barTime, price: coords.price };
         } else if (h === 'ne') {
           if (!d.p2) d.p2 = { ...d.p1 };
-          d.p2.x = coords.x; d.p2.logical = coords.logical;
+          d.p2.x = coords.x; d.p2.logical = coords.logical; d.p2.barTime = coords.barTime;
           d.p1.y = coords.y; d.p1.price = coords.price;
         } else if (h === 'sw') {
           if (!d.p2) d.p2 = { ...d.p1 };
-          d.p1.x = coords.x; d.p1.logical = coords.logical;
+          d.p1.x = coords.x; d.p1.logical = coords.logical; d.p1.barTime = coords.barTime;
           d.p2.y = coords.y; d.p2.price = coords.price;
         }
       } else if (_dragMode === 'move' && _dragStartDrawing && _dragOrigin) {
@@ -1420,25 +1577,35 @@ function initChartDrawingCanvas() {
         const dy = coords.y - _dragOrigin.y;
         const dLogical = (coords.logical != null && _dragOrigin.logical != null) ? (coords.logical - _dragOrigin.logical) : 0;
         const dPrice = (coords.price != null && _dragOrigin.price != null) ? (coords.price - _dragOrigin.price) : 0;
+        const dragCandles = getActiveDrawingCandles();
 
         if (d.p1 && _dragStartDrawing.p1) {
           d.p1.x = _dragStartDrawing.p1.x + dx;
           d.p1.y = _dragStartDrawing.p1.y + dy;
-          if (_dragStartDrawing.p1.logical != null) d.p1.logical = _dragStartDrawing.p1.logical + dLogical;
+          if (_dragStartDrawing.p1.logical != null) {
+            d.p1.logical = _dragStartDrawing.p1.logical + dLogical;
+            d.p1.barTime = logicalToCandleTime(d.p1.logical, dragCandles);
+          }
           if (_dragStartDrawing.p1.price != null) d.p1.price = _dragStartDrawing.p1.price + dPrice;
         }
 
         if (d.p2 && _dragStartDrawing.p2) {
           d.p2.x = _dragStartDrawing.p2.x + dx;
           d.p2.y = _dragStartDrawing.p2.y + dy;
-          if (_dragStartDrawing.p2.logical != null) d.p2.logical = _dragStartDrawing.p2.logical + dLogical;
+          if (_dragStartDrawing.p2.logical != null) {
+            d.p2.logical = _dragStartDrawing.p2.logical + dLogical;
+            d.p2.barTime = logicalToCandleTime(d.p2.logical, dragCandles);
+          }
           if (_dragStartDrawing.p2.price != null) d.p2.price = _dragStartDrawing.p2.price + dPrice;
         }
 
         if (d.p3 && _dragStartDrawing.p3) {
           d.p3.x = _dragStartDrawing.p3.x + dx;
           d.p3.y = _dragStartDrawing.p3.y + dy;
-          if (_dragStartDrawing.p3.logical != null) d.p3.logical = _dragStartDrawing.p3.logical + dLogical;
+          if (_dragStartDrawing.p3.logical != null) {
+            d.p3.logical = _dragStartDrawing.p3.logical + dLogical;
+            d.p3.barTime = logicalToCandleTime(d.p3.logical, dragCandles);
+          }
           if (_dragStartDrawing.p3.price != null) d.p3.price = _dragStartDrawing.p3.price + dPrice;
         }
 
@@ -1448,7 +1615,10 @@ function initChartDrawingCanvas() {
             if (origPt) {
               d.points[k].x = origPt.x + dx;
               d.points[k].y = origPt.y + dy;
-              if (origPt.logical != null) d.points[k].logical = origPt.logical + dLogical;
+              if (origPt.logical != null) {
+                d.points[k].logical = origPt.logical + dLogical;
+                d.points[k].barTime = logicalToCandleTime(d.points[k].logical, dragCandles);
+              }
               if (origPt.price != null) d.points[k].price = origPt.price + dPrice;
             }
           }
@@ -1497,6 +1667,7 @@ function initChartDrawingCanvas() {
           x: coords.x,
           y: coords.y,
           logical: coords.logical,
+          barTime: coords.barTime,
           price: coords.price != null ? coords.price : _drawStart.price
         };
         const placedType = _activeDrawing.type;
@@ -1602,11 +1773,14 @@ function initChartDrawingCanvas() {
         const pxStepY = (e.key === 'ArrowUp' || e.key === 'ArrowDown') ? ((e.shiftKey ? 10 : 2) * (e.key === 'ArrowDown' ? 1 : -1)) : 0;
         const { timeScale: ts, series: ps } = getDrawingContext();
 
+        const nudgeCandles = getActiveDrawingCandles();
         const nudgePt = (pt) => {
           if (!pt) return;
           if (barStep !== 0) {
-            if (pt.logical != null) {
-              pt.logical += barStep;
+            const curLog = resolvePointLogical(pt, nudgeCandles);
+            if (curLog != null) {
+              pt.logical = curLog + barStep;
+              pt.barTime = logicalToCandleTime(pt.logical, nudgeCandles);
               if (ts && typeof ts.logicalToCoordinate === 'function') {
                 const nx = ts.logicalToCoordinate(pt.logical);
                 if (nx != null && isFinite(nx)) pt.x = nx;
@@ -1771,11 +1945,12 @@ function redrawChartDrawings() {
       if (!isSelected && d !== _activeDrawing && visRange && isFinite(visRange.from) && isFinite(visRange.to)
           && d.type !== 'ray_h' && d.type !== 'ray' && (!d.extend || d.extend === 'none')) {
         const logPts = d.points && d.points.length ? d.points : [d.p1, d.p2, d.p3].filter(Boolean);
-        if (logPts.length > 0 && logPts.every(p => p.logical != null && isFinite(p.logical))) {
+        const effLogs = logPts.map(p => resolvePointLogical(p)).filter(v => v != null && isFinite(v));
+        if (logPts.length > 0 && effLogs.length === logPts.length) {
           let minL = Infinity, maxL = -Infinity;
-          for (let k = 0; k < logPts.length; k++) {
-            if (logPts[k].logical < minL) minL = logPts[k].logical;
-            if (logPts[k].logical > maxL) maxL = logPts[k].logical;
+          for (let k = 0; k < effLogs.length; k++) {
+            if (effLogs[k] < minL) minL = effLogs[k];
+            if (effLogs[k] > maxL) maxL = effLogs[k];
           }
           if (maxL < visRange.from - 15 || minL > visRange.to + 15) {
             if (interactive) _drawPxCache.set(d, { frameKey, culled: true });
@@ -1873,9 +2048,13 @@ function redrawChartDrawings() {
             const sign = pct > 0 ? '+' : '';
             let label = `${sign}${pct.toFixed(1)}%`;
             if (isTighter) label += ' ✓';
-            if (showBars && pCur.logical != null && pPrev.logical != null && isFinite(pCur.logical) && isFinite(pPrev.logical)) {
-              const bars = Math.abs(Math.round(pCur.logical) - Math.round(pPrev.logical));
-              label += ` · ${bars}b`;
+            if (showBars) {
+              const lCur = resolvePointLogical(pCur);
+              const lPrev = resolvePointLogical(pPrev);
+              if (lCur != null && lPrev != null && isFinite(lCur) && isFinite(lPrev)) {
+                const bars = Math.abs(Math.round(lCur) - Math.round(lPrev));
+                label += ` · ${bars}b`;
+              }
             }
 
             const posMode = d.labelPosMode || ((d.autoSwapLabel === false && d.labelSide === 'below') ? 'below' : 'auto');
@@ -2263,9 +2442,13 @@ function drawPriceScaleTag(ctx, chartPlotW, scaleW, plotH, yCoord, priceVal, bgC
           if (deg === 0) deg = 0;
           parts.push(deg + '\u00B0');
         }
-        if (wantBars && d.p1 && d.p2 && d.p1.logical != null && d.p2.logical != null && isFinite(d.p1.logical) && isFinite(d.p2.logical)) {
-          const bars = Math.abs(Math.round(d.p2.logical) - Math.round(d.p1.logical));
-          parts.push(bars + 'b');
+        if (wantBars && d.p1 && d.p2) {
+          const l1 = resolvePointLogical(d.p1);
+          const l2 = resolvePointLogical(d.p2);
+          if (l1 != null && l2 != null && isFinite(l1) && isFinite(l2)) {
+            const bars = Math.abs(Math.round(l2) - Math.round(l1));
+            parts.push(bars + 'b');
+          }
         }
         if (parts.length) {
           const rightEnd = (x2 >= x1) ? { x: x2, y: y2 } : { x: x1, y: y1 };

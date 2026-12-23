@@ -5123,7 +5123,8 @@ function gdBuildPersonalPayload() {
     sccSymbolFlags: _sccSymbolFlags,
     sccWatchlistsUpdatedAt: parseInt(localStorage.getItem('_sccWatchlistsUpdatedAt') || '0', 10) || 0,
     chartDrawings: (typeof _chartDrawings === 'object' && _chartDrawings) ? _chartDrawings : {},
-    chartDrawingsUpdatedAt: parseInt(localStorage.getItem('_chartDrawingsUpdatedAt') || '0', 10) || now,
+    chartDrawingsTimestamps: (() => { try { return JSON.parse(localStorage.getItem('_chartDrawingsTimestamps') || '{}') || {}; } catch (e) { return {}; } })(),
+    chartDrawingsUpdatedAt: parseInt(localStorage.getItem('_chartDrawingsUpdatedAt') || '0', 10) || 0,
     chartStudioLayout: (typeof getSavedChartStudioLayout === 'function') ? getSavedChartStudioLayout() : null
   };
 }
@@ -5215,7 +5216,8 @@ function buildPayload() {
     sccSymbolFlags: _sccSymbolFlags,
     sccWatchlistsUpdatedAt: parseInt(localStorage.getItem('_sccWatchlistsUpdatedAt') || '0', 10) || 0,
     chartDrawings: (typeof _chartDrawings === 'object' && _chartDrawings) ? _chartDrawings : {},
-    chartDrawingsUpdatedAt: parseInt(localStorage.getItem('_chartDrawingsUpdatedAt') || '0', 10) || now,
+    chartDrawingsTimestamps: (() => { try { return JSON.parse(localStorage.getItem('_chartDrawingsTimestamps') || '{}') || {}; } catch (e) { return {}; } })(),
+    chartDrawingsUpdatedAt: parseInt(localStorage.getItem('_chartDrawingsUpdatedAt') || '0', 10) || 0,
     chartStudioLayout: (typeof getSavedChartStudioLayout === 'function') ? getSavedChartStudioLayout() : null,
     fyersCreds: fyersCreds || null
   };
@@ -5283,45 +5285,70 @@ function mergeCloudWatchlists(cloudWls, cloudFlags, cloudUpdatedAt = 0) {
 }
 window.mergeCloudWatchlists = mergeCloudWatchlists;
 
-function mergeCloudChartDrawings(cloudDrawings, cloudUpdatedAt = 0) {
+function mergeCloudChartDrawings(cloudDrawings, cloudUpdatedAt = 0, cloudTimestamps = null) {
   if (!cloudDrawings || typeof cloudDrawings !== 'object') return;
-  const localUpdatedAt = parseInt(localStorage.getItem('_chartDrawingsUpdatedAt') || '0', 10);
+  const legacyLocalTs = parseInt(localStorage.getItem('_chartDrawingsUpdatedAt') || '0', 10);
   const cloudTime = parseInt(cloudUpdatedAt || '0', 10);
+  let localTsMap = {};
+  try { localTsMap = JSON.parse(localStorage.getItem('_chartDrawingsTimestamps') || '{}') || {}; } catch (e) { localTsMap = {}; }
+  const cloudTsMap = (cloudTimestamps && typeof cloudTimestamps === 'object') ? cloudTimestamps : {};
 
   if (!_chartDrawings || typeof _chartDrawings !== 'object') _chartDrawings = {};
   let changed = false;
-  let localHasExtra = false;
+  const symsToPush = [];
 
-  // Merge per symbol so drawings on one device never wipe out symbols drawn on another device
-  for (const sym of Object.keys(cloudDrawings)) {
-    const cloudArr = Array.isArray(cloudDrawings[sym]) ? cloudDrawings[sym] : [];
+  for (const rawSym of Object.keys(cloudDrawings)) {
+    const sym = String(rawSym || '').toUpperCase();
+    if (!sym) continue;
+    const cloudArr = Array.isArray(cloudDrawings[rawSym]) ? cloudDrawings[rawSym] : [];
     const localArr = Array.isArray(_chartDrawings[sym]) ? _chartDrawings[sym] : [];
+    const cSymTs = Number(cloudTsMap[sym] ?? cloudTsMap[rawSym] ?? cloudTime ?? 0);
+    const hasPerSymLocalTs = Object.prototype.hasOwnProperty.call(localTsMap, sym);
+    const lSymTs = hasPerSymLocalTs ? Number(localTsMap[sym] || 0) : legacyLocalTs;
+
     if (localArr.length === 0 && cloudArr.length > 0) {
       _chartDrawings[sym] = cloudArr;
+      if (cSymTs > 0) localTsMap[sym] = cSymTs;
       changed = true;
-    } else if (cloudTime >= localUpdatedAt && cloudArr.length > 0) {
+    } else if (cSymTs > lSymTs || (!hasPerSymLocalTs && cSymTs >= legacyLocalTs && cloudArr.length > 0 && JSON.stringify(cloudArr) !== JSON.stringify(localArr))) {
       _chartDrawings[sym] = cloudArr;
+      if (cSymTs > 0) localTsMap[sym] = cSymTs;
       changed = true;
+    } else if (lSymTs > cSymTs && localArr.length > 0) {
+      symsToPush.push({ sym, arr: localArr, ts: lSymTs });
     }
   }
 
   for (const sym of Object.keys(_chartDrawings)) {
-    if (Array.isArray(_chartDrawings[sym]) && _chartDrawings[sym].length > 0 && (!cloudDrawings[sym] || cloudDrawings[sym].length === 0)) {
-      localHasExtra = true;
+    const localArr = Array.isArray(_chartDrawings[sym]) ? _chartDrawings[sym] : [];
+    if (localArr.length > 0 && !Object.prototype.hasOwnProperty.call(cloudDrawings, sym)) {
+      const lSymTs = Number(localTsMap[sym] || legacyLocalTs || Date.now());
+      localTsMap[sym] = lSymTs;
+      symsToPush.push({ sym, arr: localArr, ts: lSymTs });
     }
   }
 
+  try { localStorage.setItem('_chartDrawingsTimestamps', JSON.stringify(localTsMap)); } catch (e) { }
+
   if (changed) {
     localStorage.setItem('nse_chart_drawings_v2', JSON.stringify(_chartDrawings));
-    localStorage.setItem('_chartDrawingsUpdatedAt', Math.max(cloudTime, localUpdatedAt, Date.now()).toString());
-    console.log('[Drawings Sync] Merged cloud drawings across symbols.');
+    // Record cloud timestamp (NEVER Date.now(), which falsely made a passive pull look newer than future office edits!)
+    localStorage.setItem('_chartDrawingsUpdatedAt', Math.max(cloudTime, legacyLocalTs).toString());
+    console.log('[Drawings Sync] Merged cloud drawings per symbol.');
     if (typeof redrawChartDrawings === 'function') {
       try { redrawChartDrawings(); } catch (e) { }
     }
   }
 
-  if (localHasExtra || localUpdatedAt > cloudTime) {
-    setTimeout(() => { if (typeof pushToCloud === 'function') pushToCloud().catch(() => {}); }, 1200);
+  if (symsToPush.length > 0) {
+    setTimeout(() => {
+      const cf = (typeof getCfCfg === 'function') ? getCfCfg() : null;
+      if (cf && cf.url && typeof cfPushSymbolDrawings === 'function' && _mradarIsOwner) {
+        symsToPush.forEach(item => cfPushSymbolDrawings(item.sym, item.arr, item.ts));
+      } else if (typeof pushToCloud === 'function') {
+        pushToCloud().catch(() => {});
+      }
+    }, 1200);
   }
 }
 window.mergeCloudChartDrawings = mergeCloudChartDrawings;
@@ -5341,7 +5368,7 @@ async function pullFromCloud(key, bin) {
     const cloudDrawings = (typeof raw === 'object' && !Array.isArray(raw)) ? raw.chartDrawings : null;
     const cloudDrawingsUpdatedAt = (typeof raw === 'object' && !Array.isArray(raw)) ? (raw.chartDrawingsUpdatedAt || raw._pushedAt || 0) : 0;
     if (cloudDrawings) {
-      mergeCloudChartDrawings(cloudDrawings, cloudDrawingsUpdatedAt);
+      mergeCloudChartDrawings(cloudDrawings, cloudDrawingsUpdatedAt, raw.chartDrawingsTimestamps);
     }
     if (typeof raw === 'object' && !Array.isArray(raw) && raw.chartStudioLayout && typeof mergeCloudChartStudioLayout === 'function') {
       mergeCloudChartStudioLayout(raw.chartStudioLayout);
@@ -6433,7 +6460,7 @@ async function seedHistoricalData() {
       const cloudDrawings = (typeof payload === 'object' && !Array.isArray(payload)) ? payload.chartDrawings : null;
       const cloudDrawingsUpdatedAt = (typeof payload === 'object' && !Array.isArray(payload)) ? (payload.chartDrawingsUpdatedAt || payload._pushedAt || 0) : 0;
       if (cloudDrawings) {
-        mergeCloudChartDrawings(cloudDrawings, cloudDrawingsUpdatedAt);
+        mergeCloudChartDrawings(cloudDrawings, cloudDrawingsUpdatedAt, payload.chartDrawingsTimestamps);
       }
       if (typeof payload === 'object' && !Array.isArray(payload) && payload.chartStudioLayout && typeof mergeCloudChartStudioLayout === 'function') {
         mergeCloudChartStudioLayout(payload.chartStudioLayout);
@@ -7848,7 +7875,7 @@ async function pullFromCloudSilently() {
     const cloudDrawings = (typeof raw === 'object' && !Array.isArray(raw)) ? raw.chartDrawings : null;
     const cloudDrawingsUpdatedAt = (typeof raw === 'object' && !Array.isArray(raw)) ? (raw.chartDrawingsUpdatedAt || raw._pushedAt || 0) : 0;
     if (cloudDrawings) {
-      mergeCloudChartDrawings(cloudDrawings, cloudDrawingsUpdatedAt);
+      mergeCloudChartDrawings(cloudDrawings, cloudDrawingsUpdatedAt, raw.chartDrawingsTimestamps);
     }
     if (typeof raw === 'object' && !Array.isArray(raw) && raw.chartStudioLayout && typeof mergeCloudChartStudioLayout === 'function') {
       mergeCloudChartStudioLayout(raw.chartStudioLayout);
@@ -13838,10 +13865,11 @@ function openCoordsDialog(drawing, defaultTab = 'style') {
       : (typeof _maxCandles !== 'undefined' && Array.isArray(_maxCandles) ? _maxCandles : []);
     html += drawing.points.map((pt, k) => {
       const pVal = (pt && pt.price != null && isFinite(pt.price)) ? Number(pt.price).toFixed(2) : '';
-      const bVal = (pt && pt.logical != null && isFinite(pt.logical)) ? Math.round(pt.logical) : '';
+      const bRaw = (typeof resolvePointLogical === 'function') ? resolvePointLogical(pt, candlesArr) : (pt && pt.logical);
+      const bVal = (bRaw != null && isFinite(bRaw)) ? Math.round(bRaw) : '';
       let dateHint = '';
-      if (bVal !== '' && candlesArr[bVal] && candlesArr[bVal].time) {
-        const rawT = candlesArr[bVal].time;
+      const rawT = (pt && pt.barTime != null) ? pt.barTime : (bVal !== '' && candlesArr[bVal] ? candlesArr[bVal].time : null);
+      if (rawT != null) {
         const dt = typeof rawT === 'number' ? new Date(rawT > 1e11 ? rawT : rawT * 1000) : new Date(rawT);
         if (!isNaN(dt.getTime())) {
           dateHint = ' · ' + dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' });
@@ -14099,6 +14127,10 @@ function applyDrawingCoordinates() {
       const newBar = parseFloat(inp.value);
       if (!isNaN(newBar)) {
         pt.logical = newBar;
+        if (typeof logicalToCandleTime === 'function') {
+          const bt = logicalToCandleTime(newBar);
+          if (bt != null) pt.barTime = bt;
+        }
         if (timeScale && typeof timeScale.logicalToCoordinate === 'function') {
           const cx = timeScale.logicalToCoordinate(newBar);
           if (cx != null && isFinite(cx)) pt.x = cx;
