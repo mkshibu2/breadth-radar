@@ -8299,6 +8299,7 @@ function openMaximizedChart(symbol) {
       type: _sdChartType
     }));
   } catch (e) { }
+  if (typeof exitBarReplay === 'function') exitBarReplay(true);
   _maxFetchAndDraw(symbol);
   if (typeof _maxChartLayout !== 'undefined' && _maxChartLayout !== '1' && typeof maxChartSetLayout === 'function') {
     setTimeout(() => { maxChartSetLayout(_maxChartLayout, { silentSave: true, preserveMultiSymbols: true }); }, 40);
@@ -8567,14 +8568,14 @@ function drawMaxChartLightweight() {
   const width = rect.width || container.clientWidth || 800;
   const height = rect.height || container.clientHeight || 500;
 
-  const sorted = [..._maxCandles].sort((a, b) => a.time - b.time);
+  const fullSorted = [..._maxCandles].sort((a, b) => a.time - b.time);
   const seenTimes = new Set();
-  const cleanCandles = [];
-  for (const c of sorted) {
+  const fullCleanCandles = [];
+  for (const c of fullSorted) {
     const tSec = Math.floor(c.time / 1000);
     if (!seenTimes.has(tSec) && c.open != null && c.high != null && c.low != null && c.close != null) {
       seenTimes.add(tSec);
-      cleanCandles.push({
+      fullCleanCandles.push({
         time: tSec,
         open: c.open,
         high: c.high,
@@ -8584,7 +8585,31 @@ function drawMaxChartLightweight() {
       });
     }
   }
-  if (cleanCandles.length === 0) return false;
+  if (fullCleanCandles.length === 0) return false;
+  window._maxFullCleanCandles = fullCleanCandles;
+
+  let cleanCandles = fullCleanCandles;
+  if (window._replayState && _replayState.active && !_replayState.picking && fullCleanCandles.length > 2) {
+    let cIdx = -1;
+    if (_replayState.cutoffTime != null) {
+      for (let i = fullCleanCandles.length - 1; i >= 0; i--) {
+        if (fullCleanCandles[i].time <= _replayState.cutoffTime) {
+          cIdx = i;
+          break;
+        }
+      }
+      if (cIdx < 0) cIdx = 1;
+    } else if (_replayState.cutoffIdx >= 1) {
+      cIdx = Math.min(fullCleanCandles.length - 1, _replayState.cutoffIdx);
+    } else {
+      cIdx = Math.max(1, fullCleanCandles.length - 2);
+    }
+    cIdx = Math.max(1, Math.min(fullCleanCandles.length - 1, cIdx));
+    _replayState.cutoffIdx = cIdx;
+    _replayState.cutoffTime = fullCleanCandles[cIdx].time;
+    cleanCandles = fullCleanCandles.slice(0, cIdx + 1);
+    if (typeof _updateReplayBarUi === 'function') _updateReplayBarUi();
+  }
   window._maxCleanCandles = cleanCandles;
 
   const _cs = typeof getMradarChartSettings === 'function' ? getMradarChartSettings() : {};
@@ -8673,6 +8698,10 @@ function drawMaxChartLightweight() {
       state.isIntraday = isIntraday;
     }
 
+    const replayPrevRange = (_replayState && _replayState.preserveStepViewport)
+      ? (() => { try { return _maxLwChart.timeScale().getVisibleLogicalRange(); } catch (_) { return null; } })()
+      : null;
+
     const priceSeries = state.priceSeries;
     priceSeries.setData(cleanCandles);
     _maxLwPriceSeries = priceSeries;
@@ -8693,11 +8722,24 @@ function drawMaxChartLightweight() {
 
     updateHudDetailsAndTables(indRes.st, indRes.vt);
     resetChartPriceScale(_maxLwChart, 'right');
-    applyPreservedChartZoom(_maxLwChart, cleanCandles.length, _sdChartsInterval);
+    if (_replayState && _replayState.preserveStepViewport && replayPrevRange) {
+      const delta = _replayState.deltaBars || 0;
+      const targetRange = _replayState.customRange || { from: replayPrevRange.from + delta, to: replayPrevRange.to + delta };
+      _isProgrammaticZoom = true;
+      try {
+        _maxLwChart.timeScale().setVisibleLogicalRange(targetRange);
+      } catch (_) { }
+      setTimeout(() => { _isProgrammaticZoom = false; }, 60);
+      _replayState.preserveStepViewport = false;
+      _replayState.deltaBars = 0;
+      _replayState.customRange = null;
+    } else {
+      applyPreservedChartZoom(_maxLwChart, cleanCandles.length, _sdChartsInterval);
+    }
 
     if (typeof redrawChartDrawings === 'function') redrawChartDrawings();
     if (typeof renderMaxChartEpsTable === 'function') renderMaxChartEpsTable(_sdMaximizedChartSymbol);
-    if (_chartDataSource === 'fyers' && _sdMaximizedChartSymbol && typeof startFyersLivePolling === 'function') {
+    if (_chartDataSource === 'fyers' && _sdMaximizedChartSymbol && !(_replayState && _replayState.active) && typeof startFyersLivePolling === 'function') {
       startFyersLivePolling({
         symbol: _sdMaximizedChartSymbol,
         interval: _sdChartsInterval,
@@ -8812,11 +8854,11 @@ function drawMaxChartLightweight() {
     const curVolSeries = state.indHandles && state.indHandles.volSeries;
     if (!param || !param.time || !param.seriesData.get(curSeries)) {
       state.curCtx.isCrosshairHovering = false;
-      const latest = _maxCandles && _maxCandles.length ? _maxCandles[_maxCandles.length - 1] : null;
-      if (latest) {
-        formatTip(Math.floor(latest.time / 1000), latest, latest.volume);
-      } else if (state.curCtx.lastC) {
+      if (state.curCtx.lastC) {
         formatTip(state.curCtx.lastC.time, state.curCtx.lastC, state.curCtx.lastC.volume);
+      } else {
+        const latest = _maxCandles && _maxCandles.length ? _maxCandles[_maxCandles.length - 1] : null;
+        if (latest) formatTip(Math.floor(latest.time / 1000), latest, latest.volume);
       }
       return;
     }
@@ -8891,7 +8933,7 @@ function drawMaxChartLightweight() {
     });
   });
   _maxLwResizeObserver.observe(container);
-  if (_chartDataSource === 'fyers' && _sdMaximizedChartSymbol && typeof startFyersLivePolling === 'function') {
+  if (_chartDataSource === 'fyers' && _sdMaximizedChartSymbol && !(_replayState && _replayState.active) && typeof startFyersLivePolling === 'function') {
     startFyersLivePolling({
       symbol: _sdMaximizedChartSymbol,
       interval: _sdChartsInterval,
@@ -8912,6 +8954,327 @@ function drawMaxChart() {
   if (typeof LightweightCharts !== 'undefined' && document.getElementById('max-chart-lw-container')) {
     drawMaxChartLightweight();
   }
+}
+
+// ── TRADINGVIEW-STYLE BAR / CANDLESTICK REPLAY ENGINE ──────────────────
+const _replayState = {
+  active: false,
+  picking: false,
+  playing: false,
+  cutoffTime: null,
+  cutoffIdx: -1,
+  speed: 1,
+  timer: null,
+  preserveStepViewport: false,
+  deltaBars: 0,
+  customRange: null,
+};
+window._replayState = _replayState;
+
+const _REPLAY_SPEED_MS = { '0.5': 1200, '1': 650, '2': 350, '3': 220, '5': 120, '10': 60 };
+
+function _stopReplayTimer() {
+  if (_replayState.timer) {
+    clearInterval(_replayState.timer);
+    _replayState.timer = null;
+  }
+  _replayState.playing = false;
+  _updateReplayPlayButton();
+}
+
+function _updateReplayPlayButton() {
+  const playBtn = document.getElementById('max-chart-replay-play-btn');
+  if (!playBtn) return;
+  playBtn.innerHTML = _replayState.playing
+    ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>'
+    : '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
+  playBtn.title = _replayState.playing ? 'Pause (Space)' : 'Play (Space)';
+}
+
+function _formatReplayDate(tSec) {
+  if (!tSec) return '—';
+  const d = new Date(tSec * 1000);
+  const isIntra = ['1m', '2m', '3m', '5m', '10m', '15m', '30m', '45m', '1H', '60m', '2H', '4H'].includes(_sdChartsInterval);
+  const datePart = d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' });
+  if (!isIntra) return datePart;
+  const timePart = d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
+  return `${datePart} ${timePart}`;
+}
+
+function _updateReplayBarUi() {
+  const hdrBtn = document.getElementById('max-chart-replay-btn');
+  const barEl = document.getElementById('max-chart-replay-bar');
+  const pickerEl = document.getElementById('max-chart-replay-picker');
+  const infoEl = document.getElementById('max-chart-replay-info');
+  const fullArr = window._maxFullCleanCandles || [];
+
+  if (hdrBtn) hdrBtn.classList.toggle('active', _replayState.active || _replayState.picking);
+  if (pickerEl) pickerEl.style.display = _replayState.picking ? 'block' : 'none';
+  if (barEl) {
+    const showBar = _replayState.active && !_replayState.picking;
+    barEl.style.display = showBar ? 'inline-flex' : 'none';
+    if (document.body) document.body.classList.toggle('replay-bar-open', showBar);
+  }
+  if (infoEl && fullArr.length) {
+    const idx = Math.max(0, Math.min(fullArr.length - 1, _replayState.cutoffIdx >= 0 ? _replayState.cutoffIdx : fullArr.length - 1));
+    const dtStr = _formatReplayDate(fullArr[idx]?.time);
+    infoEl.textContent = `${dtStr} · ${idx + 1}/${fullArr.length}`;
+  }
+  _updateReplayPlayButton();
+}
+
+function _wireReplayPickerOverlay() {
+  const picker = document.getElementById('max-chart-replay-picker');
+  if (!picker || picker._replayWired) return;
+  picker._replayWired = true;
+
+  const resolveHoverIdx = (clientX) => {
+    const fullArr = window._maxFullCleanCandles || [];
+    if (!fullArr.length || !_maxLwChart) return null;
+    const rect = picker.getBoundingClientRect();
+    const x = Math.max(0, Math.min(rect.width, clientX - rect.left));
+    const ts = _maxLwChart.timeScale();
+    let logical = null;
+    try { logical = ts.coordinateToLogical(x); } catch (_) { }
+    if (logical == null || !isFinite(logical)) return null;
+    const barIdx = Math.max(1, Math.min(fullArr.length - 1, Math.round(logical)));
+    let snapX = x;
+    try {
+      const cx = ts.logicalToCoordinate(barIdx);
+      if (cx != null && isFinite(cx)) snapX = cx;
+    } catch (_) { }
+    return { barIdx, snapX, candle: fullArr[barIdx], rect };
+  };
+
+  picker.addEventListener('mousemove', e => {
+    const hit = resolveHoverIdx(e.clientX);
+    if (!hit) return;
+    const cutline = document.getElementById('max-chart-replay-cutline');
+    const shade = document.getElementById('max-chart-replay-shade');
+    const pill = document.getElementById('max-chart-replay-cutpill');
+    if (cutline) cutline.style.left = hit.snapX + 'px';
+    if (shade) {
+      shade.style.left = hit.snapX + 'px';
+      shade.style.display = 'block';
+    }
+    if (pill && hit.candle) {
+      pill.textContent = `✂ Replay from ${_formatReplayDate(hit.candle.time)}`;
+    }
+  });
+
+  picker.addEventListener('click', e => {
+    e.stopPropagation();
+    const hit = resolveHoverIdx(e.clientX);
+    if (!hit || !hit.candle) return;
+    const fullArr = window._maxFullCleanCandles || [];
+    const ts = _maxLwChart ? _maxLwChart.timeScale() : null;
+    let span = 120;
+    try {
+      const curR = ts ? ts.getVisibleLogicalRange() : null;
+      if (curR && isFinite(curR.to - curR.from)) span = Math.max(30, curR.to - curR.from);
+    } catch (_) { }
+    _replayState.active = true;
+    _replayState.picking = false;
+    _replayState.cutoffIdx = hit.barIdx;
+    _replayState.cutoffTime = hit.candle.time;
+    _replayState.preserveStepViewport = true;
+    _replayState.deltaBars = 0;
+    _replayState.customRange = { from: hit.barIdx + 10 - span, to: hit.barIdx + 10 };
+    _updateReplayBarUi();
+    drawMaxChart();
+    if (typeof showChartToast === 'function') {
+      showChartToast(`⏪ Replay cut at ${_formatReplayDate(hit.candle.time)}`, '#2962ff');
+    }
+  });
+}
+
+function replayEnterPicker() {
+  const fullArr = window._maxFullCleanCandles || window._maxCleanCandles || [];
+  if (fullArr.length < 3) {
+    if (typeof showChartToast === 'function') showChartToast('Load chart candles first before starting Replay', '#f59e0b');
+    return;
+  }
+  if (_maxChartLayout !== '1' && typeof maxChartSetLayout === 'function') {
+    maxChartSetLayout('1', { silentSave: true });
+  }
+  _stopReplayTimer();
+  const prevCutoff = _replayState.active ? _replayState.cutoffIdx : null;
+  _replayState.picking = true;
+  _replayState.preserveStepViewport = prevCutoff != null;
+  _replayState.deltaBars = 0;
+  if (prevCutoff != null && _maxLwChart) {
+    try {
+      const curR = _maxLwChart.timeScale().getVisibleLogicalRange();
+      if (curR && isFinite(curR.to - curR.from)) {
+        const span = Math.max(30, curR.to - curR.from);
+        const rightBar = Math.min(fullArr.length - 1, prevCutoff + Math.round(span * 0.25));
+        _replayState.customRange = { from: rightBar - span + 8, to: rightBar + 8 };
+      }
+    } catch (_) { }
+  }
+  _wireReplayPickerOverlay();
+  drawMaxChart();
+  _updateReplayBarUi();
+  if (typeof showChartToast === 'function') {
+    showChartToast('✂ Click any candle to start Bar Replay (Esc to cancel)', '#38bdf8');
+  }
+}
+window.replayEnterPicker = replayEnterPicker;
+
+function toggleBarReplayMode() {
+  if (_replayState.active || _replayState.picking) {
+    exitBarReplay();
+  } else {
+    replayEnterPicker();
+  }
+}
+window.toggleBarReplayMode = toggleBarReplayMode;
+
+function exitBarReplay(silent = false) {
+  _stopReplayTimer();
+  const wasOn = _replayState.active || _replayState.picking;
+  _replayState.active = false;
+  _replayState.picking = false;
+  _replayState.cutoffIdx = -1;
+  _replayState.cutoffTime = null;
+  _replayState.preserveStepViewport = false;
+  _replayState.deltaBars = 0;
+  _replayState.customRange = null;
+  _updateReplayBarUi();
+  if (wasOn && !silent && _maxCandles && _maxCandles.length) {
+    drawMaxChart();
+    if (typeof showChartToast === 'function') showChartToast('▶ Exited Bar Replay — live chart restored', '#22c55e');
+  }
+}
+window.exitBarReplay = exitBarReplay;
+
+function replayStep(delta) {
+  if (!_replayState.active) return;
+  const fullArr = window._maxFullCleanCandles || [];
+  if (fullArr.length < 2) return;
+  const curIdx = _replayState.cutoffIdx >= 0 ? _replayState.cutoffIdx : fullArr.length - 1;
+  const nextIdx = Math.max(1, Math.min(fullArr.length - 1, curIdx + delta));
+  if (nextIdx === curIdx) {
+    if (delta > 0 && _replayState.playing) {
+      _stopReplayTimer();
+      if (typeof showChartToast === 'function') showChartToast('✔ Replay reached latest candle', '#22c55e');
+    }
+    return;
+  }
+
+  let curRange = null;
+  try { curRange = _maxLwChart ? _maxLwChart.timeScale().getVisibleLogicalRange() : null; } catch (_) { }
+  if (curRange && isFinite(curRange.from) && isFinite(curRange.to)) {
+    const span = curRange.to - curRange.from;
+    _replayState.preserveStepViewport = true;
+    if (curIdx > curRange.to - 2 || nextIdx < curRange.from + 2) {
+      // Bring active replay candle cleanly into view on the right
+      _replayState.customRange = { from: nextIdx + 8 - span, to: nextIdx + 8 };
+    } else {
+      _replayState.deltaBars = nextIdx - curIdx;
+      _replayState.customRange = null;
+    }
+  }
+
+  _replayState.cutoffIdx = nextIdx;
+  _replayState.cutoffTime = fullArr[nextIdx].time;
+  drawMaxChart();
+  _updateReplayBarUi();
+
+  if (nextIdx >= fullArr.length - 1 && _replayState.playing) {
+    _stopReplayTimer();
+    if (typeof showChartToast === 'function') showChartToast('✔ Replay reached latest candle', '#22c55e');
+  }
+}
+window.replayStep = replayStep;
+
+function replayTogglePlay() {
+  if (!_replayState.active) return;
+  if (_replayState.playing) {
+    _stopReplayTimer();
+    return;
+  }
+  const fullArr = window._maxFullCleanCandles || [];
+  if (_replayState.cutoffIdx >= fullArr.length - 1) {
+    if (typeof showChartToast === 'function') showChartToast('Already at latest candle — click Jump or Step Back', '#f59e0b');
+    return;
+  }
+  _replayState.playing = true;
+  _updateReplayPlayButton();
+  const delay = _REPLAY_SPEED_MS[String(_replayState.speed)] || 650;
+  _replayState.timer = setInterval(() => {
+    replayStep(1);
+  }, delay);
+}
+window.replayTogglePlay = replayTogglePlay;
+
+function replaySetSpeed(spd) {
+  _replayState.speed = parseFloat(spd) || 1;
+  if (_replayState.playing) {
+    _stopReplayTimer();
+    replayTogglePlay();
+  }
+}
+window.replaySetSpeed = replaySetSpeed;
+
+function replayToLatest() {
+  if (!_replayState.active) return;
+  _stopReplayTimer();
+  const fullArr = window._maxFullCleanCandles || [];
+  if (!fullArr.length) return;
+  _replayState.cutoffIdx = fullArr.length - 1;
+  _replayState.cutoffTime = fullArr[fullArr.length - 1].time;
+  _replayState.preserveStepViewport = false;
+  _replayState.customRange = null;
+  drawMaxChart();
+  _updateReplayBarUi();
+}
+window.replayToLatest = replayToLatest;
+
+function isReplayFutureDrawing(d) {
+  if (!_replayState.active || _replayState.picking || _replayState.cutoffTime == null || !d) return false;
+  const pts = (Array.isArray(d.points) && d.points.length) ? d.points : [d.p1, d.p2, d.p3].filter(Boolean);
+  const btList = [];
+  for (let i = 0; i < pts.length; i++) {
+    const rawT = pts[i] && pts[i].barTime;
+    if (rawT != null && isFinite(Number(rawT))) {
+      const n = Number(rawT);
+      btList.push(n > 1e11 ? Math.floor(n / 1000) : Math.floor(n));
+    }
+  }
+  if (!btList.length) return false;
+  // Hide drawing if all anchored timestamps lie strictly after the replayed cutoff candle
+  return btList.every(t => t > _replayState.cutoffTime);
+}
+window.isReplayFutureDrawing = isReplayFutureDrawing;
+
+if (!window._mradarReplayKeyWired) {
+  window._mradarReplayKeyWired = true;
+  window.addEventListener('keydown', e => {
+    if (!_replayState.active && !_replayState.picking) return;
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable)) return;
+    if (e.key === 'Escape' && _replayState.picking) {
+      e.preventDefault();
+      e.stopPropagation();
+      _replayState.picking = false;
+      _updateReplayBarUi();
+      drawMaxChart();
+      return;
+    }
+    if (_replayState.active && !_replayState.picking) {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        replayTogglePlay();
+      } else if (e.shiftKey && e.key === 'ArrowRight') {
+        e.preventDefault();
+        replayStep(1);
+      } else if (e.shiftKey && e.key === 'ArrowLeft') {
+        e.preventDefault();
+        replayStep(-1);
+      }
+    }
+  });
 }
 let _maxChartSuggestMatches = [];
 let _maxChartSuggestIdx = -1;
@@ -10033,6 +10396,7 @@ function closeMaximizedChart(fromPopState = false) {
     return;
   }
   try { sessionStorage.removeItem('nse_active_max_chart'); } catch (e) { }
+  if (typeof exitBarReplay === 'function') exitBarReplay(true);
   if (typeof stopFyersLivePolling === 'function') stopFyersLivePolling();
   if (typeof closeMaxChartSnapshotMenu === 'function') closeMaxChartSnapshotMenu();
   if (document.fullscreenElement) {
@@ -14126,14 +14490,18 @@ function applyDrawingCoordinates() {
       if (!pt || inp.value === '') return;
       const newBar = parseFloat(inp.value);
       if (!isNaN(newBar)) {
-        pt.logical = newBar;
-        if (typeof logicalToCandleTime === 'function') {
-          const bt = logicalToCandleTime(newBar);
-          if (bt != null) pt.barTime = bt;
-        }
-        if (timeScale && typeof timeScale.logicalToCoordinate === 'function') {
-          const cx = timeScale.logicalToCoordinate(newBar);
-          if (cx != null && isFinite(cx)) pt.x = cx;
+        if (typeof setPointLogicalAnchor === 'function') {
+          setPointLogicalAnchor(pt, newBar, null, timeScale);
+        } else {
+          pt.logical = newBar;
+          if (typeof logicalToCandleTime === 'function') {
+            const bt = logicalToCandleTime(newBar);
+            if (bt != null) pt.barTime = bt;
+          }
+          if (timeScale && typeof timeScale.logicalToCoordinate === 'function') {
+            const cx = timeScale.logicalToCoordinate(newBar);
+            if (cx != null && isFinite(cx)) pt.x = cx;
+          }
         }
       }
     });

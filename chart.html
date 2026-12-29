@@ -14,7 +14,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&family=Barlow+Condensed:wght@600;700;800&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="index.css?v=3.2.0">
+  <link rel="stylesheet" href="index.css?v=3.2.1">
   <script>
     window.MRADAR_STANDALONE_CHART = true;
     (function () {
@@ -150,6 +150,17 @@
             <option value="W">W</option>
             <option value="M">M</option>
           </select>
+
+          <!-- TradingView-style Bar / Candlestick Replay button -->
+          <button id="max-chart-replay-btn" onclick="toggleBarReplayMode()" class="tv-header-icon-btn tv-hdr-replay-btn"
+            title="Bar Replay — cut chart at any candle &amp; replay bar by bar">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="11 17 6 12 11 7"></polyline>
+              <polyline points="18 17 13 12 18 7"></polyline>
+            </svg>
+            <span>Replay</span>
+          </button>
 
           <!-- Layout switcher (TV-style icon + popover) -->
           <div class="tv-hdr-dropdown-wrap" id="max-chart-layout-wrap" style="position:relative;flex-shrink:0;">
@@ -443,6 +454,54 @@
 
             <!-- Floating Drawing Customization Toolbar -->
             <div id="tv-drawing-floating-toolbar" class="tv-drawing-float-bar" style="display:none;"></div>
+
+            <!-- Bar Replay Cut-Point Picker Overlay (Scissors + Vertical Cut Line) -->
+            <div id="max-chart-replay-picker" class="tv-replay-picker" style="display:none;">
+              <div id="max-chart-replay-shade" class="tv-replay-shade"></div>
+              <div id="max-chart-replay-cutline" class="tv-replay-cutline">
+                <div id="max-chart-replay-cutpill" class="tv-replay-cutpill">✂ Select Replay Start Bar</div>
+              </div>
+            </div>
+
+            <!-- Floating Bar Replay Player Bar -->
+            <div id="max-chart-replay-bar" class="tv-replay-bar" style="display:none;" onclick="event.stopPropagation()">
+              <button type="button" class="tv-replay-btn" onclick="replayEnterPicker()" title="Jump to another start candle">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/>
+                </svg>
+                <span>Jump</span>
+              </button>
+              <div class="tv-replay-sep"></div>
+              <button type="button" class="tv-replay-btn" onclick="replayStep(-1)" title="Step Backward 1 Bar (Shift+Left)">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/>
+                </svg>
+              </button>
+              <button type="button" id="max-chart-replay-play-btn" class="tv-replay-btn tv-replay-play-btn" onclick="replayTogglePlay()" title="Play / Pause (Space)">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+              </button>
+              <button type="button" class="tv-replay-btn" onclick="replayStep(1)" title="Step Forward 1 Bar (Shift+Right)">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/>
+                </svg>
+              </button>
+              <select id="max-chart-replay-speed" class="tv-replay-select" onchange="replaySetSpeed(this.value)" title="Replay Speed">
+                <option value="0.5">0.5x</option>
+                <option value="1" selected>1x</option>
+                <option value="2">2x</option>
+                <option value="3">3x</option>
+                <option value="5">5x</option>
+                <option value="10">10x</option>
+              </select>
+              <div class="tv-replay-sep"></div>
+              <span id="max-chart-replay-info" class="tv-replay-info">—</span>
+              <button type="button" class="tv-replay-btn" onclick="replayToLatest()" title="Fast-forward to latest candle">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="13 17 18 12 13 7"/><polyline points="6 17 11 12 6 7"/><line x1="20" y1="5" x2="20" y2="19"/>
+                </svg>
+              </button>
+              <button type="button" class="tv-replay-btn tv-replay-close-btn" onclick="exitBarReplay()" title="Exit Bar Replay (Restore full chart)">✕</button>
+            </div>
           </div>
           <canvas id="max-chart-canvas" style="display:none;"></canvas>
           <div id="max-chart-loader"
@@ -1157,9 +1216,9 @@
   <script src="radar_fundamentals.js"></script>
   <script src="radar_themes.js"></script>
   <script src="chart_core.js?v=1.0.6"></script>
-  <script src="chart_draw.js?v=1.2.2"></script>
+  <script src="chart_draw.js?v=1.2.4"></script>
   <script src="screener_presets.js?v=1.0.0"></script>
-  <script src="index.js?v=3.2.20"></script>
+  <script src="index.js?v=3.2.23"></script>
 
 </body>
 
