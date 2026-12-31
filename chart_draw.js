@@ -1441,13 +1441,7 @@ function initChartDrawingCanvas() {
       redrawChartDrawings();
     } else if (_drawStep === 1) {
       // Second click in Click-Move-Click mode!
-      const p2 = {
-        x: coords.x,
-        y: coords.y,
-        logical: coords.logical,
-        barTime: coords.barTime,
-        price: coords.price != null ? coords.price : _drawStart.price
-      };
+      const p2 = pointFromCoords(coords, _drawStart.price);
       const dist = Math.hypot(p2.x - _drawStart.x, p2.y - _drawStart.y);
       if (dist >= 4) {
         const placedType = _activeDrawing.type;
