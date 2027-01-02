@@ -6623,15 +6623,16 @@ thead th[onclick]:hover {
   border-radius: 6px;
   padding: 8px;
   display: grid;
-  grid-template-columns: repeat(4, 20px);
-  gap: 6px;
+  grid-template-columns: repeat(8, 18px);
+  width: max-content;
+  gap: 5px;
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.7);
-  z-index: 50;
+  z-index: 60;
 }
 
 .tv-color-swatch {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   cursor: pointer;
   border: 2px solid transparent;

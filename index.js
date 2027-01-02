@@ -9947,7 +9947,48 @@ async function fetchYfData(symbol, range, interval) {
   throw new Error("Unable to load Yahoo Finance chart data for " + symbol);
 }
 function parseYfData(data) {
-  const result = data?.chart?.result?.[0]; if (!result) return null; const timestamps = result.timestamp || []; const quote = result.indicators?.quote?.[0] || {}; const opens = quote.open || []; const highs = quote.high || []; const lows = quote.low || []; const closes = quote.close || []; const volumes = quote.volume || []; const candles = []; for (let i = 0; i < timestamps.length; i++) { if (opens[i] != null && highs[i] != null && lows[i] != null && closes[i] != null) { candles.push({ time: timestamps[i] * 1000, open: opens[i], high: highs[i], low: lows[i], close: closes[i], volume: volumes[i] || 0 }); } }
+  const result = data?.chart?.result?.[0];
+  if (!result) return null;
+  const timestamps = result.timestamp || [];
+  const quote = result.indicators?.quote?.[0] || {};
+  const adjcloses = result.indicators?.adjclose?.[0]?.adjclose || [];
+  const opens = quote.open || [];
+  const highs = quote.high || [];
+  const lows = quote.low || [];
+  const closes = quote.close || [];
+  const volumes = quote.volume || [];
+  const meta = result.meta || {};
+  const rawReg = Number(meta.regularMarketPrice);
+  const regPrice = (meta.regularMarketPrice != null && isFinite(rawReg) && rawReg > 0) ? rawReg : null;
+  const regTimeSec = (meta.regularMarketTime != null && isFinite(Number(meta.regularMarketTime))) ? Number(meta.regularMarketTime) : null;
+  const regIstDay = regTimeSec != null ? Math.floor((regTimeSec + 19800) / 86400) : null;
+  const candles = [];
+  for (let i = 0; i < timestamps.length; i++) {
+    const o = opens[i];
+    const h = highs[i];
+    const l = lows[i];
+    if (o == null || h == null || l == null) continue;
+    let c = closes[i];
+    if (c == null) {
+      const barIstDay = Math.floor((Number(timestamps[i]) + 19800) / 86400);
+      if ((i === timestamps.length - 1 || (regIstDay != null && barIstDay === regIstDay)) && regPrice != null) {
+        c = regPrice;
+      } else if (adjcloses[i] != null && isFinite(Number(adjcloses[i])) && Number(adjcloses[i]) > 0) {
+        c = Number(adjcloses[i]);
+      }
+    }
+    if (c != null && isFinite(Number(c))) {
+      const cNum = Number(c);
+      candles.push({
+        time: timestamps[i] * 1000,
+        open: o,
+        high: Math.max(h, cNum),
+        low: Math.min(l, cNum),
+        close: cNum,
+        volume: volumes[i] || 0
+      });
+    }
+  }
   return candles;
 }
 function calculateEMA(candles, period) {

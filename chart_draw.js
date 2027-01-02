@@ -3152,8 +3152,13 @@ function applyPriceNoteTemplateObj(target, tpl) {
 }
 
 // ── FLOATING CUSTOMIZATION TOOLBAR LOGIC ──
-const TV_DRAW_PALETTE = ['#22c55e', '#ef4444', '#38bdf8', '#2962ff', '#eab308', '#f97316', '#a855f7', '#ec4899', '#14b8a6', '#f0f3fa'];
-const TV_PN_PALETTE = ['#089981', '#065f5b', '#22c55e', '#ef4444', '#f23645', '#2962ff', '#38bdf8', '#eab308', '#f97316', '#a855f7', '#ec4899', '#ffffff'];
+const TV_DRAW_PALETTE = [
+  '#ffffff', '#d1d4dc', '#94a3b8', '#64748b', '#ef4444', '#f23645', '#f97316', '#f59e0b',
+  '#eab308', '#facc15', '#84cc16', '#22c55e', '#10b981', '#089981', '#14b8a6', '#2dd4bf',
+  '#06b6d4', '#38bdf8', '#0ea5e9', '#3b82f6', '#2962ff', '#6366f1', '#8b5cf6', '#a855f7',
+  '#d946ef', '#ec4899', '#f43f5e', '#fb7185', '#065f5b', '#14532d', '#1e3a8a', '#7c2d12'
+];
+const TV_PN_PALETTE = TV_DRAW_PALETTE;
 
 function closeAllFloatPopups() {
   document.querySelectorAll('.tv-pn-float-popup').forEach(el => { el.style.display = 'none'; });
@@ -3179,14 +3184,15 @@ function renderPriceNoteFloatingToolbar(bar, d) {
         '<button type="button" data-pn-txttarget="label" onclick="setPriceNoteTextColorTarget(\'label\',event)" style="flex:1;padding:2px 4px;font-size:10px;border-radius:4px;border:1px solid #363c4e;background:' + (window._pnTextColorTarget === 'label' ? '#2962ff' : '#131722') + ';color:#f0f3fa;cursor:pointer;">Label</button>' +
         '</div>'
       : '';
-    return '<div id="tv-pn-pop-' + fieldKey + '" class="tv-pn-float-popup tv-float-color-picker" style="display:none;min-width:120px;" onclick="event.stopPropagation()">' +
+    return '<div id="tv-pn-pop-' + fieldKey + '" class="tv-pn-float-popup tv-float-color-picker" style="display:none;min-width:176px;" onclick="event.stopPropagation()">' +
       '<div style="grid-column:1/-1;font-size:10px;color:#868993;margin-bottom:2px;">' + targetLabel + '</div>' +
       textTargetHtml +
       swatches +
-      '<div style="grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;margin-top:4px;padding-top:4px;border-top:1px solid #2a2e39;">' +
-      '<span style="font-size:10px;color:#868993;">Custom</span>' +
-      '<input type="color" value="' + activeClr + '" oninput="setPriceNoteQuickColor(\'' + fieldKey + '\',this.value,event,true)" onchange="setPriceNoteQuickColor(\'' + fieldKey + '\',this.value,event)" style="width:28px;height:20px;padding:0;border:1px solid #363c4e;border-radius:4px;background:#131722;cursor:pointer;">' +
-      '</div></div>';
+      '<div style="grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:4px;padding-top:5px;border-top:1px solid #2a2e39;">' +
+      '<span style="font-size:10px;color:#94a3b8;font-family:var(--mono,monospace);">' + activeClr.toUpperCase() + '</span>' +
+      '<label style="display:inline-flex;align-items:center;gap:5px;font-size:10px;color:#d1d4dc;cursor:pointer;">Custom' +
+      '<input type="color" value="' + activeClr + '" oninput="setPriceNoteQuickColor(\'' + fieldKey + '\',this.value,event,true)" onchange="setPriceNoteQuickColor(\'' + fieldKey + '\',this.value,event)" style="width:26px;height:20px;padding:0;border:1px solid #363c4e;border-radius:4px;background:#131722;cursor:pointer;">' +
+      '</label></div></div>';
   };
 
   const tpls = getSavedPriceNoteTemplates();
@@ -3347,10 +3353,17 @@ function updateFloatingToolbar() {
   const styleIcon = style === 'dotted' ? '···' : style === 'dashed' ? '- -' : '──';
   const fillPct = Math.round((d.fillOpacity != null ? d.fillOpacity : 0) * 100);
 
+  const normClr = /^#[0-9a-f]{6}$/i.test(clr) ? clr : '#38bdf8';
   let swatchesHtml = '';
   for (const c of TV_DRAW_PALETTE) {
-    swatchesHtml += '<div class="tv-color-swatch ' + (c.toLowerCase() === clr.toLowerCase() ? 'active' : '') + '" style="background:' + c + ';" onclick="setDrawingColor(\'' + c + '\')"></div>';
+    swatchesHtml += '<div class="tv-color-swatch ' + (c.toLowerCase() === normClr.toLowerCase() ? 'active' : '') + '" style="background:' + c + ';" title="' + c.toUpperCase() + '" onclick="setDrawingColor(\'' + c + '\')"></div>';
   }
+  const customPickerHtml =
+    '<div style="grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px;padding-top:6px;border-top:1px solid #2a2e39;">' +
+    '<span id="tv-float-color-hex" style="font-size:10px;color:#94a3b8;font-family:var(--mono,monospace);">' + normClr.toUpperCase() + '</span>' +
+    '<label style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#d1d4dc;cursor:pointer;" title="Open Color Picker">🎨 Picker' +
+    '<input id="tv-float-custom-color" type="color" value="' + normClr + '" oninput="setDrawingColor(this.value, true)" onchange="setDrawingColor(this.value, false)" style="width:28px;height:20px;padding:0;border:1px solid #363c4e;border-radius:4px;background:#131722;cursor:pointer;">' +
+    '</label></div>';
 
   const genTpls = getToolSavedTemplates(d.type);
   const genTplNames = Object.keys(genTpls);
@@ -3384,7 +3397,7 @@ function updateFloatingToolbar() {
     '<svg width="7" height="5" viewBox="0 0 10 6"><path d="M0 0l5 6 5-6z" fill="currentColor"/></svg>' +
     '</button>' +
     '<div id="tv-float-color-menu" class="tv-float-color-picker" style="display:none;" onclick="event.stopPropagation()">' +
-    swatchesHtml +
+    swatchesHtml + customPickerHtml +
     '</div>' +
     '</div>' +
     '<div class="tv-float-sep"></div>' +
@@ -3510,21 +3523,29 @@ window.hideFloatingToolbar = hideFloatingToolbar;
 function toggleDrawingColorPicker(e) {
   if (e) e.stopPropagation();
   const menu = document.getElementById('tv-float-color-menu');
-  if (menu) {
-    menu.style.display = (menu.style.display === 'none' || !menu.style.display) ? 'grid' : 'none';
-  }
+  if (!menu) return;
+  const wasOpen = menu.style.display === 'grid';
+  closeAllFloatPopups();
+  if (!wasOpen) menu.style.display = 'grid';
 }
 window.toggleDrawingColorPicker = toggleDrawingColorPicker;
 
-function setDrawingColor(hex) {
+function setDrawingColor(hex, skipToolbarRebuild) {
   const sym = getActiveDrawingSymbol();
   const drawings = _chartDrawings[sym] || [];
   if (_selectedDrawingIndex != null && drawings[_selectedDrawingIndex]) {
-    pushDrawHistory(sym);
+    if (!skipToolbarRebuild) pushDrawHistory(sym);
     drawings[_selectedDrawingIndex].color = hex;
-    saveChartDrawings();
+    if (!skipToolbarRebuild) saveChartDrawings();
     redrawChartDrawings();
-    updateFloatingToolbar();
+    if (skipToolbarRebuild) {
+      const dot = document.querySelector('#tv-drawing-floating-toolbar .tv-float-color-dot');
+      if (dot) dot.style.background = hex;
+      const hexEl = document.getElementById('tv-float-color-hex');
+      if (hexEl) hexEl.textContent = String(hex).toUpperCase();
+    } else {
+      updateFloatingToolbar();
+    }
   }
 }
 window.setDrawingColor = setDrawingColor;
